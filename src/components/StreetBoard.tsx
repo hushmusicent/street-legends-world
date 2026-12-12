@@ -57,7 +57,9 @@ export const StreetBoard: React.FC = () => {
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
   const buildingsRef = useRef<Building[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
-  const inputRef = useRef({ x: 0, y: 0, run: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false });
+  const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
+  const promptRef = useRef<HTMLDivElement | null>(null);
   const joyRef = useRef<HTMLDivElement | null>(null);
   const joyKnobRef = useRef<HTMLDivElement | null>(null);
 
@@ -122,7 +124,44 @@ export const StreetBoard: React.FC = () => {
         if (pad.buttons[2]?.pressed || pad.buttons[7]?.pressed) run = true; // Square / R2
       }
       const hero = heroRef.current;
-      const mag = Math.hypot(ix, iy);
+      const car = carRef.current;
+      const crossPad = pads.some((pad) => pad?.buttons[0]?.pressed);
+      const crossNow = inputRef.current.cross || crossPad;
+      if (crossNow && !(draw as any)._crossWas) {
+        if (car.driving) {
+          car.driving = false;
+          car.speed = 0;
+          hero.x = car.x + Math.sin(car.angle) * 3.2;
+          hero.y = car.y + Math.cos(car.angle) * 3.2;
+        } else if (Math.hypot(hero.x - car.x, hero.y - car.y) < 7) {
+          car.driving = true;
+        }
+      }
+      (draw as any)._crossWas = crossNow;
+      if (promptRef.current) {
+        const near = !car.driving && Math.hypot(hero.x - car.x, hero.y - car.y) < 7;
+        promptRef.current.style.display = near || car.driving ? 'block' : 'none';
+        promptRef.current.textContent = car.driving ? '✕ = GET OUT' : '✕ = DRIVE';
+      }
+      if (car.driving) {
+        const gas = -iy;
+        const steer = ix;
+        car.speed += gas * 16 * dt;
+        car.speed -= car.speed * 0.9 * dt;
+        if (Math.abs(gas) < 0.1) car.speed -= car.speed * 1.6 * dt;
+        car.speed = Math.max(-9, Math.min(24, car.speed));
+        if (Math.abs(car.speed) > 0.4) {
+          car.angle -= steer * 1.55 * dt * Math.sign(car.speed) * Math.min(1, Math.abs(car.speed) / 7);
+        }
+        const nx = car.x + Math.cos(car.angle) * car.speed * dt;
+        const ny = car.y + Math.sin(car.angle) * car.speed * dt;
+        car.x = nx; car.y = ny;
+        hero.x = car.x; hero.y = car.y;
+        viewRef.current.cx = car.x;
+        viewRef.current.cy = car.y;
+        hero.moving = false;
+      }
+      const mag = car.driving ? 0 : Math.hypot(ix, iy);
       hero.moving = mag > 0.12;
       if (hero.moving) {
         const speed = run ? 10.5 : 5.6;
@@ -322,8 +361,9 @@ export const StreetBoard: React.FC = () => {
       if (carImg && carImg.complete) {
         const carLen = 6.4 * pxPerM;
         ctx.save();
-        ctx.translate(w / 2 - 30, h / 2 + 42);
-        ctx.rotate(0.66); // Madison Ave direction
+        const [carSx, carSy] = toScreen(carRef.current.x, carRef.current.y);
+        ctx.translate(carSx, carSy);
+        ctx.rotate(-carRef.current.angle);
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath(); ctx.ellipse(4, 6, carLen / 2, carLen / 4.4, 0, 0, Math.PI * 2); ctx.fill();
         ctx.drawImage(carImg, -carLen / 2, -carLen / 2, carLen, carLen);
@@ -331,7 +371,7 @@ export const StreetBoard: React.FC = () => {
       }
       // character
       const heroImg = images.get('hero-hush');
-      if (heroImg && heroImg.complete) {
+      if (heroImg && heroImg.complete && !carRef.current.driving) {
         const [hx, hy] = toScreen(heroRef.current.x, heroRef.current.y);
         const size = 4.4 * pxPerM;
         const bob = heroRef.current.moving ? Math.sin(performance.now() / 90) * size * 0.045 : 0;
@@ -533,6 +573,9 @@ export const StreetBoard: React.FC = () => {
         <button
           className="absolute left-1/2 bottom-0 -ml-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[26px] font-bold touch-none active:bg-sky-400/40"
           aria-label="Cross"
+          onPointerDown={() => { inputRef.current.cross = true; }}
+          onPointerUp={() => { inputRef.current.cross = false; }}
+          onPointerLeave={() => { inputRef.current.cross = false; }}
         >✕</button>
         <button
           className="absolute left-0 top-1/2 -mt-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-pink-400 text-pink-400 text-[22px] font-bold touch-none active:bg-pink-400/40"
@@ -542,8 +585,9 @@ export const StreetBoard: React.FC = () => {
           onPointerLeave={() => { inputRef.current.run = false; }}
         >□</button>
       </div>
+      <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.29
+        OpenStreetMap · BUILD v2026.12.12.30
       </div>
     </div>
   );
