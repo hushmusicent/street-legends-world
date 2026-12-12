@@ -116,10 +116,10 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
         }}
         className={`relative w-[108px] h-[108px] rounded-full border-2 flex items-center justify-center touch-none cursor-grab active:cursor-grabbing transition-colors ${
           isRunActive
-            ? 'bg-[#12296e]/75 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
+            ? 'bg-black/70 border-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.45)]'
             : isActive
-              ? 'bg-[#0c1d52]/80 border-white shadow-[0_4px_14px_rgba(0,0,0,0.6)]'
-              : 'bg-[#09153b]/65 border-slate-200/80 shadow-[0_4px_12px_rgba(0,0,0,0.5)]'
+              ? 'bg-black/70 border-white shadow-[0_4px_14px_rgba(0,0,0,0.6)]'
+              : 'bg-black/55 border-slate-200/80 shadow-[0_4px_12px_rgba(0,0,0,0.5)]'
         }`}
         aria-label="Virtual movement joystick"
       >
@@ -148,7 +148,7 @@ export const VirtualJoystick: React.FC<VirtualJoystickProps> = ({
           className={`rounded-full border-2 border-white shadow-md pointer-events-none ${
             isRunActive
               ? 'bg-amber-400'
-              : 'bg-gradient-to-b from-blue-400 to-blue-700'
+              : 'bg-gradient-to-b from-neutral-200 to-neutral-500'
           }`}
         />
       </div>

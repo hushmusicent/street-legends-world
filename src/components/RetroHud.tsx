@@ -87,7 +87,7 @@ export const RetroHud: React.FC<RetroHudProps> = ({
   return (
     <div className="fixed inset-0 pointer-events-none z-20 flex flex-col justify-between">
       {/* TOP BAR */}
-      <header className="pointer-events-auto w-full bg-[#09153b]/92 border-b-2 border-white/90 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
+      <header className="pointer-events-auto w-full bg-black/70 border-b border-white/25 px-2.5 sm:px-4 py-1.5 flex items-center justify-between gap-2 shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
         {/* Left: Location, Clock, Coordinates */}
         <div className="flex items-center gap-2 sm:gap-4 min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -322,49 +322,9 @@ export const RetroHud: React.FC<RetroHudProps> = ({
 
       {/* BOTTOM HUD ROW: FF-Style Hero Window + Attribution */}
       <div className="w-full px-3 pb-3 flex flex-col items-start gap-1.5 pointer-events-none">
-        {/* Bottom-left Classic 16-bit Blue Gradient Status Window */}
-        <div className="rpg-window px-3 py-2.5 w-[206px] sm:w-[228px] pointer-events-auto">
-          <div className="flex items-baseline justify-between mb-1.5">
-            <span className="text-xs sm:text-sm font-pixel text-white tracking-wider">
-              {player.name}
-            </span>
-            <span className="text-[11px] font-rpg font-bold text-amber-300 tabular-nums">
-              LV {player.level}
-            </span>
-          </div>
-
-          <div className="mb-2">
-            <div className="flex items-center justify-between text-[10px] font-data text-sky-100 mb-0.5 tabular-nums">
-              <span>HP</span>
-              <span>
-                {player.hp}/{player.maxHp}
-              </span>
-            </div>
-            <div className="w-full h-2.5 bg-[#050b24] border border-white/70 p-[1px]">
-              <div
-                className="h-full bg-emerald-400 transition-all"
-                style={{ width: `${hpPct}%` }}
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between pt-1 border-t border-white/25">
-            <span className="text-xs font-data font-bold text-amber-300 tabular-nums">
-              ${player.cash}
-            </span>
-            <button
-              type="button"
-              onClick={onToggleMenu}
-              className="px-2 py-0.5 bg-[#102678] hover:bg-[#1b3ca8] border border-white/80 text-[10px] font-pixel text-white active:scale-95 transition-transform"
-            >
-              MENU
-            </button>
-          </div>
-        </div>
-
         {/* Mandatory Visible Map Attribution */}
-        <div className="pointer-events-auto bg-[#07102e]/85 border border-white/30 px-2 py-0.5 text-[10px] font-data text-slate-200">
-          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.9
+        <div className="pointer-events-auto bg-black/60 border border-white/20 px-2 py-0.5 text-[10px] font-data text-slate-200">
+          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.10
         </div>
       </div>
     </div>
