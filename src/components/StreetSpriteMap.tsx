@@ -39,7 +39,7 @@ function segIntersectsRect(
 
 const cellCache = new Map<string, string>();
 
-function spriteForCell(ci: number, cj: number): string {
+export function spriteForCell(ci: number, cj: number): string {
   const key = `${ci},${cj}`;
   const cached = cellCache.get(key);
   if (cached) return cached;
