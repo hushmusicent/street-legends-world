@@ -364,7 +364,7 @@ export const RetroHud: React.FC<RetroHudProps> = ({
 
         {/* Mandatory Visible Map Attribution */}
         <div className="pointer-events-auto bg-[#07102e]/85 border border-white/30 px-2 py-0.5 text-[10px] font-data text-slate-200">
-          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.4
+          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.5
         </div>
       </div>
     </div>

@@ -674,7 +674,7 @@ export const GameMap: React.FC<GameMapProps> = ({
               7,
               Number(f.properties?.render_height ?? 8) || 8
             );
-            const hPx = heightM * 3.4;
+            const hPx = heightM * 4.1;
             let cxm = 0;
             let cym = 0;
             for (const c of ring) {
@@ -739,7 +739,7 @@ export const GameMap: React.FC<GameMapProps> = ({
               pt.y,
               car.heading - (FIXED_BEARING * Math.PI) / 180,
               car.occupied,
-              pixelModeRef.current === '32bit' ? 1.5 : 1.25
+              pixelModeRef.current === '32bit' ? 1.95 : 1.6
             );
             if (!car.occupied) {
               const dx =

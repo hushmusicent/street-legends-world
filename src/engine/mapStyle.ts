@@ -38,12 +38,12 @@ const HIDDEN_PREFIXES = ['poi_', 'boundary', 'label_'];
 // Road widths in screen px at the fixed zoom (18.25, ~0.35 m/px).
 // Casing = sidewalk + curb band around the asphalt.
 function roadWidths(id: string): { casing: number; asphalt: number } | null {
-  if (id.includes('motorway') && !id.includes('link')) return { casing: 150, asphalt: 112 };
-  if (id.includes('trunk_primary')) return { casing: 128, asphalt: 92 };
-  if (id.includes('secondary_tertiary')) return { casing: 112, asphalt: 78 };
-  if (id.includes('minor') || id.includes('bridge_street')) return { casing: 96, asphalt: 62 };
-  if (id.includes('service_track')) return { casing: 66, asphalt: 42 };
-  if (id.includes('link')) return { casing: 96, asphalt: 62 };
+  if (id.includes('motorway') && !id.includes('link')) return { casing: 520, asphalt: 285 };
+  if (id.includes('trunk_primary')) return { casing: 465, asphalt: 242 };
+  if (id.includes('secondary_tertiary')) return { casing: 420, asphalt: 205 };
+  if (id.includes('minor') || id.includes('bridge_street')) return { casing: 355, asphalt: 162 };
+  if (id.includes('service_track')) return { casing: 235, asphalt: 108 };
+  if (id.includes('link')) return { casing: 355, asphalt: 162 };
   return null;
 }
 
@@ -208,7 +208,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
     if (isPath(id)) {
       map.setLayoutProperty(id, 'line-cap', 'square');
       map.setPaintProperty(id, 'line-pattern', 'slw-sidewalk');
-      map.setPaintProperty(id, 'line-width', 34);
+      map.setPaintProperty(id, 'line-width', 92);
       continue;
     }
     if (isAsphalt(id)) {
@@ -274,7 +274,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
     if (!base.source) continue;
     const w = roadWidths(id);
     if (!w) continue;
-    const major = w.asphalt >= 78;
+    const major = w.asphalt >= 205;
     const marks: Array<{
       suffix: string;
       color: string;
@@ -290,7 +290,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
           { suffix: 'edge1', color: '#e8ece6', width: 3, offset: -w.asphalt / 2 + 3 },
           { suffix: 'edge2', color: '#e8ece6', width: 3, offset: w.asphalt / 2 - 3 },
         ]
-      : w.asphalt >= 62
+      : w.asphalt >= 162
         ? [
             { suffix: 'center', color: '#f2c230', width: 3, offset: 0, dash: [2.4, 2.4] },
             { suffix: 'edge1', color: '#e8ece6', width: 2.4, offset: -w.asphalt / 2 + 3 },

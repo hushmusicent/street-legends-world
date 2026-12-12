@@ -7,10 +7,10 @@ export const DEFAULT_TOLEDO_COORDS: Coordinates = {
   lng: -83.5382, // Summit St downtown, on the street grid
 };
 
-export const DEFAULT_ZOOM = 19.2;
-export const MIN_ZOOM = 19.2;
-export const MAX_ZOOM = 19.2;
-export const FIXED_PITCH = 42;
+export const DEFAULT_ZOOM = 19.45;
+export const MIN_ZOOM = 19.45;
+export const MAX_ZOOM = 19.45;
+export const FIXED_PITCH = 30;
 // Align camera to Toledo's diagonal street grid so streets run
 // horizontal/vertical like the Blender design (north is up-left).
 export const FIXED_BEARING = 38;
