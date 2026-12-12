@@ -50,7 +50,7 @@ function spriteForCell(ci:number,cj:number,roads:number[][][],roundabouts:Array<
 export const StreetBoard: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hubRef = useRef<HTMLCanvasElement | null>(null);
-  const viewRef = useRef({ cx: 0, cy: 0, tilePx: 150 });
+  const viewRef = useRef({ cx: 0, cy: 30, tilePx: 150 });
   const originRef = useRef<LatLng>({ lat: 41.6528, lng: -83.5382 }); // downtown Toledo
   const roadsRef = useRef<number[][][]>([]);
   const labelsRef = useRef<StreetLabel[]>([]);
@@ -68,7 +68,7 @@ export const StreetBoard: React.FC = () => {
       img.src = src;
       images.set(name, img);
     }
-    viewRef.current.tilePx = Math.max(220, window.innerWidth / 1.35);
+    viewRef.current.tilePx = window.innerWidth * 0.98; // street fills the screen, cars + people fit
     let fetching = false;
     const loadRoads = () => {
       if (fetching) return;
@@ -330,7 +330,7 @@ export const StreetBoard: React.FC = () => {
         const [a, b] = [...pointers.values()];
         const dist = Math.hypot(a.x - b.x, a.y - b.y);
         if (pinchDist > 0) {
-          view.tilePx = Math.min(420, Math.max(36, view.tilePx * (dist / pinchDist)));
+          view.tilePx = Math.min(1100, Math.max(36, view.tilePx * (dist / pinchDist)));
         }
         pinchDist = dist;
       } else {
@@ -356,7 +356,7 @@ export const StreetBoard: React.FC = () => {
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       const view = viewRef.current;
-      view.tilePx = Math.min(420, Math.max(36, view.tilePx * (e.deltaY < 0 ? 1.12 : 0.89)));
+      view.tilePx = Math.min(1100, Math.max(36, view.tilePx * (e.deltaY < 0 ? 1.12 : 0.89)));
     };
     canvas.addEventListener('pointerdown', onDown);
     canvas.addEventListener('pointermove', onMove);
@@ -396,7 +396,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.25
+        OpenStreetMap · BUILD v2026.12.12.26
       </div>
     </div>
   );
