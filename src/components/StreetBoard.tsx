@@ -158,70 +158,79 @@ export const StreetBoard: React.FC = () => {
         strokeRoad(offsetLine(line, 2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
         strokeRoad(offsetLine(line, -2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
       }
-      // buildings: exact Open Map footprints, height-extruded roofs
-      const roofPalette = ['#8a7f72', '#7d7468', '#96887a', '#6f6a63', '#a08b74', '#7a6f66'];
-      for (const b of buildingsRef.current) {
-        const pts = b.polygon.map(([x, y]) => toScreen(x, y));
-        if (pts.every(([sx, sy]) => sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60)) continue;
-        const lift = Math.min(26, b.height * 0.55) * (pxPerM / 6.6);
+      // ONE building per Open Map footprint, redesigned to look like the
+      // real building (Google Earth reference look): real shape, real
+      // height, facade windows, parapet roof, AC units. No layers.
+      const sortedBuildings = [...buildingsRef.current].sort((a, b) => {
+        const ay = a.polygon.reduce((s, q) => s + q[1], 0) / a.polygon.length;
+        const by = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
+        return by - ay;
+      });
+      for (const b of sortedBuildings) {
+        const base = b.polygon.map(([x, y]) => toScreen(x, y));
+        if (base.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
+        const lift = Math.max(36, Math.min(120, b.height * 3.2)) * (pxPerM / 6.6);
         const hash = Math.abs(Math.sin(b.polygon[0][0] * 12.9898 + b.polygon[0][1] * 78.233)) % 1;
-        const roof = b.colour || roofPalette[Math.floor(hash * roofPalette.length)];
+        const styles = [
+          { wall: '#8a4a38', roof: '#4c4a48', trim: '#e8ddc8' }, // brick
+          { wall: '#c8a878', roof: '#5a564f', trim: '#f0e6d2' }, // tan
+          { wall: '#8d9299', roof: '#45484c', trim: '#dfe3e6' }, // gray
+          { wall: '#3e5f7a', roof: '#39434c', trim: '#bcd2e2' }, // blue glass
+          { wall: '#a85840', roof: '#55504b', trim: '#ead9c4' }, // red brick
+          { wall: '#d8cdb4', roof: '#6b6257', trim: '#ffffff' }, // cream
+        ];
+        const st = styles[Math.floor(hash * styles.length)];
+        const roofPts = base.map(([sx, sy]): [number, number] => [sx, sy - lift]);
         // shadow
         ctx.beginPath();
-        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx + lift * 0.7, sy + lift * 0.5) : ctx.lineTo(sx + lift * 0.7, sy + lift * 0.5)));
-        ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fill();
-        // walls (extrude south face)
-        ctx.beginPath();
-        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
-        ctx.closePath(); ctx.fillStyle = '#5d564d'; ctx.fill();
-        // roof, lifted by height
-        ctx.beginPath();
-        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy - lift) : ctx.lineTo(sx, sy - lift)));
-        ctx.closePath(); ctx.fillStyle = roof; ctx.fill();
-        ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(20,18,16,0.75)'; ctx.stroke();
-        // rooftop AC unit on bigger roofs
-        const cxB = pts.reduce((s, q) => s + q[0], 0) / pts.length;
-        const cyB = pts.reduce((s, q) => s + q[1], 0) / pts.length - lift;
-        const bw = Math.max(...pts.map((q) => q[0])) - Math.min(...pts.map((q) => q[0]));
-        if (bw > 46) {
-          ctx.fillStyle = 'rgba(210,210,205,0.9)';
-          ctx.fillRect(cxB - 7, cyB - 5, 14, 10);
-          ctx.strokeStyle = 'rgba(20,18,16,0.6)'; ctx.lineWidth = 1;
-          ctx.strokeRect(cxB - 7, cyB - 5, 14, 10);
+        base.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx + lift * 0.55, sy + lift * 0.35) : ctx.lineTo(sx + lift * 0.55, sy + lift * 0.35)));
+        ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fill();
+        // walls: every footprint edge extruded, south/east faces lit
+        for (let i = 0; i < base.length - 1; i++) {
+          const [x1, y1] = base[i];
+          const [x2, y2] = base[i + 1];
+          const facing = (x2 - x1) + (y2 - y1);
+          ctx.beginPath();
+          ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+          ctx.lineTo(x2, y2 - lift); ctx.lineTo(x1, y1 - lift);
+          ctx.closePath();
+          ctx.fillStyle = facing > 0 ? st.wall : '#00000055';
+          ctx.fill();
+          if (facing <= 0) { ctx.fillStyle = st.wall; ctx.globalAlpha = 0.72; ctx.fill(); ctx.globalAlpha = 1; }
+          // windows on long faces
+          const edgeLen = Math.hypot(x2 - x1, y2 - y1);
+          if (edgeLen > 42 && lift > 16) {
+            const cols = Math.floor(edgeLen / 26);
+            const rows = Math.max(1, Math.floor(lift / 22));
+            for (let c = 0; c < cols; c++) {
+              for (let r = 0; r < rows; r++) {
+                const fx = x1 + ((x2 - x1) * (c + 0.5)) / cols;
+                const fy = y1 + ((y2 - y1) * (c + 0.5)) / cols - lift + ((r + 0.55) * lift) / (rows + 0.4);
+                const lit = ((c * 7 + r * 3 + Math.floor(hash * 10)) % 5) === 0;
+                ctx.fillStyle = lit ? '#ffd98a' : '#22384a';
+                ctx.fillRect(fx - 5, fy - 6, 10, 12);
+                ctx.strokeStyle = st.trim; ctx.lineWidth = 1.4;
+                ctx.strokeRect(fx - 5, fy - 6, 10, 12);
+              }
+            }
+          }
         }
-      }
-      // Blender buildings on the Open Map footprints
-      const blenderBuildings = ['building-brick', 'building-tan-store', 'building-gray', 'building-blue-store'];
-      for (const b of buildingsRef.current) {
-        const pts = b.polygon.map(([x, y]) => toScreen(x, y));
-        if (pts.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
-        const xs = pts.map((q) => q[0]);
-        const ys = pts.map((q) => q[1]);
-        const bw = Math.max(...xs) - Math.min(...xs);
-        const bh = Math.max(...ys) - Math.min(...ys);
-        if (bw < 34 || bh < 24) continue;
-        const hash = Math.abs(Math.sin(b.polygon[0][0] * 12.9898 + b.polygon[0][1] * 78.233)) % 1;
-        const img = images.get(blenderBuildings[Math.floor(hash * blenderBuildings.length)]);
-        if (!img || !img.complete) continue;
-        // longest footprint edge = building front direction
-        let best = 0;
-        let angle = 0;
-        for (let i = 0; i < pts.length - 1; i++) {
-          const dx = pts[i + 1][0] - pts[i][0];
-          const dy = pts[i + 1][1] - pts[i][1];
-          const len = Math.hypot(dx, dy);
-          if (len > best) { best = len; angle = Math.atan2(dy, dx); }
+        // roof with parapet
+        ctx.beginPath();
+        roofPts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
+        ctx.closePath(); ctx.fillStyle = b.colour || st.roof; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = st.trim; ctx.stroke();
+        ctx.lineWidth = 1.4; ctx.strokeStyle = 'rgba(15,14,12,0.8)'; ctx.stroke();
+        // rooftop AC + vent
+        const cxB = roofPts.reduce((s, q) => s + q[0], 0) / roofPts.length;
+        const cyB = roofPts.reduce((s, q) => s + q[1], 0) / roofPts.length;
+        const bw = Math.max(...base.map((q) => q[0])) - Math.min(...base.map((q) => q[0]));
+        if (bw > 52) {
+          ctx.fillStyle = '#c9c9c4'; ctx.fillRect(cxB - 16, cyB - 7, 20, 13);
+          ctx.strokeStyle = 'rgba(15,14,12,0.65)'; ctx.lineWidth = 1.2; ctx.strokeRect(cxB - 16, cyB - 7, 20, 13);
+          ctx.beginPath(); ctx.arc(cxB + 18, cyB + 4, 6, 0, Math.PI * 2);
+          ctx.fillStyle = '#9aa0a4'; ctx.fill(); ctx.stroke();
         }
-        if (angle > Math.PI / 2) angle -= Math.PI;
-        if (angle < -Math.PI / 2) angle += Math.PI;
-        const cxB = (Math.min(...xs) + Math.max(...xs)) / 2;
-        const cyB = (Math.min(...ys) + Math.max(...ys)) / 2;
-        const size = Math.max(bw, bh) * 1.18;
-        ctx.save();
-        ctx.translate(cxB, cyB);
-        ctx.rotate(angle);
-        ctx.drawImage(img, -size / 2, -size / 2, size, size);
-        ctx.restore();
       }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
@@ -376,7 +385,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.22
+        OpenStreetMap · BUILD v2026.12.12.23
       </div>
     </div>
   );
