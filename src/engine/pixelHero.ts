@@ -11,27 +11,27 @@ import type { Direction } from '../types/game';
 
 export const HERO_LOGICAL_WIDTH = 24;
 export const HERO_LOGICAL_HEIGHT = 32;
-export const HERO_DISPLAY_WIDTH = 48;
-export const HERO_DISPLAY_HEIGHT = 64;
+export const HERO_DISPLAY_WIDTH = 54;
+export const HERO_DISPLAY_HEIGHT = 72;
 
 const PALETTE: Record<string, string> = {
   '.': 'transparent',
   O: '#14141c', // dark pixel outline
-  H: '#3a2314', // dark brown hair
-  h: '#633c22', // hair highlight
+  H: '#17120e', // dark brown hair
+  h: '#2c2118', // hair highlight
   C: '#d63939', // red street cap / headband
   c: '#f56c5d', // cap highlight
-  S: '#f5c79e', // skin tone
-  s: '#dba274', // skin shadow
+  S: '#9c643f', // skin tone
+  s: '#7d4f30', // skin shadow
   E: '#141824', // eyes
   W: '#ffffff', // eye shine / shirt trim
-  J: '#2962ff', // bright cobalt street jacket
-  j: '#1a3ea8', // jacket shade
-  T: '#f8fafc', // white undershirt
-  P: '#2c354d', // dark slate pants
+  J: '#191b20', // bright cobalt street jacket
+  j: '#0d0e12', // jacket shade
+  T: '#23262e', // white undershirt
+  P: '#26355e', // dark slate pants
   p: '#1e2436', // pants shadow
-  B: '#d97706', // amber street boots
-  b: '#92400e', // boot sole
+  B: '#111318', // amber street boots
+  b: '#000000', // boot sole
 };
 
 function drawRect(
@@ -152,11 +152,13 @@ export function drawHeroSprite(
       drawRect(ctx, 7, 8 + oy, 10, 6, 'S');
       drawRect(ctx, 7, 13 + oy, 10, 1, 's');
 
-      // Expressive eyes
-      drawRect(ctx, 8, 10 + oy, 2, 3, 'E');
-      drawRect(ctx, 14, 10 + oy, 2, 3, 'E');
-      px(ctx, 8, 10 + oy, 'W');
-      px(ctx, 14, 10 + oy, 'W');
+      // White glasses + goatee (Hush)
+      drawRect(ctx, 7, 9 + oy, 10, 1, 'W');
+      drawRect(ctx, 8, 10 + oy, 3, 3, 'W');
+      drawRect(ctx, 13, 10 + oy, 3, 3, 'W');
+      drawRect(ctx, 9, 11 + oy, 1, 1, 'E');
+      drawRect(ctx, 14, 11 + oy, 1, 1, 'E');
+      drawRect(ctx, 10, 13 + oy, 4, 2, 'O');
 
       // Ears
       px(ctx, 6, 10 + oy, 's');

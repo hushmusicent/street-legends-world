@@ -22,9 +22,10 @@ export function isPositionBlocked(
   lng: number,
   lat: number,
   blockingLayers: string[],
-  bridgeLayers: string[]
+  bridgeLayers: string[],
+  walkableLayers: string[] = []
 ): boolean {
-  if (blockingLayers.length === 0) return false;
+  if (blockingLayers.length === 0 && walkableLayers.length === 0) return false;
 
   const pt = map.project([lng, lat]);
   const hitRadius = 5;
@@ -33,7 +34,14 @@ export function isPositionBlocked(
     [pt.x + hitRadius, pt.y + hitRadius],
   ];
 
-  const hits = map.queryRenderedFeatures(bbox, { layers: blockingLayers });
+  const hits = blockingLayers.length
+    ? map.queryRenderedFeatures(bbox, { layers: blockingLayers })
+    : [];
+  // Streets/sidewalks/crosswalks/paths only: grass, lots and blocks block.
+  if (walkableLayers.length > 0) {
+    const walkHits = map.queryRenderedFeatures(bbox, { layers: walkableLayers });
+    if (walkHits.length === 0) return true;
+  }
   if (hits.length === 0) return false;
 
   const hitsBuilding = hits.some((f) => f.layer.id === 'building');
@@ -68,19 +76,20 @@ export function resolveMovementWithSlide(
   dLng: number,
   dLat: number,
   blockingLayers: string[],
-  bridgeLayers: string[]
+  bridgeLayers: string[],
+  walkableLayers: string[] = []
 ): Coordinates {
   const targetLng = current.lng + dLng;
   const targetLat = current.lat + dLat;
 
-  if (!isPositionBlocked(map, targetLng, targetLat, blockingLayers, bridgeLayers)) {
+  if (!isPositionBlocked(map, targetLng, targetLat, blockingLayers, bridgeLayers, walkableLayers)) {
     return { lng: targetLng, lat: targetLat };
   }
 
   // Slide horizontally along wall
   if (
     Math.abs(dLng) > 1e-10 &&
-    !isPositionBlocked(map, targetLng, current.lat, blockingLayers, bridgeLayers)
+    !isPositionBlocked(map, targetLng, current.lat, blockingLayers, bridgeLayers, walkableLayers)
   ) {
     return { lng: targetLng, lat: current.lat };
   }
@@ -88,7 +97,7 @@ export function resolveMovementWithSlide(
   // Slide vertically along wall
   if (
     Math.abs(dLat) > 1e-10 &&
-    !isPositionBlocked(map, current.lng, targetLat, blockingLayers, bridgeLayers)
+    !isPositionBlocked(map, current.lng, targetLat, blockingLayers, bridgeLayers, walkableLayers)
   ) {
     return { lng: current.lng, lat: targetLat };
   }
@@ -104,14 +113,15 @@ export function findNearestSafePosition(
   map: MapLibreMap,
   target: Coordinates,
   blockingLayers: string[],
-  bridgeLayers: string[]
+  bridgeLayers: string[],
+  walkableLayers: string[] = []
 ): Coordinates {
-  if (!isPositionBlocked(map, target.lng, target.lat, blockingLayers, bridgeLayers)) {
+  if (!isPositionBlocked(map, target.lng, target.lat, blockingLayers, bridgeLayers, walkableLayers)) {
     return target;
   }
 
-  const radiiMeters = [8, 16, 26, 38, 55, 75, 100, 130];
-  const angles = 12;
+  const radiiMeters = [3, 6, 10, 15, 22, 32, 45, 62, 85, 115];
+  const angles = 16;
 
   for (const r of radiiMeters) {
     for (let i = 0; i < angles; i++) {
@@ -121,7 +131,7 @@ export function findNearestSafePosition(
       const { dLng, dLat } = metersToLngLatDelta(dx, dy, target.lat);
       const candidateLng = target.lng + dLng;
       const candidateLat = target.lat + dLat;
-      if (!isPositionBlocked(map, candidateLng, candidateLat, blockingLayers, bridgeLayers)) {
+      if (!isPositionBlocked(map, candidateLng, candidateLat, blockingLayers, bridgeLayers, walkableLayers)) {
         return { lng: candidateLng, lat: candidateLat };
       }
     }

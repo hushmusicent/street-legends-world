@@ -9,8 +9,15 @@ export const PIXEL_RATIO_BY_MODE: Record<PixelMode, number> = {
   smooth: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
 };
 
-const HIDDEN_LAYER_EXACT = new Set([
-  'building-3d',
+/**
+ * Street Legends World design (Blender-approved 2026-12-12):
+ * wide GTA1-style streets, tiled beige sidewalks, tall real-world-style
+ * buildings, fixed tilted bird's-eye camera, no gameplay zoom.
+ * Real streets/buildings come from OpenStreetMap via OpenFreeMap;
+ * Google Earth is design reference only, never data.
+ */
+
+const HIDDEN_EXACT = new Set([
   'natural_earth',
   'airport',
   'road_one_way_arrow',
@@ -24,343 +31,316 @@ const HIDDEN_LAYER_EXACT = new Set([
   'water_name_point_label',
   'water_name_line_label',
 ]);
+const HIDDEN_PREFIXES = ['poi_', 'boundary', 'label_'];
 
-const HIDDEN_LAYER_PREFIXES = ['poi_', 'boundary', 'label_'];
+// Road widths in screen px at the fixed zoom (18.25, ~0.35 m/px).
+// Casing = sidewalk + curb band around the asphalt.
+function roadWidths(id: string): { casing: number; asphalt: number } | null {
+  if (id.includes('motorway') && !id.includes('link')) return { casing: 92, asphalt: 68 };
+  if (id.includes('trunk_primary')) return { casing: 78, asphalt: 56 };
+  if (id.includes('secondary_tertiary')) return { casing: 68, asphalt: 48 };
+  if (id.includes('minor') || id.includes('bridge_street')) return { casing: 58, asphalt: 38 };
+  if (id.includes('service_track')) return { casing: 42, asphalt: 26 };
+  if (id.includes('link')) return { casing: 58, asphalt: 38 };
+  return null;
+}
 
-const PARK_AND_WOOD_LAYERS = new Set(['park', 'landcover_wood', 'landuse_cemetery']);
-const GRASS_LAYERS = new Set(['landcover_grass', 'landuse_pitch', 'landcover_wetland']);
-const TOWN_GROUND_LAYERS = new Set([
-  'landuse_residential',
-  'landuse_hospital',
-  'landuse_school',
-  'landuse_track',
-  'landcover_sand',
-]);
+const isCasing = (id: string) => id.endsWith('_casing') && !id.includes('rail');
+const isAsphalt = (id: string) =>
+  (id.startsWith('road_') || id.startsWith('bridge_') || id.startsWith('tunnel_')) &&
+  !isCasing(id) &&
+  !id.includes('rail') &&
+  !id.includes('path') &&
+  !id.includes('hatching') &&
+  roadWidths(id) !== null;
+const isPath = (id: string) => id.includes('path_pedestrian') && !isCasing(id);
 
-const WATER_FILL_LAYERS = new Set(['water', 'landcover_ice']);
-const WATER_LINE_LAYERS = new Set(['waterway_river', 'waterway_other', 'waterway_tunnel']);
+function makePattern(
+  map: MapLibreMap,
+  name: string,
+  size: number,
+  draw: (ctx: CanvasRenderingContext2D, size: number) => void
+) {
+  if (map.hasImage(name)) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  draw(ctx, size);
+  map.addImage(name, ctx.getImageData(0, 0, size, size), { pixelRatio: 1 });
+}
 
-const ROAD_ASPHALT_LAYERS = new Set([
-  'road_minor',
-  'road_secondary_tertiary',
-  'road_trunk_primary',
-  'road_motorway',
-  'road_link',
-  'road_motorway_link',
-  'road_service_track',
-  'bridge_street',
-  'bridge_secondary_tertiary',
-  'bridge_trunk_primary',
-  'bridge_motorway',
-  'bridge_link',
-  'bridge_motorway_link',
-  'bridge_service_track',
-  'tunnel_minor',
-  'tunnel_secondary_tertiary',
-  'tunnel_trunk_primary',
-  'tunnel_motorway',
-  'tunnel_link',
-  'tunnel_motorway_link',
-  'tunnel_service_track',
-]);
+function addPatterns(map: MapLibreMap) {
+  // Tiled concrete sidewalk slabs
+  makePattern(map, 'slw-sidewalk', 32, (ctx, s) => {
+    ctx.fillStyle = '#ddd5ba';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#c4bb9f';
+    ctx.fillRect(0, 0, s, 3);
+    ctx.fillRect(0, 0, 3, s);
+    ctx.fillStyle = 'rgba(90,82,62,0.55)';
+    ctx.fillRect(0, s - 2, s, 2);
+    ctx.fillRect(s - 2, 0, 2, s);
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    for (let i = 0; i < 26; i++) {
+      ctx.fillRect((i * 37) % s, (i * 53) % s, 2, 2);
+    }
+  });
+  // Green-gray asphalt with wear speckles and cracks
+  makePattern(map, 'slw-asphalt', 48, (ctx, s) => {
+    ctx.fillStyle = '#59645d';
+    ctx.fillRect(0, 0, s, s);
+    ctx.fillStyle = '#4e5952';
+    ctx.fillRect(0, 0, s, 12);
+    ctx.fillRect(24, 24, 24, 12);
+    for (let i = 0; i < 130; i++) {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(210,220,205,0.20)' : 'rgba(18,24,20,0.28)';
+      ctx.fillRect((i * 29) % s, (i * 41) % s, 2, 2);
+    }
+    ctx.strokeStyle = 'rgba(20,26,22,0.65)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(6, 40);
+    ctx.lineTo(18, 30);
+    ctx.lineTo(27, 34);
+    ctx.stroke();
+  });
+  // Facade windows, tinted by building color
+  makePattern(map, 'slw-facade', 48, (ctx, s) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, s, s);
+    for (let r = 0; r < 2; r++) {
+      for (let c = 0; c < 3; c++) {
+        const x = 5 + c * 16;
+        const y = 6 + r * 24;
+        ctx.fillStyle = '#e8e2d2';
+        ctx.fillRect(x - 2, y - 2, 12, 16);
+        ctx.fillStyle = (r * 3 + c) % 5 === 0 ? '#8a6a34' : '#26384c';
+        ctx.fillRect(x, y, 8, 12);
+        ctx.fillStyle = 'rgba(255,255,255,0.75)';
+        ctx.fillRect(x + 3, y, 2, 12);
+      }
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, 22, s, 2);
+    ctx.fillRect(0, 46, s, 2);
+  });
+}
 
-const ROAD_CASING_LAYERS = new Set([
-  'road_minor_casing',
-  'road_secondary_tertiary_casing',
-  'road_trunk_primary_casing',
-  'road_motorway_casing',
-  'road_link_casing',
-  'road_motorway_link_casing',
-  'road_service_track_casing',
-  'bridge_street_casing',
-  'bridge_path_pedestrian_casing',
-  'bridge_secondary_tertiary_casing',
-  'bridge_trunk_primary_casing',
-  'bridge_motorway_casing',
-  'bridge_link_casing',
-  'bridge_motorway_link_casing',
-  'bridge_service_track_casing',
-  'tunnel_street_casing',
-  'tunnel_secondary_tertiary_casing',
-  'tunnel_trunk_primary_casing',
-  'tunnel_motorway_casing',
-  'tunnel_link_casing',
-  'tunnel_motorway_link_casing',
-  'tunnel_service_track_casing',
-]);
-
-const PATH_LAYERS = new Set([
-  'road_path_pedestrian',
-  'bridge_path_pedestrian',
-  'tunnel_path_pedestrian',
-]);
-
-const HIGHWAY_CENTERLINE_SOURCES = [
-  { id: 'road_trunk_primary', outId: 'slw-highway-center-trunk' },
-  { id: 'road_motorway', outId: 'slw-highway-center-motorway' },
-  { id: 'bridge_trunk_primary', outId: 'slw-bridge-center-trunk' },
-  { id: 'bridge_motorway', outId: 'slw-bridge-center-motorway' },
+const BUILDING_COLOR: unknown = [
+  'match',
+  [
+    '%',
+    [
+      'abs',
+      [
+        'round',
+        [
+          '+',
+          ['coalesce', ['id'], 0],
+          ['*', ['coalesce', ['get', 'render_height'], 5], 13],
+          ['length', ['coalesce', ['get', 'colour'], 'roof']],
+        ],
+      ],
+    ],
+    4,
+  ],
+  0,
+  '#9c5a48', // brick
+  1,
+  '#c2a06b', // tan
+  2,
+  '#8d949e', // gray
+  '#6d8299', // blue-gray glass
 ];
 
-/**
- * Restyles the loaded OpenFreeMap Liberty vector style into a crisp 16-bit top-down RPG town aesthetic.
- * Preserves building feature IDs and types so Step 2 doors/interiors can query them directly.
- */
 export function applyRetroMapStyle(map: MapLibreMap): void {
   const style = map.getStyle();
-  if (!style || !style.layers) return;
+  if (!style?.layers) return;
+  addPatterns(map);
 
   for (const layer of style.layers) {
     const id = layer.id;
-
-    // 1. Hide unwanted real-map clutter
-    if (
-      HIDDEN_LAYER_EXACT.has(id) ||
-      HIDDEN_LAYER_PREFIXES.some((prefix) => id.startsWith(prefix))
-    ) {
+    if (HIDDEN_EXACT.has(id) || HIDDEN_PREFIXES.some((p) => id.startsWith(p))) {
       map.setLayoutProperty(id, 'visibility', 'none');
       continue;
     }
-
-    // 2. Background & land
     if (id === 'background') {
-      map.setPaintProperty(id, 'background-color', '#58a447');
+      map.setPaintProperty(id, 'background-color', '#a9a58f'); // city pavement, not green field
       continue;
     }
-
-    if (PARK_AND_WOOD_LAYERS.has(id)) {
-      map.setPaintProperty(id, 'fill-color', '#2e7d32');
+    if (['park', 'landcover_wood', 'landuse_cemetery'].includes(id)) {
+      map.setPaintProperty(id, 'fill-color', '#2f7a34');
       map.setPaintProperty(id, 'fill-opacity', 1);
       continue;
     }
-
-    if (id === 'park_outline') {
-      map.setPaintProperty(id, 'line-color', '#1b5e20');
-      map.setPaintProperty(id, 'line-width', 1.5);
-      continue;
-    }
-
-    if (GRASS_LAYERS.has(id)) {
-      map.setPaintProperty(id, 'fill-color', '#43a047');
+    if (['landcover_grass', 'landuse_pitch', 'landcover_wetland'].includes(id)) {
+      map.setPaintProperty(id, 'fill-color', '#3f9142');
       map.setPaintProperty(id, 'fill-opacity', 1);
       continue;
     }
-
-    if (TOWN_GROUND_LAYERS.has(id)) {
-      if (id === 'landuse_residential') {
-        map.setLayerZoomRange(id, 0, 24);
-      }
-      map.setPaintProperty(id, 'fill-color', '#c9b458');
-      map.setPaintProperty(id, 'fill-opacity', 0.92);
+    if (id.startsWith('landuse_') || id === 'landcover_sand') {
+      map.setPaintProperty(id, 'fill-color', '#b5ae97');
+      map.setPaintProperty(id, 'fill-opacity', 1);
       continue;
     }
-
-    // 3. Water & rivers
-    if (WATER_FILL_LAYERS.has(id)) {
+    if (id === 'water' || id === 'landcover_ice') {
       map.setPaintProperty(id, 'fill-color', '#2456c8');
-      map.setPaintProperty(id, 'fill-outline-color', '#183d96');
       continue;
     }
-
-    if (WATER_LINE_LAYERS.has(id)) {
+    if (id.startsWith('waterway_')) {
       map.setPaintProperty(id, 'line-color', '#2456c8');
       continue;
     }
-
-    // 4. Roads, casings, paths, and rails
-    if (id === 'road_area_pattern') {
-      map.setPaintProperty(id, 'fill-color', '#3a3a42');
+    if (isCasing(id)) {
+      const w = roadWidths(id);
+      if (!w) continue;
+      map.setLayoutProperty(id, 'line-cap', 'square');
+      map.setLayoutProperty(id, 'line-join', 'miter');
+      map.setPaintProperty(id, 'line-pattern', 'slw-sidewalk');
+      map.setPaintProperty(id, 'line-width', w.casing);
+      map.setPaintProperty(id, 'line-opacity', 1);
       continue;
     }
-
-    if (ROAD_CASING_LAYERS.has(id)) {
-      map.setPaintProperty(id, 'line-color', '#d8d8d8');
+    if (isPath(id)) {
+      map.setLayoutProperty(id, 'line-cap', 'square');
+      map.setPaintProperty(id, 'line-pattern', 'slw-sidewalk');
+      map.setPaintProperty(id, 'line-width', 22);
       continue;
     }
-
-    if (ROAD_ASPHALT_LAYERS.has(id)) {
-      map.setPaintProperty(id, 'line-color', '#3a3a42');
+    if (isAsphalt(id)) {
+      const w = roadWidths(id);
+      if (!w) continue;
+      map.setLayoutProperty(id, 'line-cap', 'square');
+      map.setLayoutProperty(id, 'line-join', 'miter');
+      map.setPaintProperty(id, 'line-pattern', 'slw-asphalt');
+      map.setPaintProperty(id, 'line-width', w.asphalt);
+      map.setPaintProperty(id, 'line-opacity', 1);
       continue;
     }
-
-    if (PATH_LAYERS.has(id)) {
-      map.setPaintProperty(id, 'line-color', '#d9c49a');
-      continue;
-    }
-
     if (id.includes('rail')) {
       map.setPaintProperty(id, 'line-color', '#57534e');
       continue;
     }
-
-    if (id === 'aeroway_fill') {
-      map.setPaintProperty(id, 'fill-color', '#78716c');
-      continue;
-    }
-
-    if (id === 'aeroway_runway' || id === 'aeroway_taxiway') {
-      map.setPaintProperty(id, 'line-color', '#3a3a42');
-      continue;
-    }
-
-    // 5. Flat 16-bit pixel rooftops (extend zoom range from 14 -> 24 since building-3d is hidden)
     if (id === 'building') {
-      map.setLayerZoomRange('building', 12.5, 24);
-      map.setPaintProperty('building', 'fill-color', [
-        'match',
-        [
-          '%',
-          [
-            'abs',
-            [
-              'round',
-              [
-                '+',
-                ['coalesce', ['id'], 0],
-                ['*', ['coalesce', ['get', 'render_height'], 5], 13],
-                ['*', ['coalesce', ['get', 'render_min_height'], 1], 29],
-                ['length', ['coalesce', ['get', 'colour'], 'roof']],
-              ],
-            ],
-          ],
-          4,
-        ],
-        0,
-        '#a34a3a', // brick red
-        1,
-        '#c9a86a', // warm tan
-        2,
-        '#8a8f98', // slate gray
-        '#5f7386', // blue-gray
-      ]);
-      map.setPaintProperty('building', 'fill-outline-color', '#1f1f28');
-      map.setPaintProperty('building', 'fill-opacity', 1);
+      map.setLayerZoomRange(id, 12.5, 24);
+      map.setPaintProperty(id, 'fill-color', BUILDING_COLOR as never);
+      map.setPaintProperty(id, 'fill-outline-color', '#20242c');
+      map.setPaintProperty(id, 'fill-opacity', 1);
       continue;
     }
-
-    // 6. Keep only major street names, styled small and crisp for pixel upscaling
-    if (id === 'highway-name-major') {
+    if (id === 'building-3d') {
       map.setLayoutProperty(id, 'visibility', 'visible');
-      map.setLayoutProperty(id, 'text-size', [
-        'interpolate',
-        ['linear'],
-        ['zoom'],
-        12,
-        9.5,
-        16,
-        11,
-        19,
-        12,
-      ]);
+      map.setLayerZoomRange(id, 12.5, 24);
+      map.setPaintProperty(id, 'fill-extrusion-color', BUILDING_COLOR as never);
+      // No facade pattern: MapLibre patterns cover roofs too. Solid walls + gradient.
+      map.setPaintProperty(
+        id,
+        'fill-extrusion-height',
+        ['max', ['coalesce', ['get', 'render_height'], 8], 7] as never
+      );
+      map.setPaintProperty(id, 'fill-extrusion-base', 0);
+      // Occlusion fade: building blocking the hero goes see-through
+      map.setPaintProperty(
+        id,
+        'fill-extrusion-opacity',
+        ['case', ['boolean', ['feature-state', 'faded'], false], 0.32, 1] as never
+      );
+      map.setPaintProperty(id, 'fill-extrusion-vertical-gradient', true);
+      continue;
+    }
+    if (id === 'highway-name-major') {
+      map.setLayoutProperty(id, 'text-size', 11);
       map.setPaintProperty(id, 'text-color', '#f8fafc');
       map.setPaintProperty(id, 'text-halo-color', '#14141e');
       map.setPaintProperty(id, 'text-halo-width', 2);
-      map.setPaintProperty(id, 'text-halo-blur', 0);
       continue;
     }
   }
 
-  // Add tan/yellow highway centerlines (#e8c547) above trunk & motorway layers
-  for (const spec of HIGHWAY_CENTERLINE_SOURCES) {
-    if (map.getLayer(spec.outId)) continue;
-    const baseLayer = style.layers.find((l) => l.id === spec.id) as
-      | (LayerSpecification & { source?: string; 'source-layer'?: string; filter?: unknown })
-      | undefined;
-    if (!baseLayer || !baseLayer.source) continue;
-
-    map.addLayer(
-      {
-        id: spec.outId,
-        type: 'line',
-        source: baseLayer.source,
-        'source-layer': baseLayer['source-layer'] ?? 'transportation',
-        ...(baseLayer.filter ? { filter: baseLayer.filter as never } : {}),
-        layout: {
-          'line-cap': 'butt',
-          'line-join': 'round',
+  // Lane markings cloned from each asphalt layer, under the buildings
+  const before = map.getLayer('building') ? 'building' : undefined;
+  for (const layer of style.layers) {
+    const id = layer.id;
+    if (!isAsphalt(id) || id.startsWith('tunnel_')) continue;
+    const base = layer as LayerSpecification & {
+      source?: string;
+      'source-layer'?: string;
+      filter?: unknown;
+    };
+    if (!base.source) continue;
+    const w = roadWidths(id);
+    if (!w) continue;
+    const major = w.asphalt >= 37;
+    const marks: Array<{
+      suffix: string;
+      color: string;
+      width: number;
+      offset: number;
+      dash?: number[];
+    }> = major
+      ? [
+          { suffix: 'dy1', color: '#f2c230', width: 2.4, offset: -3.2 },
+          { suffix: 'dy2', color: '#f2c230', width: 2.4, offset: 3.2 },
+          { suffix: 'lane1', color: '#f4f6f2', width: 2, offset: -w.asphalt / 4, dash: [2, 2.4] },
+          { suffix: 'lane2', color: '#f4f6f2', width: 2, offset: w.asphalt / 4, dash: [2, 2.4] },
+          { suffix: 'edge1', color: '#e8ece6', width: 2, offset: -w.asphalt / 2 + 2 },
+          { suffix: 'edge2', color: '#e8ece6', width: 2, offset: w.asphalt / 2 - 2 },
+        ]
+      : [
+          { suffix: 'center', color: '#f2c230', width: 2.2, offset: 0, dash: [2.4, 2.4] },
+          { suffix: 'edge1', color: '#e8ece6', width: 1.8, offset: -w.asphalt / 2 + 2 },
+          { suffix: 'edge2', color: '#e8ece6', width: 1.8, offset: w.asphalt / 2 - 2 },
+        ];
+    for (const m of marks) {
+      const outId = `slw-mark-${id}-${m.suffix}`;
+      if (map.getLayer(outId)) continue;
+      map.addLayer(
+        {
+          id: outId,
+          type: 'line',
+          source: base.source,
+          'source-layer': base['source-layer'] ?? 'transportation',
+          ...(base.filter ? { filter: base.filter as never } : {}),
+          layout: { 'line-cap': 'butt', 'line-join': 'miter' },
+          paint: {
+            'line-color': m.color,
+            'line-width': m.width,
+            'line-offset': m.offset,
+            ...(m.dash ? { 'line-dasharray': m.dash } : {}),
+          },
         },
-        paint: {
-          'line-color': '#e8c547',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, 2, 19, 2.5],
-          'line-dasharray': [2, 2],
-        },
-      },
-      map.getLayer('building') ? 'building' : undefined
-    );
-  }
-
-  // Add 16-bit rooftop outline + bevel highlight over 'building' so roofs pop like RPG town buildings
-  if (map.getLayer('building') && !map.getLayer('slw-building-outline')) {
-    const bldgLayer = style.layers.find((l) => l.id === 'building') as
-      | (LayerSpecification & { source?: string; 'source-layer'?: string })
-      | undefined;
-    const source = bldgLayer?.source ?? 'openmaptiles';
-    const sourceLayer = bldgLayer?.['source-layer'] ?? 'building';
-    const beforeLabel = map.getLayer('highway-name-major') ? 'highway-name-major' : undefined;
-
-    map.addLayer(
-      {
-        id: 'slw-building-bevel',
-        type: 'line',
-        source,
-        'source-layer': sourceLayer,
-        minzoom: 13.5,
-        paint: {
-          'line-color': '#ffffff',
-          'line-opacity': 0.22,
-          'line-width': 1.5,
-          'line-offset': 2,
-        },
-      },
-      beforeLabel
-    );
-
-    map.addLayer(
-      {
-        id: 'slw-building-outline',
-        type: 'line',
-        source,
-        'source-layer': sourceLayer,
-        minzoom: 12.5,
-        paint: {
-          'line-color': '#181822',
-          'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1, 17, 2.2, 19, 2.8],
-        },
-      },
-      beforeLabel
-    );
+        before
+      );
+    }
   }
 }
 
 export function getCollisionLayerIds(map: MapLibreMap): {
   blockingLayers: string[];
   bridgeLayers: string[];
+  walkableLayers: string[];
+  roadLayers: string[];
 } {
   const layers = map.getStyle()?.layers ?? [];
   const blockingLayers: string[] = [];
   const bridgeLayers: string[] = [];
-
+  const walkableLayers: string[] = [];
+  const roadLayers: string[] = [];
   for (const l of layers) {
-    if (l.id === 'building' || l.id === 'water' || l.id === 'waterway_river' || l.id === 'waterway_other') {
-      blockingLayers.push(l.id);
+    if (l.id === 'building' || l.id === 'water' || l.id.startsWith('waterway_')) {
+      if (l.id !== 'waterway_line_label') blockingLayers.push(l.id);
     }
     if (l.id.startsWith('bridge_') && !l.id.includes('rail') && !l.id.includes('casing')) {
       bridgeLayers.push(l.id);
     }
+    if (isCasing(l.id) || isAsphalt(l.id) || isPath(l.id)) walkableLayers.push(l.id);
+    if (isAsphalt(l.id)) roadLayers.push(l.id);
   }
-  return { blockingLayers, bridgeLayers };
+  return { blockingLayers, bridgeLayers, walkableLayers, roadLayers };
 }
 
 export function getRoadLayerIds(map: MapLibreMap): string[] {
-  const layers = map.getStyle()?.layers ?? [];
-  return layers
-    .filter(
-      (l) =>
-        l.type === 'line' &&
-        (l.id.startsWith('road_') || l.id.startsWith('bridge_')) &&
-        !l.id.includes('casing') &&
-        !l.id.includes('rail') &&
-        !l.id.includes('hatching')
-    )
-    .map((l) => l.id);
+  return getCollisionLayerIds(map).roadLayers;
 }

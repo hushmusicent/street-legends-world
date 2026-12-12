@@ -130,10 +130,8 @@ export class InputManager {
     let cancelPressed = this.isKeyJustPressed('Escape');
     let menuPressed = this.isKeyJustPressed('KeyM') || this.isKeyJustPressed('Tab');
     let worldMapPressed = false;
-    let zoomInDelta =
-      this.keys.has('Equal') || this.keys.has('NumpadAdd') ? dt * 2.2 : 0;
-    let zoomOutDelta =
-      this.keys.has('Minus') || this.keys.has('NumpadSubtract') ? dt * 2.2 : 0;
+    const zoomInDelta = 0; // fixed camera: no gameplay zoom
+    const zoomOutDelta = 0;
 
     // Poll Web Gamepad API (PlayStation DualShock 4 / DualSense standard mapping)
     let gx = 0;
@@ -202,18 +200,7 @@ export class InputManager {
       if (pad.buttons[2]?.pressed) padRun = true;
       // Triangle (3) = Menu
       if (justPressed(3)) menuPressed = true;
-      // L1 (4) = Zoom Out (hold smooth + tap boost)
-      if (justPressed(4)) {
-        zoomOutDelta += 0.45;
-      } else if (pad.buttons[4]?.pressed) {
-        zoomOutDelta += dt * 1.8;
-      }
-      // R1 (5) = Zoom In (hold smooth + tap boost)
-      if (justPressed(5)) {
-        zoomInDelta += 0.45;
-      } else if (pad.buttons[5]?.pressed) {
-        zoomInDelta += dt * 1.8;
-      }
+      // L1/R1 intentionally unused: fixed camera, no gameplay zoom
       // Share / Create (8) = World Map (later step)
       if (justPressed(8)) worldMapPressed = true;
       // Options (9) = Pause / Menu

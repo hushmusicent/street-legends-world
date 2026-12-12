@@ -32,10 +32,13 @@ import type {
   PixelMode,
   TimePhase,
 } from '../types/game';
-import { MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
+import { FIXED_PITCH, MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
+import { drawTestCar, type TestCarState } from '../engine/testCar';
 
-const WALK_SPEED_MPS = 8.0;
-const RUN_SPEED_MPS = 14.0;
+const WALK_SPEED_MPS = 5.5;
+const RUN_SPEED_MPS = 9.5;
+const CAR_MAX_SPEED = 22;
+const CAR_REVERSE_SPEED = 8;
 
 interface GameMapProps {
   initialPosition: Coordinates;
@@ -45,7 +48,6 @@ interface GameMapProps {
   inputManager: InputManager;
   minimapCanvasRef: React.RefObject<HTMLCanvasElement | null>;
   teleportTarget: { position: Coordinates; nonce: number } | null;
-  zoomDeltaRequest: { delta: number; nonce: number } | null;
   retryNonce: number;
   onMapReady: () => void;
   onMapError: (message: string) => void;
@@ -60,6 +62,7 @@ interface GameMapProps {
   onCancelAction: () => void;
   onMenuAction: () => void;
   onWorldMapAction: () => void;
+  onVehicleAction: (message: string) => void;
 }
 
 export const GameMap: React.FC<GameMapProps> = ({
@@ -70,7 +73,6 @@ export const GameMap: React.FC<GameMapProps> = ({
   inputManager,
   minimapCanvasRef,
   teleportTarget,
-  zoomDeltaRequest,
   retryNonce,
   onMapReady,
   onMapError,
@@ -79,6 +81,7 @@ export const GameMap: React.FC<GameMapProps> = ({
   onCancelAction,
   onMenuAction,
   onWorldMapAction,
+  onVehicleAction,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const heroCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -95,6 +98,11 @@ export const GameMap: React.FC<GameMapProps> = ({
   const blockingLayersRef = useRef<string[]>([]);
   const bridgeLayersRef = useRef<string[]>([]);
   const roadLayersRef = useRef<string[]>([]);
+  const walkableLayersRef = useRef<string[]>([]);
+  const carCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const facadeCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const carRef = useRef<TestCarState | null>(null);
+  const fadedIdsRef = useRef<Set<string | number>>(new Set());
   const styleReadyRef = useRef<boolean>(false);
 
   const callbacksRef = useRef({
@@ -105,6 +113,7 @@ export const GameMap: React.FC<GameMapProps> = ({
     onCancelAction,
     onMenuAction,
     onWorldMapAction,
+    onVehicleAction,
   });
   callbacksRef.current = {
     onMapReady,
@@ -114,6 +123,7 @@ export const GameMap: React.FC<GameMapProps> = ({
     onCancelAction,
     onMenuAction,
     onWorldMapAction,
+    onVehicleAction,
   };
 
   useEffect(() => {
@@ -136,7 +146,8 @@ export const GameMap: React.FC<GameMapProps> = ({
     if (map) {
       map.jumpTo({
         center: [teleportTarget.position.lng, teleportTarget.position.lat],
-        zoom: Math.max(map.getZoom(), 16.5),
+        zoom: MIN_ZOOM,
+        pitch: FIXED_PITCH,
       });
       zoomRef.current = map.getZoom();
 
@@ -147,8 +158,10 @@ export const GameMap: React.FC<GameMapProps> = ({
           map,
           posRef.current,
           blockingLayersRef.current,
-          bridgeLayersRef.current
+          bridgeLayersRef.current,
+          walkableLayersRef.current
         );
+        carRef.current = null; // respawn test car near new location
         if (safe.lng !== posRef.current.lng || safe.lat !== posRef.current.lat) {
           posRef.current = safe;
           map.jumpTo({ center: [safe.lng, safe.lat] });
@@ -163,19 +176,6 @@ export const GameMap: React.FC<GameMapProps> = ({
       });
     }
   }, [teleportTarget]);
-
-  // Handle HUD + / - zoom button presses
-  useEffect(() => {
-    if (!zoomDeltaRequest) return;
-    const map = mapRef.current;
-    if (!map) return;
-    const nextZoom = Math.max(
-      MIN_ZOOM,
-      Math.min(MAX_ZOOM, map.getZoom() + zoomDeltaRequest.delta)
-    );
-    map.easeTo({ zoom: nextZoom, duration: 160 });
-    zoomRef.current = nextZoom;
-  }, [zoomDeltaRequest]);
 
   // Initialize MapLibre GL JS + 60fps Game Loop
   useEffect(() => {
@@ -217,8 +217,13 @@ export const GameMap: React.FC<GameMapProps> = ({
         zoom: zoomRef.current,
         minZoom: MIN_ZOOM,
         maxZoom: MAX_ZOOM,
-        pitch: 0,
-        maxPitch: 0,
+        pitch: FIXED_PITCH,
+        maxPitch: FIXED_PITCH,
+        minPitch: FIXED_PITCH,
+        scrollZoom: false,
+        doubleClickZoom: false,
+        boxZoom: false,
+        touchZoomRotate: false,
         bearing: 0,
         dragPan: false,
         dragRotate: false,
@@ -239,7 +244,9 @@ export const GameMap: React.FC<GameMapProps> = ({
       return;
     }
 
-    map.touchZoomRotate.disableRotation();
+    map.touchZoomRotate.disable();
+    map.scrollZoom.disable();
+    map.doubleClickZoom.disable();
     mapRef.current = map;
 
     let notifiedReady = false;
@@ -258,7 +265,8 @@ export const GameMap: React.FC<GameMapProps> = ({
         map,
         posRef.current,
         blockingLayersRef.current,
-        bridgeLayersRef.current
+        bridgeLayersRef.current,
+        walkableLayersRef.current
       );
       if (safe.lng !== posRef.current.lng || safe.lat !== posRef.current.lat) {
         posRef.current = safe;
@@ -269,10 +277,12 @@ export const GameMap: React.FC<GameMapProps> = ({
 
     map.on('style.load', () => {
       applyRetroMapStyle(map);
-      const { blockingLayers, bridgeLayers } = getCollisionLayerIds(map);
+      const { blockingLayers, bridgeLayers, walkableLayers, roadLayers } =
+        getCollisionLayerIds(map);
       blockingLayersRef.current = blockingLayers;
       bridgeLayersRef.current = bridgeLayers;
-      roadLayersRef.current = getRoadLayerIds(map);
+      walkableLayersRef.current = walkableLayers;
+      roadLayersRef.current = roadLayers;
       styleReadyRef.current = true;
 
       // Guarantee loading screen clears even if a single distant tile is slow
@@ -282,6 +292,21 @@ export const GameMap: React.FC<GameMapProps> = ({
     });
 
     map.once('load', markReady);
+    map.once('idle', () => {
+      if (!styleReadyRef.current) return;
+      const safe = findNearestSafePosition(
+        map,
+        posRef.current,
+        blockingLayersRef.current,
+        bridgeLayersRef.current,
+        walkableLayersRef.current
+      );
+      if (safe.lng !== posRef.current.lng || safe.lat !== posRef.current.lat) {
+        posRef.current = safe;
+        map.jumpTo({ center: [safe.lng, safe.lat] });
+      }
+      if (carRef.current && !carRef.current.occupied) carRef.current = null;
+    });
 
     map.on('error', (e: { error?: unknown; sourceId?: string; tile?: unknown }) => {
       const errObj = e?.error as
@@ -322,26 +347,15 @@ export const GameMap: React.FC<GameMapProps> = ({
       }
     });
 
-    map.on('zoomend', () => {
-      zoomRef.current = map.getZoom();
-      callbacksRef.current.onPlayerMove(
-        posRef.current,
-        zoomRef.current,
-        facingRef.current,
-        false,
-        false
-      );
-    });
-
     // Resize lighting canvas to match viewport
     const syncLightingCanvasSize = () => {
-      const lc = lightCanvasRef.current;
-      if (!lc) return;
       const w = container.clientWidth;
       const h = container.clientHeight;
-      if (lc.width !== w || lc.height !== h) {
-        lc.width = w;
-        lc.height = h;
+      for (const lc of [lightCanvasRef.current, carCanvasRef.current, facadeCanvasRef.current]) {
+        if (lc && (lc.width !== w || lc.height !== h)) {
+          lc.width = w;
+          lc.height = h;
+        }
       }
     };
     syncLightingCanvasSize();
@@ -360,7 +374,7 @@ export const GameMap: React.FC<GameMapProps> = ({
       const scale = 0.24; // zooms out ~4x relative to main viewport
 
       ctx.clearRect(0, 0, size, size);
-      ctx.fillStyle = '#336b2c';
+      ctx.fillStyle = '#a9a58f';
       ctx.fillRect(0, 0, size, size);
 
       const cw = container.clientWidth;
@@ -395,8 +409,8 @@ export const GameMap: React.FC<GameMapProps> = ({
       }
 
       // Draw roads
-      ctx.strokeStyle = '#cbd5e1';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#4e5952';
+      ctx.lineWidth = 4;
       for (const f of nearbyFeatures) {
         if (!roadLayersRef.current.includes(f.layer.id)) continue;
         if (f.geometry.type === 'LineString') {
@@ -451,26 +465,96 @@ export const GameMap: React.FC<GameMapProps> = ({
 
       const input = inputManager.poll(dt);
 
-      if (input.confirmPressed) callbacksRef.current.onConfirmAction();
+      // Enter / exit the test car with Cross / ACT / Space
+      if (input.confirmPressed) {
+        const car = carRef.current;
+        if (car?.occupied) {
+          car.occupied = false;
+          car.speed = 0;
+          const side = metersToLngLatDelta(4.5, 0, posRef.current.lat);
+          const exitPos = {
+            lng: posRef.current.lng + side.dLng,
+            lat: posRef.current.lat,
+          };
+          posRef.current = findNearestSafePosition(
+            map,
+            exitPos,
+            blockingLayersRef.current,
+            bridgeLayersRef.current,
+            walkableLayersRef.current
+          );
+          callbacksRef.current.onVehicleAction('You got out of the car.');
+        } else if (car) {
+          const dx =
+            (car.position.lng - posRef.current.lng) *
+            111320 *
+            Math.cos((posRef.current.lat * Math.PI) / 180);
+          const dy = (car.position.lat - posRef.current.lat) * 111320;
+          if (Math.hypot(dx, dy) < 12) {
+            car.occupied = true;
+            posRef.current = { ...car.position };
+            map.jumpTo({ center: [posRef.current.lng, posRef.current.lat] });
+            callbacksRef.current.onVehicleAction(
+              'Driving! Stick up = gas, down = brake/reverse, left/right = steer. Cross = get out.'
+            );
+          } else {
+            callbacksRef.current.onConfirmAction();
+          }
+        } else {
+          callbacksRef.current.onConfirmAction();
+        }
+      }
       if (input.cancelPressed) callbacksRef.current.onCancelAction();
       if (input.menuPressed) callbacksRef.current.onMenuAction();
       if (input.worldMapPressed) callbacksRef.current.onWorldMapAction();
 
-      // L1/R1 or +/- Zoom
-      if (input.zoomInDelta > 0 || input.zoomOutDelta > 0) {
-        const nextZoom = Math.max(
-          MIN_ZOOM,
-          Math.min(MAX_ZOOM, map.getZoom() + input.zoomInDelta - input.zoomOutDelta)
+      const speedMag = Math.hypot(input.x, input.y);
+      const driving = Boolean(carRef.current?.occupied);
+      const isMoving = driving
+        ? Math.abs(carRef.current?.speed ?? 0) > 0.4
+        : speedMag > 0.04;
+      const isRunning = !driving && isMoving && input.run;
+
+      if (driving && carRef.current) {
+        const car = carRef.current;
+        const throttle = -input.y; // stick up = gas
+        if (throttle > 0.05) car.speed += throttle * 11 * dt;
+        else if (throttle < -0.05) car.speed += throttle * 14 * dt;
+        else car.speed -= car.speed * Math.min(1, 1.6 * dt);
+        car.speed = Math.max(-CAR_REVERSE_SPEED, Math.min(CAR_MAX_SPEED, car.speed));
+        if (Math.abs(car.speed) > 0.3) {
+          car.heading += input.x * dt * 1.55 * Math.sign(car.speed) *
+            Math.min(1, Math.abs(car.speed) / 7);
+        }
+        const dxM = Math.sin(car.heading) * car.speed * dt;
+        const dyM = Math.cos(car.heading) * car.speed * dt;
+        const d = metersToLngLatDelta(dxM, dyM, posRef.current.lat);
+        const nextPos = resolveMovementWithSlide(
+          map,
+          posRef.current,
+          d.dLng,
+          d.dLat,
+          blockingLayersRef.current,
+          bridgeLayersRef.current,
+          walkableLayersRef.current
         );
-        map.jumpTo({ zoom: nextZoom });
-        zoomRef.current = nextZoom;
+        if (nextPos.lng === posRef.current.lng && nextPos.lat === posRef.current.lat) {
+          car.speed *= 0.25; // bumped building / grass / water
+        }
+        posRef.current = nextPos;
+        car.position = { ...nextPos };
+        map.jumpTo({ center: [nextPos.lng, nextPos.lat] });
+        facingRef.current =
+          Math.abs(Math.sin(car.heading)) > Math.abs(Math.cos(car.heading))
+            ? Math.sin(car.heading) > 0
+              ? 'right'
+              : 'left'
+            : Math.cos(car.heading) > 0
+              ? 'up'
+              : 'down';
       }
 
-      const speedMag = Math.hypot(input.x, input.y);
-      const isMoving = speedMag > 0.04;
-      const isRunning = isMoving && input.run;
-
-      if (isMoving) {
+      if (!driving && isMoving) {
         // Update facing based on dominant axis
         if (Math.abs(input.x) > Math.abs(input.y)) {
           facingRef.current = input.x > 0 ? 'right' : 'left';
@@ -495,7 +579,8 @@ export const GameMap: React.FC<GameMapProps> = ({
               dLng,
               dLat,
               blockingLayersRef.current,
-              bridgeLayersRef.current
+              bridgeLayersRef.current,
+              walkableLayersRef.current
             )
           : {
               lng: posRef.current.lng + dLng,
@@ -513,9 +598,151 @@ export const GameMap: React.FC<GameMapProps> = ({
         stepAccumRef.current = 0;
       }
 
-      // Draw 16-bit Hero Sprite at screen center
+      // Spawn the red test car on the street near the hero
+      if (!carRef.current && styleReadyRef.current) {
+        const off = metersToLngLatDelta(10, 3, posRef.current.lat);
+        const spot = findNearestSafePosition(
+          map,
+          { lng: posRef.current.lng + off.dLng, lat: posRef.current.lat + off.dLat },
+          blockingLayersRef.current,
+          bridgeLayersRef.current,
+          roadLayersRef.current
+        );
+        carRef.current = { position: spot, heading: Math.PI / 2, speed: 0, occupied: false };
+      }
+
+      // Building occlusion fade: fade what blocks the hero at screen center
+      if (styleReadyRef.current && map.getLayer('building-3d')) {
+        const cxp = container.clientWidth / 2;
+        const cyp = container.clientHeight / 2;
+        const hits = map.queryRenderedFeatures([cxp, cyp], {
+          layers: ['building-3d'],
+        });
+        const nextFaded = new Set<string | number>();
+        for (const f of hits) {
+          if (f.id !== undefined && f.id !== null) nextFaded.add(f.id);
+        }
+        for (const id of fadedIdsRef.current) {
+          if (!nextFaded.has(id)) {
+            map.setFeatureState(
+              { source: 'openmaptiles', sourceLayer: 'building', id },
+              { faded: false }
+            );
+          }
+        }
+        for (const id of nextFaded) {
+          if (!fadedIdsRef.current.has(id)) {
+            map.setFeatureState(
+              { source: 'openmaptiles', sourceLayer: 'building', id },
+              { faded: true }
+            );
+          }
+        }
+        fadedIdsRef.current = nextFaded;
+      }
+
+      // Facade windows/doors overlay on south-facing building walls
+      const facadeCanvas = facadeCanvasRef.current;
+      if (facadeCanvas && styleReadyRef.current) {
+        const fctx = facadeCanvas.getContext('2d');
+        if (fctx) {
+          fctx.clearRect(0, 0, facadeCanvas.width, facadeCanvas.height);
+          const feats = map.queryRenderedFeatures(undefined, {
+            layers: ['building-3d'],
+          });
+          const seen = new Set<string>();
+          for (const f of feats) {
+            const key = String(f.id ?? JSON.stringify(f.geometry).slice(0, 80));
+            if (seen.has(key)) continue;
+            seen.add(key);
+            if (f.geometry.type !== 'Polygon') continue;
+            const ring = f.geometry.coordinates[0] as number[][];
+            if (!ring || ring.length < 4) continue;
+            const heightM = Math.max(
+              7,
+              Number(f.properties?.render_height ?? 8) || 8
+            );
+            const hPx = heightM * 2.05;
+            let cxm = 0;
+            let cym = 0;
+            for (const c of ring) {
+              cxm += c[0];
+              cym += c[1];
+            }
+            cxm /= ring.length;
+            cym /= ring.length;
+            for (let i = 0; i < ring.length - 1; i++) {
+              const a = ring[i];
+              const b = ring[i + 1];
+              const midLat = (a[1] + b[1]) / 2;
+              if (midLat > cym) continue; // north wall, facing away
+              const pa = map.project([a[0], a[1]]);
+              const pb = map.project([b[0], b[1]]);
+              const edgeLen = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+              if (edgeLen < 17) continue;
+              const cols = Math.max(1, Math.floor(edgeLen / 19));
+              const rows = Math.max(1, Math.floor(hPx / 19));
+              for (let r = 0; r < rows; r++) {
+                for (let c = 0; c < cols; c++) {
+                  const u = (c + 0.5) / cols;
+                  const gx = pa.x + (pb.x - pa.x) * u;
+                  const gy = pa.y + (pb.y - pa.y) * u;
+                  const wy = gy - ((r + 0.62) / rows) * hPx;
+                  if (wy < -20 || wy > facadeCanvas.height + 20) continue;
+                  fctx.fillStyle = '#e8e2d2';
+                  fctx.fillRect(gx - 5, wy - 7, 10, 14);
+                  fctx.fillStyle =
+                    (r * 7 + c * 3 + key.length) % 6 === 0 ? '#d9a441' : '#26384c';
+                  fctx.fillRect(gx - 4, wy - 6, 8, 12);
+                  fctx.fillStyle = 'rgba(255,255,255,0.8)';
+                  fctx.fillRect(gx - 1, wy - 6, 2, 12);
+                }
+              }
+              // door at center of long south walls
+              if (edgeLen > 55) {
+                const mx = (pa.x + pb.x) / 2;
+                const my = (pa.y + pb.y) / 2;
+                fctx.fillStyle = '#e8e2d2';
+                fctx.fillRect(mx - 8, my - 24, 16, 24);
+                fctx.fillStyle = '#7f1d1d';
+                fctx.fillRect(mx - 6, my - 22, 12, 22);
+              }
+            }
+          }
+        }
+      }
+
+      // Draw test car under hero
+      const carCanvas = carCanvasRef.current;
+      if (carCanvas) {
+        const cctx = carCanvas.getContext('2d');
+        if (cctx) {
+          cctx.clearRect(0, 0, carCanvas.width, carCanvas.height);
+          const car = carRef.current;
+          if (car) {
+            const pt = map.project([car.position.lng, car.position.lat]);
+            drawTestCar(cctx, pt.x, pt.y, car.heading, car.occupied);
+            if (!car.occupied) {
+              const dx =
+                (car.position.lng - posRef.current.lng) *
+                111320 *
+                Math.cos((posRef.current.lat * Math.PI) / 180);
+              const dy = (car.position.lat - posRef.current.lat) * 111320;
+              if (Math.hypot(dx, dy) < 12) {
+                cctx.fillStyle = '#fbbf24';
+                cctx.font = 'bold 13px monospace';
+                cctx.textAlign = 'center';
+                cctx.fillText('ACT / X = DRIVE', pt.x, pt.y - 48);
+              }
+            }
+          }
+        }
+      }
+
+      // Draw 16-bit Hero Sprite at screen center (hidden while driving)
       const heroCanvas = heroCanvasRef.current;
       if (heroCanvas) {
+        heroCanvas.style.opacity = driving ? '0' : '1';
         const hctx = heroCanvas.getContext('2d');
         if (hctx) {
           let stepPhase: 0 | 1 | 2 = 0;
@@ -585,6 +812,20 @@ export const GameMap: React.FC<GameMapProps> = ({
     >
       {/* MapLibre Vector Canvas Container */}
       <div ref={containerRef} className="w-full h-full" />
+
+      {/* Building facade windows overlay */}
+      <canvas
+        ref={facadeCanvasRef}
+        className="fixed inset-0 z-[8] pointer-events-none pixelated"
+        aria-label="Building windows"
+      />
+
+      {/* Test car overlay */}
+      <canvas
+        ref={carCanvasRef}
+        className="fixed inset-0 z-[9] pointer-events-none pixelated"
+        aria-label="Red test car"
+      />
 
       {/* Centered 16-bit Pixel Hero Canvas (always visible from first preview) */}
       <canvas

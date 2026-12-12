@@ -4,8 +4,6 @@ import {
   Compass,
   Gamepad2,
   LocateFixed,
-  Minus,
-  Plus,
   Search,
   Sparkles,
   X,
@@ -36,8 +34,6 @@ interface RetroHudProps {
   onGpsClick: () => void;
   onCycleTimePreview: () => void;
   onCyclePixelMode: () => void;
-  onZoomIn: () => void;
-  onZoomOut: () => void;
   onToggleMenu: () => void;
   onCloseDialogue: () => void;
 }
@@ -71,8 +67,6 @@ export const RetroHud: React.FC<RetroHudProps> = ({
   onGpsClick,
   onCycleTimePreview,
   onCyclePixelMode,
-  onZoomIn,
-  onZoomOut,
   onToggleMenu,
   onCloseDialogue,
 }) => {
@@ -222,7 +216,7 @@ export const RetroHud: React.FC<RetroHudProps> = ({
         </form>
       )}
 
-      {/* TOP-RIGHT MINIMAP + ZOOM BUTTONS */}
+      {/* TOP-RIGHT MINIMAP (fixed camera, no zoom) */}
       <div className="fixed top-14 right-3 z-20 flex flex-col items-center gap-2 pointer-events-auto">
         <div className="relative w-[84px] h-[84px] sm:w-[96px] sm:h-[96px] rounded-full border-[3px] border-white bg-[#0a1640] shadow-[0_4px_12px_rgba(0,0,0,0.65)] overflow-hidden">
           <canvas
@@ -237,25 +231,6 @@ export const RetroHud: React.FC<RetroHudProps> = ({
           </span>
         </div>
 
-        {/* Zoom + / - Buttons */}
-        <div className="flex flex-col gap-1">
-          <button
-            type="button"
-            onClick={onZoomIn}
-            aria-label="Zoom in"
-            className="rpg-window-compact w-10 h-10 flex items-center justify-center text-white hover:brightness-125 active:scale-95 transition-transform"
-          >
-            <Plus className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={onZoomOut}
-            aria-label="Zoom out"
-            className="rpg-window-compact w-10 h-10 flex items-center justify-center text-white hover:brightness-125 active:scale-95 transition-transform"
-          >
-            <Minus className="w-4 h-4" />
-          </button>
-        </div>
       </div>
 
       {/* TOAST NOTIFICATIONS */}
@@ -388,7 +363,7 @@ export const RetroHud: React.FC<RetroHudProps> = ({
 
         {/* Mandatory Visible Map Attribution */}
         <div className="pointer-events-auto bg-[#07102e]/85 border border-white/30 px-2 py-0.5 text-[10px] font-data text-slate-200">
-          OpenFreeMap © OpenMapTiles Data from OpenStreetMap
+          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.2
         </div>
       </div>
     </div>

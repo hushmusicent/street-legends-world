@@ -7,9 +7,10 @@ export const DEFAULT_TOLEDO_COORDS: Coordinates = {
   lng: -83.5419,
 };
 
-export const DEFAULT_ZOOM = 17.5;
-export const MIN_ZOOM = 3;
-export const MAX_ZOOM = 19;
+export const DEFAULT_ZOOM = 18.25;
+export const MIN_ZOOM = 18.25;
+export const MAX_ZOOM = 18.25;
+export const FIXED_PITCH = 40;
 export const DEFAULT_LOCATION_NAME = 'Downtown Toledo, OH';
 
 export interface PersistedPlayerData {
@@ -53,7 +54,7 @@ export function loadPersistedPlayerData(): PersistedPlayerData {
 
     return {
       position: validCoords ? { lat, lng } : DEFAULT_TOLEDO_COORDS,
-      zoom: validZoom ? zoom : DEFAULT_ZOOM,
+      zoom: DEFAULT_ZOOM, // fixed gameplay camera, no zoom
       locationName:
         typeof parsed.locationName === 'string' && parsed.locationName.trim().length > 0
           ? parsed.locationName

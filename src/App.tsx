@@ -312,7 +312,6 @@ export default function App() {
         inputManager={inputManager}
         minimapCanvasRef={minimapCanvasRef}
         teleportTarget={teleportTarget}
-        zoomDeltaRequest={zoomDeltaRequest}
         retryNonce={retryNonce}
         onMapReady={() => {
           setMapError(null);
@@ -324,6 +323,9 @@ export default function App() {
         onCancelAction={handleCancelAction}
         onMenuAction={handleMenuAction}
         onWorldMapAction={handleWorldMapAction}
+        onVehicleAction={(message) =>
+          setDialogue({ open: true, speaker: 'TEST CAR', text: message })
+        }
       />
 
       <RetroHud
@@ -342,8 +344,6 @@ export default function App() {
         onGpsClick={handleGpsClick}
         onCycleTimePreview={handleCycleTimePreview}
         onCyclePixelMode={handleCyclePixelMode}
-        onZoomIn={() => setZoomDeltaRequest({ delta: 0.75, nonce: Date.now() })}
-        onZoomOut={() => setZoomDeltaRequest({ delta: -0.75, nonce: Date.now() })}
         onToggleMenu={handleMenuAction}
         onCloseDialogue={() => setDialogue((prev) => ({ ...prev, open: false }))}
       />
