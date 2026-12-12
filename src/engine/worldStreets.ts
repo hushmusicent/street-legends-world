@@ -15,7 +15,7 @@ export interface LatLng {
 const TILE_Z = 14;
 let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[] }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}> }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -45,6 +45,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const center = tileXY(origin.lat, origin.lng, TILE_Z);
   const roads: number[][][] = [];
   const labels: StreetLabel[] = [];
+  const roundabouts: Array<{x:number;y:number}> = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -55,6 +56,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
       if (cached) {
         roads.push(...cached.roads);
         labels.push(...cached.labels);
+        roundabouts.push(...cached.roundabouts);
         continue;
       }
       jobs.push(
@@ -70,11 +72,13 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const layer = tile.layers['transportation'];
           const tileRoads: number[][][] = [];
           const tileLabels: StreetLabel[] = [];
+          const tileRoundabouts: Array<{x:number;y:number}> = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
               const cls = String(feature.properties.class ?? '');
               if (!ROAD_CLASSES.has(cls)) continue;
+              const isRoundabout = String(feature.properties.junction ?? '') === 'roundabout';
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
               const lines =
                 geo.geometry.type === 'LineString'
@@ -83,6 +87,16 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
                     ? geo.geometry.coordinates
                     : [];
               for (const line of lines) {
+                if (isRoundabout && line.length) {
+                  const pts = (line as number[][]).map(([lng, lat]) => [
+                    (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
+                    (lat - origin.lat) * 110540,
+                  ]);
+                  tileRoundabouts.push({
+                    x: pts.reduce((s, q) => s + q[0], 0) / pts.length,
+                    y: pts.reduce((s, q) => s + q[1], 0) / pts.length,
+                  });
+                }
                 tileRoads.push(
                   (line as number[][]).map(([lng, lat]) => [
                     (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
@@ -129,13 +143,14 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               }
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels });
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
+          roundabouts.push(...tileRoundabouts);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels };
+  return { roads, labels, roundabouts };
 }
