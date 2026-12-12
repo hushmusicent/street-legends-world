@@ -15,36 +15,36 @@ function segRect(x1:number,y1:number,x2:number,y2:number,rx1:number,ry1:number,r
   for(let i=0;i<4;i++){if(p[i]===0){if(q[i]<0)return false;}else{const r=q[i]/p[i];if(p[i]<0)t0=Math.max(t0,r);else t1=Math.min(t1,r);if(t0>t1)return false;}}
   return true;
 }
-function spriteForCell(ci:number,cj:number,roads:number[][][],roundabouts:Array<{x:number;y:number}>):string{
+function spriteForCell(ci:number,cj:number,roads:number[][][],roundabouts:Array<{x:number;y:number}>):{name:string;angle:number}{
   const cx=ci*TILE_M,cy=cj*TILE_M,half=TILE_M/2;
   const ex={n:false,e:false,s:false,w:false};let any=false;
-  if(roundabouts.some(r=>Math.hypot(r.x-cx,r.y-cy)<14))return 'roundabout';
-  let diagScore=0,diagSlope=0;
+  if(roundabouts.some(r=>Math.hypot(r.x-cx,r.y-cy)<14))return {name:'roundabout',angle:0};
+  let diagScore=0,diagSlope=0,diagAngle=0,diagBest=0;
   for(const line of roads)for(let i=0;i<line.length-1;i++){
     const[x1,y1]=line[i],[x2,y2]=line[i+1];
     if(!segRect(x1,y1,x2,y2,cx-half,cy-half,cx+half,cy+half))continue;
     any=true;
     const ang=Math.abs(Math.atan2(y2-y1,x2-x1))*180/Math.PI;
     const folded=ang>90?180-ang:ang;
-    if(folded>24&&folded<66){diagScore+=Math.hypot(x2-x1,y2-y1);diagSlope+=(y2-y1)*(x2-x1);}
+    if(folded>24&&folded<66){const L=Math.hypot(x2-x1,y2-y1);diagScore+=L;diagSlope+=(y2-y1)*(x2-x1);if(L>diagBest){diagBest=L;diagAngle=Math.atan2(y2-y1,x2-x1);}}
     if(segRect(x1,y1,x2,y2,cx-7,cy+half-2,cx+7,cy+half+2))ex.n=true;
     if(segRect(x1,y1,x2,y2,cx-7,cy-half-2,cx+7,cy-half+2))ex.s=true;
     if(segRect(x1,y1,x2,y2,cx+half-2,cy-7,cx+half+2,cy+7))ex.e=true;
     if(segRect(x1,y1,x2,y2,cx-half-2,cy-7,cx-half+2,cy+7))ex.w=true;
   }
-  if(!any)return 'sidewalk';
+  if(!any)return {name:'sidewalk',angle:0};
   const exitCount=[ex.n,ex.e,ex.s,ex.w].filter(Boolean).length;
-  if(diagScore>6&&exitCount<4)return diagSlope>0?'diagonal-ne-sw':'diagonal-nw-se';
+  if(diagScore>6&&exitCount<4)return {name:'diagonal-nw-se',angle:diagAngle};
   const c=[ex.n,ex.e,ex.s,ex.w].filter(Boolean).length;
-  if(c>=4)return 'intersection';
-  if(c===3)return ex.n&&ex.e&&ex.w?'t-north':ex.s&&ex.e&&ex.w?'t-south':'intersection';
-  if(ex.e&&ex.w)return 'straight-h';
-  if(ex.n&&ex.s)return 'straight-v';
-  if(ex.n&&ex.e)return 'corner-ne';
-  if(ex.n&&ex.w)return 'corner-nw';
-  if(ex.s&&ex.e)return 'corner-se';
-  if(ex.s&&ex.w)return 'corner-sw';
-  return ex.e||ex.w?'straight-h':'straight-v';
+  if(c>=4)return {name:'intersection',angle:0};
+  if(c===3)return {name:ex.n&&ex.e&&ex.w?'t-north':ex.s&&ex.e&&ex.w?'t-south':'intersection',angle:0};
+  if(ex.e&&ex.w)return {name:'straight-h',angle:0};
+  if(ex.n&&ex.s)return {name:'straight-v',angle:0};
+  if(ex.n&&ex.e)return {name:'corner-ne',angle:0};
+  if(ex.n&&ex.w)return {name:'corner-nw',angle:0};
+  if(ex.s&&ex.e)return {name:'corner-se',angle:0};
+  if(ex.s&&ex.w)return {name:'corner-sw',angle:0};
+  return {name:ex.e||ex.w?'straight-h':'straight-v',angle:0};
 }
 
 export const StreetBoard: React.FC = () => {
@@ -97,38 +97,21 @@ export const StreetBoard: React.FC = () => {
       const cj1 = Math.ceil((cy + h / 2 / pxPerM) / TILE_M) + 1;
       for (let cj = cj1; cj >= cj0; cj--) {
         for (let ci = ci0; ci <= ci1; ci++) {
-          const img = images.get(spriteForCell(ci, cj, roadsRef.current, roundaboutsRef.current));
+          const cell = spriteForCell(ci, cj, roadsRef.current, roundaboutsRef.current);
+          const img = images.get(cell.name);
           if (!img || !img.complete) continue;
           const sx = w / 2 + (ci * TILE_M - cx) * pxPerM - tilePx / 2;
           const sy = h / 2 - (cj * TILE_M - cy) * pxPerM - tilePx / 2;
-          ctx.drawImage(img, sx, sy, tilePx + 1, tilePx + 1);
-        }
-      }
-      // diagonal streets stamped along the real road line (no gaps)
-      const diagImg = images.get('diagonal-nw-se');
-      if (diagImg && diagImg.complete) {
-        for (const line of roadsRef.current) {
-          for (let i = 0; i < line.length - 1; i++) {
-            const [x1, y1] = line[i];
-            const [x2, y2] = line[i + 1];
-            const ang = Math.atan2(y2 - y1, x2 - x1);
-            const folded = Math.abs(((ang * 180) / Math.PI + 180) % 180);
-            const f = folded > 90 ? 180 - folded : folded;
-            if (f < 24 || f > 66) continue;
-            const segLen = Math.hypot(x2 - x1, y2 - y1);
-            const steps = Math.max(1, Math.floor(segLen / 13));
-            for (let s = 0; s <= steps; s++) {
-              const mx = x1 + ((x2 - x1) * s) / steps;
-              const my = y1 + ((y2 - y1) * s) / steps;
-              const sx = w / 2 + (mx - cx) * pxPerM;
-              const sy = h / 2 - (my - cy) * pxPerM;
-              if (sx < -tilePx || sy < -tilePx || sx > w + tilePx || sy > h + tilePx) continue;
-              ctx.save();
-              ctx.translate(sx, sy);
-              ctx.rotate(-ang - Math.PI / 4);
-              ctx.drawImage(diagImg, -tilePx / 2, -tilePx / 2, tilePx, tilePx);
-              ctx.restore();
-            }
+          if (cell.name.startsWith('diagonal')) {
+            ctx.save();
+            ctx.beginPath(); ctx.rect(sx, sy, tilePx + 1, tilePx + 1); ctx.clip();
+            ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
+            ctx.rotate(-cell.angle - Math.PI / 4);
+            const d = tilePx * 1.45;
+            ctx.drawImage(img, -d / 2, -d / 2, d, d);
+            ctx.restore();
+          } else {
+            ctx.drawImage(img, sx, sy, tilePx + 1, tilePx + 1);
           }
         }
       }
@@ -285,7 +268,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.17
+        OpenStreetMap · BUILD v2026.12.12.18
       </div>
     </div>
   );
