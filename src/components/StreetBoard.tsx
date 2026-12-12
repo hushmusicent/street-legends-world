@@ -91,29 +91,71 @@ export const StreetBoard: React.FC = () => {
       const pxPerM = tilePx / TILE_M;
       ctx.fillStyle = '#b7ae94';
       ctx.fillRect(0, 0, w, h);
-      const ci0 = Math.floor((cx - w / 2 / pxPerM) / TILE_M) - 1;
-      const ci1 = Math.ceil((cx + w / 2 / pxPerM) / TILE_M) + 1;
-      const cj0 = Math.floor((cy - h / 2 / pxPerM) / TILE_M) - 1;
-      const cj1 = Math.ceil((cy + h / 2 / pxPerM) / TILE_M) + 1;
-      for (let cj = cj1; cj >= cj0; cj--) {
-        for (let ci = ci0; ci <= ci1; ci++) {
-          const cell = spriteForCell(ci, cj, roadsRef.current, roundaboutsRef.current);
-          const img = images.get(cell.name);
-          if (!img || !img.complete) continue;
-          const sx = w / 2 + (ci * TILE_M - cx) * pxPerM - tilePx / 2;
-          const sy = h / 2 - (cj * TILE_M - cy) * pxPerM - tilePx / 2;
-          if (cell.name.startsWith('diagonal')) {
-            ctx.save();
-            ctx.beginPath(); ctx.rect(sx, sy, tilePx + 1, tilePx + 1); ctx.clip();
-            ctx.translate(sx + tilePx / 2, sy + tilePx / 2);
-            ctx.rotate(-cell.angle - Math.PI / 4);
-            const d = tilePx * 1.45;
-            ctx.drawImage(img, -d / 2, -d / 2, d, d);
-            ctx.restore();
-          } else {
-            ctx.drawImage(img, sx, sy, tilePx + 1, tilePx + 1);
-          }
-        }
+      // Streets drawn right: continuous ribbons along the real Open Map
+      // centerlines. No squares, no stamps, one layer.
+      const toScreen = (x: number, y: number): [number, number] => [
+        w / 2 + (x - cx) * pxPerM,
+        h / 2 - (y - cy) * pxPerM,
+      ];
+      const offsetLine = (line: number[][], off: number): number[][] =>
+        line.map(([x, y], i) => {
+          const a = line[Math.max(0, i - 1)];
+          const b = line[Math.min(line.length - 1, i + 1)];
+          const dx = b[0] - a[0];
+          const dy = b[1] - a[1];
+          const len = Math.hypot(dx, dy) || 1;
+          return [x + (-dy / len) * off, y + (dx / len) * off];
+        });
+      const strokeRoad = (
+        line: number[][],
+        widthM: number,
+        style: string | CanvasPattern,
+        dash?: number[]
+      ) => {
+        ctx.beginPath();
+        line.forEach(([x, y], i) => {
+          const [sx, sy] = toScreen(x, y);
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.lineWidth = widthM * pxPerM;
+        ctx.strokeStyle = style;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.setLineDash(dash ?? []);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      };
+      const sidewalkImg = images.get('sidewalk');
+      const asphaltImg = images.get('straight-h');
+      const sidewalkPattern =
+        sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
+      const roads = roadsRef.current;
+      // sidewalk bed, then curb, then asphalt — same centerlines
+      for (const line of roads) strokeRoad(line, 20, sidewalkPattern ?? '#ddd3b8');
+      for (const line of roads) strokeRoad(line, 12.2, '#b9b2a0');
+      for (const line of roads) strokeRoad(line, 11, '#4e5952');
+      // roundabout rings
+      for (const r of roundaboutsRef.current) {
+        const [sx, sy] = toScreen(r.x, r.y);
+        ctx.beginPath(); ctx.arc(sx, sy, 8.8 * pxPerM, 0, Math.PI * 2);
+        ctx.lineWidth = 1.2 * pxPerM; ctx.strokeStyle = '#b9b2a0'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx, sy, 6.1 * pxPerM, 0, Math.PI * 2);
+        ctx.lineWidth = 4.6 * pxPerM; ctx.strokeStyle = '#4e5952'; ctx.stroke();
+        ctx.beginPath(); ctx.arc(sx, sy, 3.6 * pxPerM, 0, Math.PI * 2);
+        ctx.fillStyle = '#ddd3b8'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 2.6 * pxPerM, 0, Math.PI * 2);
+        ctx.fillStyle = '#2f7a34'; ctx.fill();
+        ctx.beginPath(); ctx.arc(sx, sy, 6.1 * pxPerM, 0, Math.PI * 2);
+        ctx.lineWidth = 0.32 * pxPerM; ctx.strokeStyle = '#ffffff';
+        ctx.setLineDash([1.7 * pxPerM, 1.5 * pxPerM]); ctx.stroke(); ctx.setLineDash([]);
+      }
+      // lane lines follow the street, stop being squares
+      for (const line of roads) {
+        strokeRoad(offsetLine(line, 0.55), 0.35, '#d9a514');
+        strokeRoad(offsetLine(line, -0.55), 0.35, '#d9a514');
+        strokeRoad(offsetLine(line, 2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
+        strokeRoad(offsetLine(line, -2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
       }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
@@ -268,7 +310,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.18
+        OpenStreetMap · BUILD v2026.12.12.19
       </div>
     </div>
   );
