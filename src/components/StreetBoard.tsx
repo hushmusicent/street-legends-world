@@ -243,6 +243,18 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = '#9aa0a4'; ctx.fill(); ctx.stroke();
         }
       }
+      // the car, on the street at the reticle, lined up with Madison Ave
+      const carImg = images.get('car-red');
+      if (carImg && carImg.complete) {
+        const carLen = 6.4 * pxPerM;
+        ctx.save();
+        ctx.translate(w / 2 - 30, h / 2 + 42);
+        ctx.rotate(0.66); // Madison Ave direction
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(4, 6, carLen / 2, carLen / 4.4, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(carImg, -carLen / 2, -carLen / 2, carLen, carLen);
+        ctx.restore();
+      }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -396,7 +408,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.26
+        OpenStreetMap · BUILD v2026.12.12.27
       </div>
     </div>
   );
