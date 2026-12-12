@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { STREET_SPRITES } from '../engine/streetSpriteData';
-import { fetchWorldRoads, type LatLng } from '../engine/worldStreets';
+import { fetchWorldRoads, type LatLng, type StreetLabel } from '../engine/worldStreets';
 
 /**
  * Fresh board: Blender sprite streets on the real Toledo road network,
@@ -42,9 +42,11 @@ function spriteForCell(ci:number,cj:number,roads:number[][][]):string{
 
 export const StreetBoard: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const hubRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef({ cx: 0, cy: 0, tilePx: 150 });
   const originRef = useRef<LatLng>({ lat: 41.6528, lng: -83.5382 }); // downtown Toledo
   const roadsRef = useRef<number[][][]>([]);
+  const labelsRef = useRef<StreetLabel[]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -63,7 +65,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then((roads) => { roadsRef.current = roads; })
+        .then(({ roads, labels }) => { roadsRef.current = roads; labelsRef.current = labels; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -92,6 +94,68 @@ export const StreetBoard: React.FC = () => {
           const sx = w / 2 + (ci * TILE_M - cx) * pxPerM - tilePx / 2;
           const sy = h / 2 - (cj * TILE_M - cy) * pxPerM - tilePx / 2;
           ctx.drawImage(img, sx, sy, tilePx + 1, tilePx + 1);
+        }
+      }
+      // street names on the streets
+      ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const drawnLabels: Array<{ x: number; y: number; name: string }> = [];
+      for (const label of labelsRef.current) {
+        const sx = w / 2 + (label.x - cx) * pxPerM;
+        const sy = h / 2 - (label.y - cy) * pxPerM;
+        if (sx < -80 || sy < -40 || sx > w + 80 || sy > h + 40) continue;
+        if (drawnLabels.some((d) => d.name === label.name && Math.hypot(d.x - sx, d.y - sy) < 190)) continue;
+        drawnLabels.push({ x: sx, y: sy, name: label.name });
+        let angle = label.angle;
+        if (angle > Math.PI / 2) angle -= Math.PI;
+        if (angle < -Math.PI / 2) angle += Math.PI;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(angle);
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = 'rgba(20,24,20,0.85)';
+        ctx.strokeText(label.name.toUpperCase(), 0, 0);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(label.name.toUpperCase(), 0, 0);
+        ctx.restore();
+      }
+      // map hub (corner minimap): real streets + viewport box
+      const hub = hubRef.current;
+      if (hub) {
+        const hctx = hub.getContext('2d');
+        if (hctx) {
+          const S = hub.width;
+          const range = 1400; // meters across hub
+          const scale = S / range;
+          hctx.fillStyle = '#ddd3b8';
+          hctx.fillRect(0, 0, S, S);
+          hctx.strokeStyle = '#4e5952';
+          hctx.lineWidth = 2;
+          for (const line of roadsRef.current) {
+            hctx.beginPath();
+            line.forEach(([x, y], i) => {
+              const hx = S / 2 + (x - cx) * scale;
+              const hy = S / 2 - (y - cy) * scale;
+              if (i === 0) hctx.moveTo(hx, hy);
+              else hctx.lineTo(hx, hy);
+            });
+            hctx.stroke();
+          }
+          const vw = (w / pxPerM) * scale;
+          const vh = (h / pxPerM) * scale;
+          hctx.strokeStyle = '#c81e1e';
+          hctx.lineWidth = 2;
+          hctx.strokeRect(S / 2 - vw / 2, S / 2 - vh / 2, vw, vh);
+          hctx.fillStyle = '#111318';
+          hctx.font = 'bold 13px sans-serif';
+          hctx.fillText('N', S - 16, 16);
+          hctx.beginPath();
+          hctx.moveTo(S - 11, 20);
+          hctx.lineTo(S - 15, 30);
+          hctx.lineTo(S - 7, 30);
+          hctx.closePath();
+          hctx.fill();
         }
       }
       raf = requestAnimationFrame(draw);
@@ -169,8 +233,23 @@ export const StreetBoard: React.FC = () => {
         className="fixed inset-0 w-full h-full touch-none cursor-grab active:cursor-grabbing"
         aria-label="Street board: drag to move, pinch to zoom"
       />
+      <canvas
+        ref={hubRef}
+        width={264}
+        height={264}
+        className="fixed top-3 right-3 w-[132px] h-[132px] rounded-full border-2 border-black/70 shadow-lg pointer-events-none"
+        aria-label="Map hub"
+      />
+      {/* center reticle */}
+      <div className="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true">
+        <svg width="56" height="56" viewBox="0 0 56 56">
+          <circle cx="28" cy="28" r="17" fill="none" stroke="#c81e1e" strokeWidth="2.5" />
+          <circle cx="28" cy="28" r="2.6" fill="#c81e1e" />
+          <path d="M28 2v13M28 41v13M2 28h13M41 28h13" stroke="#c81e1e" strokeWidth="2.5" />
+        </svg>
+      </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.13
+        OpenStreetMap · BUILD v2026.12.12.15
       </div>
     </div>
   );

@@ -14,7 +14,9 @@ export interface LatLng {
 
 const TILE_Z = 14;
 let tileTemplate: string | null = null;
-const tileCache = new Map<string, number[][][]>();
+export interface StreetLabel { name: string; x: number; y: number; angle: number }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[] }
+const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
   if (tileTemplate) return tileTemplate;
@@ -38,10 +40,11 @@ const ROAD_CLASSES = new Set([
   'motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'bridge',
 ]);
 
-export async function fetchWorldRoads(origin: LatLng): Promise<number[][][]> {
+export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const template = await getTemplate();
   const center = tileXY(origin.lat, origin.lng, TILE_Z);
   const roads: number[][][] = [];
+  const labels: StreetLabel[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -50,7 +53,8 @@ export async function fetchWorldRoads(origin: LatLng): Promise<number[][][]> {
       const key = `${TILE_Z}/${tx}/${ty}`;
       const cached = tileCache.get(key);
       if (cached) {
-        roads.push(...cached);
+        roads.push(...cached.roads);
+        labels.push(...cached.labels);
         continue;
       }
       jobs.push(
@@ -65,6 +69,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<number[][][]> {
           const tile = new VectorTile(new PbfReader(new Uint8Array(buf)));
           const layer = tile.layers['transportation'];
           const tileRoads: number[][][] = [];
+          const tileLabels: StreetLabel[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -87,12 +92,50 @@ export async function fetchWorldRoads(origin: LatLng): Promise<number[][][]> {
               }
             }
           }
-          tileCache.set(key, tileRoads);
+          const nameLayer = tile.layers['transportation_name'];
+          if (nameLayer) {
+            for (let i = 0; i < nameLayer.length; i++) {
+              const feature = nameLayer.feature(i);
+              const name = String(feature.properties.name ?? '');
+              if (!name) continue;
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              const lines =
+                geo.geometry.type === 'LineString'
+                  ? [geo.geometry.coordinates]
+                  : geo.geometry.type === 'MultiLineString'
+                    ? geo.geometry.coordinates
+                    : [];
+              for (const line of lines) {
+                const pts = (line as number[][]).map(([lng, lat]) => [
+                  (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
+                  (lat - origin.lat) * 110540,
+                ]);
+                // label every ~140m along the street so names sit on screen
+                let acc = 35;
+                for (let s = 0; s < pts.length - 1; s++) {
+                  const a = pts[s];
+                  const b = pts[s + 1];
+                  const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                  acc += segLen;
+                  if (acc < 70) continue;
+                  acc = 0;
+                  tileLabels.push({
+                    name,
+                    x: (a[0] + b[0]) / 2,
+                    y: (a[1] + b[1]) / 2,
+                    angle: Math.atan2(-(b[1] - a[1]), b[0] - a[0]),
+                  });
+                }
+              }
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels });
           roads.push(...tileRoads);
+          labels.push(...tileLabels);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return roads;
+  return { roads, labels };
 }
