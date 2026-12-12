@@ -67,7 +67,7 @@ export const BlenderChunk: React.FC<Props> = ({ posRef }) => {
       const w = window.innerWidth;
       const h = window.innerHeight;
       renderer.setSize(w, h, false);
-      const halfW = 27; // ~1 block close, GTA 1 scale
+      const halfW = 31; // ~1 block close, GTA 1 scale
       const halfH = halfW * (h / w);
       camera.left = -halfW;
       camera.right = halfW;

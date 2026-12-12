@@ -686,7 +686,7 @@ export const GameMap: React.FC<GameMapProps> = ({
               pt.y,
               car.heading - (FIXED_BEARING * Math.PI) / 180,
               car.occupied,
-              pixelModeRef.current === '32bit' ? 1.95 : 1.6
+              pixelModeRef.current === '32bit' ? 1.12 : 0.95
             );
             if (!car.occupied) {
               const dx =
