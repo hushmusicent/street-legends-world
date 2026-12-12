@@ -34,7 +34,7 @@ function spriteForCell(ci:number,cj:number,roads:number[][][],roundabouts:Array<
   }
   if(!any)return 'sidewalk';
   const exitCount=[ex.n,ex.e,ex.s,ex.w].filter(Boolean).length;
-  if(diagScore>16&&exitCount<4)return diagSlope>0?'diagonal-ne-sw':'diagonal-nw-se';
+  if(diagScore>6&&exitCount<4)return diagSlope>0?'diagonal-ne-sw':'diagonal-nw-se';
   const c=[ex.n,ex.e,ex.s,ex.w].filter(Boolean).length;
   if(c>=4)return 'intersection';
   if(c===3)return ex.n&&ex.e&&ex.w?'t-north':ex.s&&ex.e&&ex.w?'t-south':'intersection';
@@ -102,6 +102,34 @@ export const StreetBoard: React.FC = () => {
           const sx = w / 2 + (ci * TILE_M - cx) * pxPerM - tilePx / 2;
           const sy = h / 2 - (cj * TILE_M - cy) * pxPerM - tilePx / 2;
           ctx.drawImage(img, sx, sy, tilePx + 1, tilePx + 1);
+        }
+      }
+      // diagonal streets stamped along the real road line (no gaps)
+      const diagImg = images.get('diagonal-nw-se');
+      if (diagImg && diagImg.complete) {
+        for (const line of roadsRef.current) {
+          for (let i = 0; i < line.length - 1; i++) {
+            const [x1, y1] = line[i];
+            const [x2, y2] = line[i + 1];
+            const ang = Math.atan2(y2 - y1, x2 - x1);
+            const folded = Math.abs(((ang * 180) / Math.PI + 180) % 180);
+            const f = folded > 90 ? 180 - folded : folded;
+            if (f < 24 || f > 66) continue;
+            const segLen = Math.hypot(x2 - x1, y2 - y1);
+            const steps = Math.max(1, Math.floor(segLen / 13));
+            for (let s = 0; s <= steps; s++) {
+              const mx = x1 + ((x2 - x1) * s) / steps;
+              const my = y1 + ((y2 - y1) * s) / steps;
+              const sx = w / 2 + (mx - cx) * pxPerM;
+              const sy = h / 2 - (my - cy) * pxPerM;
+              if (sx < -tilePx || sy < -tilePx || sx > w + tilePx || sy > h + tilePx) continue;
+              ctx.save();
+              ctx.translate(sx, sy);
+              ctx.rotate(-ang - Math.PI / 4);
+              ctx.drawImage(diagImg, -tilePx / 2, -tilePx / 2, tilePx, tilePx);
+              ctx.restore();
+            }
+          }
         }
       }
       // street names on the streets
@@ -257,7 +285,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.16
+        OpenStreetMap · BUILD v2026.12.12.17
       </div>
     </div>
   );
