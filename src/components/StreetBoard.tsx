@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { STREET_SPRITES } from '../engine/streetSpriteData';
-import { spriteForCell } from './StreetSpriteMap';
+import { fetchWorldRoads, type LatLng } from '../engine/worldStreets';
 
 /**
  * Fresh board: Blender sprite streets on the real Toledo road network,
@@ -9,9 +9,42 @@ import { spriteForCell } from './StreetSpriteMap';
  */
 const TILE_M = 20;
 
+function segRect(x1:number,y1:number,x2:number,y2:number,rx1:number,ry1:number,rx2:number,ry2:number):boolean{
+  const dx=x2-x1,dy=y2-y1;let t0=0,t1=1;
+  const p=[-dx,dx,-dy,dy],q=[x1-rx1,rx2-x1,y1-ry1,ry2-y1];
+  for(let i=0;i<4;i++){if(p[i]===0){if(q[i]<0)return false;}else{const r=q[i]/p[i];if(p[i]<0)t0=Math.max(t0,r);else t1=Math.min(t1,r);if(t0>t1)return false;}}
+  return true;
+}
+function spriteForCell(ci:number,cj:number,roads:number[][][]):string{
+  const cx=ci*TILE_M,cy=cj*TILE_M,half=TILE_M/2;
+  const ex={n:false,e:false,s:false,w:false};let any=false;
+  for(const line of roads)for(let i=0;i<line.length-1;i++){
+    const[x1,y1]=line[i],[x2,y2]=line[i+1];
+    if(!segRect(x1,y1,x2,y2,cx-half,cy-half,cx+half,cy+half))continue;
+    any=true;
+    if(segRect(x1,y1,x2,y2,cx-7,cy+half-2,cx+7,cy+half+2))ex.n=true;
+    if(segRect(x1,y1,x2,y2,cx-7,cy-half-2,cx+7,cy-half+2))ex.s=true;
+    if(segRect(x1,y1,x2,y2,cx+half-2,cy-7,cx+half+2,cy+7))ex.e=true;
+    if(segRect(x1,y1,x2,y2,cx-half-2,cy-7,cx-half+2,cy+7))ex.w=true;
+  }
+  if(!any)return 'sidewalk';
+  const c=[ex.n,ex.e,ex.s,ex.w].filter(Boolean).length;
+  if(c>=4)return 'intersection';
+  if(c===3)return ex.n&&ex.e&&ex.w?'t-north':ex.s&&ex.e&&ex.w?'t-south':'intersection';
+  if(ex.e&&ex.w)return 'straight-h';
+  if(ex.n&&ex.s)return 'straight-v';
+  if(ex.n&&ex.e)return 'corner-ne';
+  if(ex.n&&ex.w)return 'corner-nw';
+  if(ex.s&&ex.e)return 'corner-se';
+  if(ex.s&&ex.w)return 'corner-sw';
+  return ex.e||ex.w?'straight-h':'straight-v';
+}
+
 export const StreetBoard: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef({ cx: 0, cy: 0, tilePx: 150 });
+  const originRef = useRef<LatLng>({ lat: 41.6528, lng: -83.5382 }); // downtown Toledo
+  const roadsRef = useRef<number[][][]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -25,6 +58,16 @@ export const StreetBoard: React.FC = () => {
       images.set(name, img);
     }
     viewRef.current.tilePx = Math.max(90, window.innerWidth / 3.1);
+    let fetching = false;
+    const loadRoads = () => {
+      if (fetching) return;
+      fetching = true;
+      fetchWorldRoads(originRef.current)
+        .then((roads) => { roadsRef.current = roads; })
+        .catch(() => undefined)
+        .finally(() => { fetching = false; });
+    };
+    loadRoads();
 
     let raf = 0;
     const draw = () => {
@@ -44,7 +87,7 @@ export const StreetBoard: React.FC = () => {
       const cj1 = Math.ceil((cy + h / 2 / pxPerM) / TILE_M) + 1;
       for (let cj = cj1; cj >= cj0; cj--) {
         for (let ci = ci0; ci <= ci1; ci++) {
-          const img = images.get(spriteForCell(ci, cj));
+          const img = images.get(spriteForCell(ci, cj, roadsRef.current));
           if (!img || !img.complete) continue;
           const sx = w / 2 + (ci * TILE_M - cx) * pxPerM - tilePx / 2;
           const sy = h / 2 - (cj * TILE_M - cy) * pxPerM - tilePx / 2;
@@ -83,6 +126,16 @@ export const StreetBoard: React.FC = () => {
         const pxPerM = view.tilePx / TILE_M;
         view.cx -= dx / pxPerM;
         view.cy += dy / pxPerM;
+        if (Math.hypot(view.cx, view.cy) > 900) {
+          const o = originRef.current;
+          originRef.current = {
+            lat: o.lat + view.cy / 110540,
+            lng: o.lng + view.cx / (111320 * Math.cos((o.lat * Math.PI) / 180)),
+          };
+          view.cx = 0;
+          view.cy = 0;
+          loadRoads();
+        }
       }
     };
     const onUp = (e: PointerEvent) => {
@@ -117,7 +170,7 @@ export const StreetBoard: React.FC = () => {
         aria-label="Street board: drag to move, pinch to zoom"
       />
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.12
+        OpenStreetMap · BUILD v2026.12.12.13
       </div>
     </div>
   );
