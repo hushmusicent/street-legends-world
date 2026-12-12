@@ -56,6 +56,10 @@ export const StreetBoard: React.FC = () => {
   const labelsRef = useRef<StreetLabel[]>([]);
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
   const buildingsRef = useRef<Building[]>([]);
+  const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false });
+  const joyRef = useRef<HTMLDivElement | null>(null);
+  const joyKnobRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -79,6 +83,16 @@ export const StreetBoard: React.FC = () => {
         .finally(() => { fetching = false; });
     };
     loadRoads();
+    const keys = new Set<string>();
+    const syncKeys = () => {
+      inputRef.current.x = (keys.has('d') || keys.has('arrowright') ? 1 : 0) - (keys.has('a') || keys.has('arrowleft') ? 1 : 0);
+      inputRef.current.y = (keys.has('s') || keys.has('arrowdown') ? 1 : 0) - (keys.has('w') || keys.has('arrowup') ? 1 : 0);
+      inputRef.current.run = keys.has('shift');
+    };
+    const keyDown = (e: KeyboardEvent) => { keys.add(e.key.toLowerCase()); syncKeys(); };
+    const keyUp = (e: KeyboardEvent) => { keys.delete(e.key.toLowerCase()); syncKeys(); };
+    window.addEventListener('keydown', keyDown);
+    window.addEventListener('keyup', keyUp);
 
     let raf = 0;
     const draw = () => {
@@ -87,6 +101,66 @@ export const StreetBoard: React.FC = () => {
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
+      }
+      // character movement: joystick / WASD / game controller
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - ((draw as any)._last ?? now)) / 1000);
+      (draw as any)._last = now;
+      let ix = inputRef.current.x;
+      let iy = inputRef.current.y;
+      let run = inputRef.current.run;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (const pad of pads) {
+        if (!pad) continue;
+        const ax = pad.axes[0] ?? 0;
+        const ay = pad.axes[1] ?? 0;
+        if (Math.hypot(ax, ay) > 0.18) { ix = ax; iy = ay; }
+        if (pad.buttons[14]?.pressed) ix = -1;
+        if (pad.buttons[15]?.pressed) ix = 1;
+        if (pad.buttons[12]?.pressed) iy = -1;
+        if (pad.buttons[13]?.pressed) iy = 1;
+        if (pad.buttons[2]?.pressed || pad.buttons[7]?.pressed) run = true; // Square / R2
+      }
+      const hero = heroRef.current;
+      const mag = Math.hypot(ix, iy);
+      hero.moving = mag > 0.12;
+      if (hero.moving) {
+        const speed = run ? 10.5 : 5.6;
+        const nx = hero.x + (ix / Math.max(1, mag)) * speed * dt;
+        const ny = hero.y - (iy / Math.max(1, mag)) * speed * dt;
+        const distToRoad = (x: number, y: number) => {
+          let best = Infinity;
+          for (const line of roadsRef.current) {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i];
+              const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1;
+              const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
+              best = Math.min(best, Math.hypot(x - (x1 + dx * tt), y - (y1 + dy * tt)));
+            }
+          }
+          return best;
+        };
+        const inBuilding = (x: number, y: number) =>
+          buildingsRef.current.some((b) => {
+            let inside = false;
+            const poly = b.polygon;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+              const [xi, yi] = poly[i];
+              const [xj, yj] = poly[j];
+              if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+            }
+            return inside;
+          });
+        const walkable = (x: number, y: number) =>
+          roadsRef.current.length === 0 || (distToRoad(x, y) < 16.5 && !inBuilding(x, y));
+        if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
+        else if (walkable(nx, hero.y)) hero.x = nx;
+        else if (walkable(hero.x, ny)) hero.y = ny;
+        hero.angle = Math.atan2(-iy, ix);
+        viewRef.current.cx = hero.x;
+        viewRef.current.cy = hero.y;
       }
       const { cx, cy, tilePx } = viewRef.current;
       const pxPerM = tilePx / TILE_M;
@@ -255,6 +329,16 @@ export const StreetBoard: React.FC = () => {
         ctx.drawImage(carImg, -carLen / 2, -carLen / 2, carLen, carLen);
         ctx.restore();
       }
+      // character
+      const heroImg = images.get('hero-hush');
+      if (heroImg && heroImg.complete) {
+        const [hx, hy] = toScreen(heroRef.current.x, heroRef.current.y);
+        const size = 4.4 * pxPerM;
+        const bob = heroRef.current.moving ? Math.sin(performance.now() / 90) * size * 0.045 : 0;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
+      }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -407,8 +491,45 @@ export const StreetBoard: React.FC = () => {
           <path d="M28 2v13M28 41v13M2 28h13M41 28h13" stroke="#c81e1e" strokeWidth="2.5" />
         </svg>
       </div>
+      {/* game controller: joystick + RUN */}
+      <div
+        ref={joyRef}
+        className="fixed bottom-8 left-5 w-[124px] h-[124px] rounded-full bg-black/35 border-2 border-white/50 touch-none select-none"
+        onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
+        onPointerMove={(e) => {
+          if (e.buttons !== 1) return;
+          const rect = joyRef.current?.getBoundingClientRect();
+          if (!rect) return;
+          let dx = (e.clientX - (rect.left + rect.width / 2)) / (rect.width / 2);
+          let dy = (e.clientY - (rect.top + rect.height / 2)) / (rect.height / 2);
+          const m = Math.hypot(dx, dy);
+          if (m > 1) { dx /= m; dy /= m; }
+          inputRef.current.x = dx;
+          inputRef.current.y = dy;
+          if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
+        }}
+        onPointerUp={() => {
+          inputRef.current.x = 0; inputRef.current.y = 0;
+          if (joyKnobRef.current) joyKnobRef.current.style.transform = 'translate(0px, 0px)';
+        }}
+        onPointerCancel={() => {
+          inputRef.current.x = 0; inputRef.current.y = 0;
+          if (joyKnobRef.current) joyKnobRef.current.style.transform = 'translate(0px, 0px)';
+        }}
+        aria-label="Joystick"
+      >
+        <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 -ml-[27px] -mt-[27px] w-[54px] h-[54px] rounded-full bg-white/75 border-2 border-black/40 pointer-events-none" />
+      </div>
+      <button
+        className="fixed bottom-12 right-6 w-[76px] h-[76px] rounded-full bg-red-700/80 border-2 border-white/60 text-white font-bold touch-none select-none"
+        onPointerDown={() => { inputRef.current.run = true; }}
+        onPointerUp={() => { inputRef.current.run = false; }}
+        onPointerLeave={() => { inputRef.current.run = false; }}
+      >
+        RUN
+      </button>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.27
+        OpenStreetMap · BUILD v2026.12.12.28
       </div>
     </div>
   );
