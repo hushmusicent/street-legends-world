@@ -132,7 +132,7 @@ export const StreetBoard: React.FC = () => {
         sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
       const roads = roadsRef.current;
       // sidewalk bed, then curb, then asphalt — same centerlines
-      for (const line of roads) strokeRoad(line, 20, sidewalkPattern ?? '#ddd3b8');
+      for (const line of roads) strokeRoad(line, 20, '#9a9a96');
       for (const line of roads) strokeRoad(line, 12.2, '#b9b2a0');
       for (const line of roads) strokeRoad(line, 11, '#4e5952');
       // roundabout rings
@@ -143,7 +143,7 @@ export const StreetBoard: React.FC = () => {
         ctx.beginPath(); ctx.arc(sx, sy, 6.1 * pxPerM, 0, Math.PI * 2);
         ctx.lineWidth = 4.6 * pxPerM; ctx.strokeStyle = '#4e5952'; ctx.stroke();
         ctx.beginPath(); ctx.arc(sx, sy, 3.6 * pxPerM, 0, Math.PI * 2);
-        ctx.fillStyle = '#ddd3b8'; ctx.fill();
+        ctx.fillStyle = '#9a9a96'; ctx.fill();
         ctx.beginPath(); ctx.arc(sx, sy, 2.6 * pxPerM, 0, Math.PI * 2);
         ctx.fillStyle = '#2f7a34'; ctx.fill();
         ctx.beginPath(); ctx.arc(sx, sy, 6.1 * pxPerM, 0, Math.PI * 2);
@@ -310,7 +310,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.19
+        OpenStreetMap · BUILD v2026.12.12.20
       </div>
     </div>
   );
