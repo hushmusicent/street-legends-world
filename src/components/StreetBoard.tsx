@@ -201,6 +201,19 @@ export const StreetBoard: React.FC = () => {
         viewRef.current.cx = hero.x;
         viewRef.current.cy = hero.y;
       }
+      if (Math.hypot(hero.x, hero.y) > 900) {
+        const o = originRef.current;
+        originRef.current = {
+          lat: o.lat + hero.y / 110540,
+          lng: o.lng + hero.x / (111320 * Math.cos((o.lat * Math.PI) / 180)),
+        };
+        const shiftX = hero.x;
+        const shiftY = hero.y;
+        hero.x = 0; hero.y = 0;
+        car.x -= shiftX; car.y -= shiftY;
+        viewRef.current.cx = 0; viewRef.current.cy = 0;
+        loadRoads();
+      }
       const { cx, cy, tilePx } = viewRef.current;
       const pxPerM = tilePx / TILE_M;
       ctx.fillStyle = '#b7ae94';
@@ -587,7 +600,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.30
+        OpenStreetMap · BUILD v2026.12.12.31
       </div>
     </div>
   );
