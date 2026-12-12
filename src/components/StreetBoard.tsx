@@ -520,16 +520,30 @@ export const StreetBoard: React.FC = () => {
       >
         <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 -ml-[27px] -mt-[27px] w-[54px] h-[54px] rounded-full bg-white/75 border-2 border-black/40 pointer-events-none" />
       </div>
-      <button
-        className="fixed bottom-12 right-6 w-[76px] h-[76px] rounded-full bg-red-700/80 border-2 border-white/60 text-white font-bold touch-none select-none"
-        onPointerDown={() => { inputRef.current.run = true; }}
-        onPointerUp={() => { inputRef.current.run = false; }}
-        onPointerLeave={() => { inputRef.current.run = false; }}
-      >
-        RUN
-      </button>
+      {/* PlayStation buttons */}
+      <div className="fixed bottom-6 right-5 w-[168px] h-[168px] select-none" aria-label="PlayStation buttons">
+        <button
+          className="absolute left-1/2 top-0 -ml-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-emerald-400 text-emerald-400 text-[26px] font-bold touch-none active:bg-emerald-400/40"
+          aria-label="Triangle"
+        >△</button>
+        <button
+          className="absolute right-0 top-1/2 -mt-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[26px] font-bold touch-none active:bg-red-500/40"
+          aria-label="Circle"
+        >○</button>
+        <button
+          className="absolute left-1/2 bottom-0 -ml-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[26px] font-bold touch-none active:bg-sky-400/40"
+          aria-label="Cross"
+        >✕</button>
+        <button
+          className="absolute left-0 top-1/2 -mt-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-pink-400 text-pink-400 text-[22px] font-bold touch-none active:bg-pink-400/40"
+          aria-label="Square run"
+          onPointerDown={() => { inputRef.current.run = true; }}
+          onPointerUp={() => { inputRef.current.run = false; }}
+          onPointerLeave={() => { inputRef.current.run = false; }}
+        >□</button>
+      </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.28
+        OpenStreetMap · BUILD v2026.12.12.29
       </div>
     </div>
   );
