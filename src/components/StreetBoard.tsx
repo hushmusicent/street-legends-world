@@ -190,6 +190,39 @@ export const StreetBoard: React.FC = () => {
           ctx.strokeRect(cxB - 7, cyB - 5, 14, 10);
         }
       }
+      // Blender buildings on the Open Map footprints
+      const blenderBuildings = ['building-brick', 'building-tan-store', 'building-gray', 'building-blue-store'];
+      for (const b of buildingsRef.current) {
+        const pts = b.polygon.map(([x, y]) => toScreen(x, y));
+        if (pts.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
+        const xs = pts.map((q) => q[0]);
+        const ys = pts.map((q) => q[1]);
+        const bw = Math.max(...xs) - Math.min(...xs);
+        const bh = Math.max(...ys) - Math.min(...ys);
+        if (bw < 34 || bh < 24) continue;
+        const hash = Math.abs(Math.sin(b.polygon[0][0] * 12.9898 + b.polygon[0][1] * 78.233)) % 1;
+        const img = images.get(blenderBuildings[Math.floor(hash * blenderBuildings.length)]);
+        if (!img || !img.complete) continue;
+        // longest footprint edge = building front direction
+        let best = 0;
+        let angle = 0;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const dx = pts[i + 1][0] - pts[i][0];
+          const dy = pts[i + 1][1] - pts[i][1];
+          const len = Math.hypot(dx, dy);
+          if (len > best) { best = len; angle = Math.atan2(dy, dx); }
+        }
+        if (angle > Math.PI / 2) angle -= Math.PI;
+        if (angle < -Math.PI / 2) angle += Math.PI;
+        const cxB = (Math.min(...xs) + Math.max(...xs)) / 2;
+        const cyB = (Math.min(...ys) + Math.max(...ys)) / 2;
+        const size = Math.max(bw, bh) * 1.18;
+        ctx.save();
+        ctx.translate(cxB, cyB);
+        ctx.rotate(angle);
+        ctx.drawImage(img, -size / 2, -size / 2, size, size);
+        ctx.restore();
+      }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -343,7 +376,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.21
+        OpenStreetMap · BUILD v2026.12.12.22
       </div>
     </div>
   );
