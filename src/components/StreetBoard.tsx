@@ -133,9 +133,9 @@ export const StreetBoard: React.FC = () => {
         sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
       const roads = roadsRef.current;
       // sidewalk bed, then curb, then asphalt — same centerlines
-      for (const line of roads) strokeRoad(line, 20, '#9a9a96');
-      for (const line of roads) strokeRoad(line, 12.2, '#b9b2a0');
-      for (const line of roads) strokeRoad(line, 11, '#4e5952');
+      for (const line of roads) strokeRoad(line, 26, '#9a9a96');
+      for (const line of roads) strokeRoad(line, 17.4, '#b9b2a0');
+      for (const line of roads) strokeRoad(line, 16, '#4e5952');
       // roundabout rings
       for (const r of roundaboutsRef.current) {
         const [sx, sy] = toScreen(r.x, r.y);
@@ -153,10 +153,10 @@ export const StreetBoard: React.FC = () => {
       }
       // lane lines follow the street, stop being squares
       for (const line of roads) {
-        strokeRoad(offsetLine(line, 0.55), 0.35, '#d9a514');
-        strokeRoad(offsetLine(line, -0.55), 0.35, '#d9a514');
-        strokeRoad(offsetLine(line, 2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
-        strokeRoad(offsetLine(line, -2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
+        strokeRoad(offsetLine(line, 0.7), 0.42, '#d9a514');
+        strokeRoad(offsetLine(line, -0.7), 0.42, '#d9a514');
+        strokeRoad(offsetLine(line, 4.2), 0.38, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
+        strokeRoad(offsetLine(line, -4.2), 0.38, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
       }
       // ONE building per Open Map footprint, redesigned to look like the
       // real building (Google Earth reference look): real shape, real
@@ -385,7 +385,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.23
+        OpenStreetMap · BUILD v2026.12.12.24
       </div>
     </div>
   );
