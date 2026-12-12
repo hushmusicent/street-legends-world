@@ -9,10 +9,10 @@ import type { Direction } from '../types/game';
  * visible jacket/torso, swinging arms and boots, soft foot shadow) — 100% original art.
  */
 
-export const HERO_LOGICAL_WIDTH = 24;
-export const HERO_LOGICAL_HEIGHT = 32;
-export const HERO_DISPLAY_WIDTH = 54;
-export const HERO_DISPLAY_HEIGHT = 72;
+export const HERO_LOGICAL_WIDTH = 48;
+export const HERO_LOGICAL_HEIGHT = 64;
+export const HERO_DISPLAY_WIDTH = 62;
+export const HERO_DISPLAY_HEIGHT = 82;
 
 const PALETTE: Record<string, string> = {
   '.': 'transparent',
@@ -62,7 +62,9 @@ export function drawHeroSprite(
   stepPhase: 0 | 1 | 2,
   isRunning: boolean
 ) {
-  ctx.clearRect(0, 0, HERO_LOGICAL_WIDTH, HERO_LOGICAL_HEIGHT);
+  // 32-bit sprite: drawn on a 24x32 grid, rendered at 2x with smoothing
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, 24, 32);
 
   // Soft shadow under feet
   ctx.fillStyle = 'rgba(8, 12, 24, 0.42)';
@@ -167,7 +169,7 @@ export function drawHeroSprite(
   } else {
     // SIDE PROFILE: LEFT OR RIGHT
     const isLeft = facing === 'left';
-    const flip = (x: number, w = 1) => (isLeft ? HERO_LOGICAL_WIDTH - x - w : x);
+    const flip = (x: number, w = 1) => (isLeft ? 24 - x - w : x);
 
     const strideBack = stepPhase === 1 ? -2 : stepPhase === 2 ? 2 : 0;
     const strideFront = stepPhase === 1 ? 2 : stepPhase === 2 ? -2 : 0;

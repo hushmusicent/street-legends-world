@@ -1,6 +1,6 @@
 export type Direction = 'down' | 'up' | 'left' | 'right';
 
-export type PixelMode = '8bit' | '16bit' | 'smooth';
+export type PixelMode = '8bit' | '16bit' | '32bit' | 'smooth';
 
 export type TimePhase = 'day' | 'dusk' | 'night';
 

@@ -41,6 +41,7 @@ interface RetroHudProps {
 const PIXEL_MODE_LABELS: Record<PixelMode, string> = {
   '8bit': '8-BIT',
   '16bit': '16-BIT',
+  '32bit': '32-BIT',
   smooth: 'SMOOTH',
 };
 
@@ -363,7 +364,7 @@ export const RetroHud: React.FC<RetroHudProps> = ({
 
         {/* Mandatory Visible Map Attribution */}
         <div className="pointer-events-auto bg-[#07102e]/85 border border-white/30 px-2 py-0.5 text-[10px] font-data text-slate-200">
-          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.2
+          OpenFreeMap © OpenMapTiles Data from OpenStreetMap · BUILD v2026.12.12.3
         </div>
       </div>
     </div>

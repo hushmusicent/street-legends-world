@@ -28,7 +28,7 @@ export function loadPersistedPlayerData(): PersistedPlayerData {
         position: DEFAULT_TOLEDO_COORDS,
         zoom: DEFAULT_ZOOM,
         locationName: DEFAULT_LOCATION_NAME,
-        pixelMode: '16bit',
+        pixelMode: '32bit',
       };
     }
     const parsed = JSON.parse(raw) as Partial<PersistedPlayerData>;
@@ -45,12 +45,11 @@ export function loadPersistedPlayerData(): PersistedPlayerData {
       lng <= 180;
 
     const validZoom = Number.isFinite(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM;
+    // 32-bit is the default look; older saves upgrade to it
     const validPixelMode: PixelMode =
-      parsed.pixelMode === '8bit' ||
-      parsed.pixelMode === '16bit' ||
-      parsed.pixelMode === 'smooth'
+      parsed.pixelMode === '8bit' || parsed.pixelMode === '32bit'
         ? parsed.pixelMode
-        : '16bit';
+        : '32bit';
 
     return {
       position: validCoords ? { lat, lng } : DEFAULT_TOLEDO_COORDS,
@@ -66,7 +65,7 @@ export function loadPersistedPlayerData(): PersistedPlayerData {
       position: DEFAULT_TOLEDO_COORDS,
       zoom: DEFAULT_ZOOM,
       locationName: DEFAULT_LOCATION_NAME,
-      pixelMode: '16bit',
+      pixelMode: '32bit',
     };
   }
 }

@@ -24,7 +24,7 @@ import type {
   ToastMessage,
 } from './types/game';
 
-const PIXEL_CYCLE: PixelMode[] = ['16bit', '8bit', 'smooth'];
+const PIXEL_CYCLE: PixelMode[] = ['32bit', '16bit', '8bit'];
 const TIME_CYCLE: TimePreviewMode[] = ['real', 'day', 'dusk', 'night'];
 
 export default function App() {

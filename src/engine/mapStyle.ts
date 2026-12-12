@@ -6,6 +6,8 @@ export const OPENFREEMAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liber
 export const PIXEL_RATIO_BY_MODE: Record<PixelMode, number> = {
   '8bit': 0.24,
   '16bit': 0.4,
+  // 32-bit: near-native resolution, smooth shading, rich color
+  '32bit': typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1.5,
   smooth: typeof window !== 'undefined' ? Math.min(window.devicePixelRatio || 1, 2) : 1,
 };
 

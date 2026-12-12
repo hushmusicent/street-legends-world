@@ -721,7 +721,7 @@ export const GameMap: React.FC<GameMapProps> = ({
           const car = carRef.current;
           if (car) {
             const pt = map.project([car.position.lng, car.position.lat]);
-            drawTestCar(cctx, pt.x, pt.y, car.heading, car.occupied);
+            drawTestCar(cctx, pt.x, pt.y, car.heading, car.occupied, pixelModeRef.current === '32bit' ? 1.18 : 1);
             if (!car.occupied) {
               const dx =
                 (car.position.lng - posRef.current.lng) *
@@ -807,7 +807,9 @@ export const GameMap: React.FC<GameMapProps> = ({
   return (
     <div
       className={`relative w-full h-full overflow-hidden ${
-        pixelMode === 'smooth' ? 'smooth-canvas-mode' : 'pixel-canvas-mode'
+        pixelMode === '32bit' || pixelMode === 'smooth'
+          ? 'smooth-canvas-mode'
+          : 'pixel-canvas-mode'
       }`}
     >
       {/* MapLibre Vector Canvas Container */}
@@ -816,14 +818,14 @@ export const GameMap: React.FC<GameMapProps> = ({
       {/* Building facade windows overlay */}
       <canvas
         ref={facadeCanvasRef}
-        className="fixed inset-0 z-[8] pointer-events-none pixelated"
+        className={`fixed inset-0 z-[8] pointer-events-none ${pixelMode === '32bit' ? '' : 'pixelated'}`}
         aria-label="Building windows"
       />
 
       {/* Test car overlay */}
       <canvas
         ref={carCanvasRef}
-        className="fixed inset-0 z-[9] pointer-events-none pixelated"
+        className={`fixed inset-0 z-[9] pointer-events-none ${pixelMode === '32bit' ? '' : 'pixelated'}`}
         aria-label="Red test car"
       />
 
@@ -837,7 +839,7 @@ export const GameMap: React.FC<GameMapProps> = ({
           height: `${HERO_DISPLAY_HEIGHT}px`,
           transform: 'translate(-50%, -78%)',
         }}
-        className="fixed left-1/2 top-1/2 z-10 pointer-events-none pixelated"
+        className={`fixed left-1/2 top-1/2 z-10 pointer-events-none ${pixelMode === '32bit' ? '' : 'pixelated'}`}
         aria-label="HUSH 16-bit character sprite"
       />
 

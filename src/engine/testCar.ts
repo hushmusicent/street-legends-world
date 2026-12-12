@@ -13,11 +13,13 @@ export function drawTestCar(
   x: number,
   y: number,
   heading: number,
-  occupied: boolean
+  occupied: boolean,
+  scale = 1
 ) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(heading);
+  ctx.scale(scale, scale);
   // shadow
   ctx.fillStyle = 'rgba(8,12,20,0.38)';
   ctx.fillRect(-19, -30, 40, 66);
