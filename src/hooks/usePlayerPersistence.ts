@@ -1,0 +1,79 @@
+import type { Coordinates, PixelMode } from '../types/game';
+
+const STORAGE_KEY = 'slw_step1_state_v1';
+
+export const DEFAULT_TOLEDO_COORDS: Coordinates = {
+  lat: 41.6519,
+  lng: -83.5419,
+};
+
+export const DEFAULT_ZOOM = 17.5;
+export const MIN_ZOOM = 3;
+export const MAX_ZOOM = 19;
+export const DEFAULT_LOCATION_NAME = 'Downtown Toledo, OH';
+
+export interface PersistedPlayerData {
+  position: Coordinates;
+  zoom: number;
+  locationName: string;
+  pixelMode: PixelMode;
+}
+
+export function loadPersistedPlayerData(): PersistedPlayerData {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      return {
+        position: DEFAULT_TOLEDO_COORDS,
+        zoom: DEFAULT_ZOOM,
+        locationName: DEFAULT_LOCATION_NAME,
+        pixelMode: '16bit',
+      };
+    }
+    const parsed = JSON.parse(raw) as Partial<PersistedPlayerData>;
+    const lat = Number(parsed.position?.lat);
+    const lng = Number(parsed.position?.lng);
+    const zoom = Number(parsed.zoom);
+
+    const validCoords =
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      lat >= -85 &&
+      lat <= 85 &&
+      lng >= -180 &&
+      lng <= 180;
+
+    const validZoom = Number.isFinite(zoom) && zoom >= MIN_ZOOM && zoom <= MAX_ZOOM;
+    const validPixelMode: PixelMode =
+      parsed.pixelMode === '8bit' ||
+      parsed.pixelMode === '16bit' ||
+      parsed.pixelMode === 'smooth'
+        ? parsed.pixelMode
+        : '16bit';
+
+    return {
+      position: validCoords ? { lat, lng } : DEFAULT_TOLEDO_COORDS,
+      zoom: validZoom ? zoom : DEFAULT_ZOOM,
+      locationName:
+        typeof parsed.locationName === 'string' && parsed.locationName.trim().length > 0
+          ? parsed.locationName
+          : DEFAULT_LOCATION_NAME,
+      pixelMode: validPixelMode,
+    };
+  } catch {
+    return {
+      position: DEFAULT_TOLEDO_COORDS,
+      zoom: DEFAULT_ZOOM,
+      locationName: DEFAULT_LOCATION_NAME,
+      pixelMode: '16bit',
+    };
+  }
+}
+
+export function savePersistedPlayerData(data: PersistedPlayerData): void {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+  } catch {
+    // Ignore storage quota errors in restricted browsing modes
+  }
+}

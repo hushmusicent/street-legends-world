@@ -1,0 +1,131 @@
+Build STEP 1 ONLY of a new game. Working title: STREET LEGENDS WORLD.
+
+THE GAME WE ARE BUILDING (full vision, do not build all of it yet):
+A full real-world, online free-roam game. Bird's-eye / top-down view.
+It looks and plays like the first Grand Theft Auto (top-down city free roam)
+mixed with Final Fantasy III / IV town exploration: 16-bit pixel towns,
+chibi hero, blue menu windows, walk into houses and stores, talk to people,
+inventory, world map, quests. IMPORTANT: NO Final Fantasy turn-based
+fight style, no battle screen, no random encounters. Any action later is
+real-time free-roam action in the world, GTA-style.
+Real world map. Real world time. Online players roaming the same world
+like Street Legends. All art and names must be ORIGINAL - no GTA or
+Final Fantasy assets, logos, characters, music, or names.
+
+STEP 1 = THE MAP ONLY. Build a playable map foundation I can walk around in.
+Do NOT add fake online players, combat, cars, NPCs, interiors, or menus yet.
+But structure the code so later steps plug in cleanly: building doors ->
+house/store interiors, NPC dialogue boxes, inventory/menu, world map screen,
+Firebase online presence. Map first, everything else after I approve the map.
+
+MAP ENGINE - USE EXACTLY THIS:
+- MapLibre GL JS rendering OpenStreetMap VECTOR tiles from OpenFreeMap.
+- Style URL: https://tiles.openfreemap.org/styles/liberty
+- No API key. No Google Maps. Do NOT use tile.openstreetmap.org raster tiles.
+- Keep the attribution visible on the map at all times:
+  "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
+- The map is the whole screen. Bird's-eye: pitch 0, no tilt.
+- Start in downtown Toledo, Ohio: lat 41.6519, lng -83.5419, zoom 17.5.
+- Zoom range 3 (whole world) to 19 (street level). Pinch + zoom buttons.
+- The player stays centered and the world moves under the player.
+
+MAKE IT LOOK 8-BIT / 16-BIT, NOT LIKE A NORMAL MAP:
+After the style loads, restyle the real layers by their exact ids:
+- Hide: building-3d (no 3D buildings, flat roofs only), natural_earth,
+  all poi_* layers, airport, highway shields, one-way arrows,
+  boundary layers, and all place/city/country labels.
+- Keep only highway-name-major street names, small, in a pixel-style font.
+- background / land: grass green #58a447
+- park, landcover_wood, landcover_grass: darker greens #2e7d32 / #43a047
+- landuse_residential: pale town ground #c9b458
+- water, waterway_river: strong blue #2456c8
+- Roads (road_minor, road_secondary_tertiary, road_trunk_primary,
+  road_motorway and bridge/tunnel versions): dark asphalt #3a3a42 with
+  light casing #d8d8d8 so streets read like game roads. Highways get a
+  tan/yellow center #e8c547. Paths/pedestrian: light tan #d9c49a.
+- building: flat pixel rooftops. Vary roof color by a hash of the building
+  so a street has brick red #a34a3a, tan #c9a86a, gray #8a8f98 and
+  blue-gray #5f7386 roofs, with a dark outline. Roofs must look like
+  16-bit RPG town buildings seen from above, not a plain map fill.
+- Pixelation: render the map at low internal resolution and upscale it
+  with image-rendering: pixelated so edges are chunky pixels, never blurry.
+  Add a toggle: 8-BIT (chunkier) / 16-BIT (default) / SMOOTH.
+
+PLAYER + MOVEMENT:
+- One original 16-bit pixel character to walk around the map from the
+  first preview - the map is never shown without him. Final Fantasy III/IV
+  town-sprite style: chibi proportions, big head, body and feet visible
+  (not just the top of a head), about 48-64 px tall on screen, soft shadow
+  under his feet. 4 directions (up/down/left/right), each with idle +
+  2-step walk cycle, arms and legs swinging. Facing matches movement;
+  stopping keeps the last facing. Run animation is the walk cycle faster
+  with a slight lean. ALL ART IS MADE INSIDE THIS APP: draw the hero (and later people/cars/props/interiors) as original pixel sprites in code/canvas. No Blender, no external sprite files, no emoji, no stock/GTA/Final Fantasy art. Google AI Studio only.
+- Move with WASD / arrow keys AND an on-screen virtual joystick for phones.
+- PLAYSTATION CONTROLLER SUPPORT (required in Step 1): use the Web Gamepad
+  API (navigator.getGamepads, polled in the game loop). A PS4 DualShock 4
+  or PS5 DualSense paired to the phone by Bluetooth, or wired by USB, must
+  just work in Chrome on Android and on desktop. Show a "Controller
+  connected: <name>" toast on gamepadconnected, and a small controller
+  icon in the HUD while connected. Mapping (standard gamepad layout):
+  Left stick or D-pad = move (0.18 deadzone, analog speed), Cross (X) =
+  confirm / talk / enter building, Circle = back / cancel, Triangle =
+  menu (inventory/map later), Square = run/action, L1/R1 = zoom out/in,
+  Options = pause/menu, Share/Create = world map (later step).
+  In Step 1 at minimum: left stick + D-pad walk/run the hero, Square or
+  full stick tilt runs, L1/R1 zoom, Cross shows a test dialogue box
+  "Controller works!" so I can prove the pad is live. Touch joystick and
+  keyboard must keep working at the same time; never require a controller.
+- Hold Shift / push joystick to the edge to run. Walk about 8 m/s, run 14 m/s.
+- Player position is stored as real latitude/longitude. Save it to
+  localStorage so reopening the game puts me back where I was.
+- Collision: buildings and water block walking (check the building and
+  water layers at the next position). Slide along walls, never get stuck,
+  never spawn inside a building.
+
+FULL WORLD:
+- GPS button: spawn at my real location. If denied, stay in Toledo.
+- Search box: type any city or address on Earth and teleport there
+  (one Nominatim search request per submit, not per keystroke).
+  I must be able to walk Toledo, then search Tokyo and walk Tokyo.
+
+REAL WORLD TIME:
+- HUD clock shows my real local time, updating every minute.
+- The world lighting follows real time: bright day, orange dusk,
+  dark blue night with a soft light circle around the player and
+  glowing streetlight dots along roads at night.
+- Default is always REAL time. Add a small "preview time" button that
+  cycles Day / Dusk / Night for testing, and tapping it again returns
+  to real time.
+
+HUD (Final Fantasy III/IV style, original):
+- Bottom-left blue gradient window with white border: hero name "HUSH",
+  LV 1, HP bar, and cash $0. Display only in Step 1. (No MP, no party,
+  no battle menu - the full menu with Items / Map / Quests / Status /
+  Save comes in a later step, leave a MENU button placeholder for it.)
+- Top bar: location name (Toledo / searched place / GPS), real clock,
+  and coordinates.
+- Small round minimap in a corner showing the area around the player
+  with a player dot and N marker. Keep it lightweight.
+- Loading screen while tiles load, and a clear retry message if the
+  map or WebGL fails. Must run smooth on a phone.
+
+CODE STRUCTURE FOR LATER STEPS:
+- Keep player state, map setup, input, HUD, and time-of-day in separate
+  clearly named sections/functions.
+- Leave marked places for: (a) building entry - every building footprint
+  keeps its id/type so doors and interiors can attach later, (b) NPCs and
+  dialogue, (c) inventory/menu/world-map screens, (d) Firebase Realtime
+  Database online presence (other players' lat/lng). Do not fake any of
+  them now. No turn-based battle code anywhere, ever.
+
+DONE CHECK - before you finish, verify in the preview:
+1. Toledo streets, the Maumee River, and real buildings show as chunky
+   16-bit pixel art, not a normal modern map. No POI icons or city labels.
+2. The hero walks with keys, joystick, AND a PlayStation controller
+   (Bluetooth on my phone): left stick/D-pad move, L1/R1 zoom, Cross
+   pops the test dialogue. Buildings and water block him.
+3. GPS button and city search both move him to real places.
+4. Clock matches real time and lighting matches the time of day.
+5. Attribution is visible. No API key was needed anywhere.
+
+Build it now and show me the preview.

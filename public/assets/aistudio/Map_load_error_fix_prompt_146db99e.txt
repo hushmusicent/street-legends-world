@@ -1,0 +1,38 @@
+Fix the MAP LOAD ERROR in the preview. The map never renders - dark screen
+with "UNABLE TO LOAD OPENFREEMAP VECTOR TILES" - and there is 1 error
+running the code. Do not guess: read the actual console errors first and
+fix the root cause.
+
+Facts already verified outside AI Studio just now:
+- https://tiles.openfreemap.org/styles/liberty returns 200 with CORS *
+- https://tiles.openfreemap.org/planet (TileJSON) returns 200 with CORS *
+- The glyphs and sprite URLs inside the style also return 200 with CORS *
+So the tile service is up and the style URL is correct. Do not change the
+style URL, do not switch tile providers, do not add an API key.
+
+Most likely cause to check first: the MapLibre GL JS web worker.
+MapLibre 6 in a Vite/bundled app stays blank if the worker is not wired up.
+If maplibre-gl 6 is installed, set the worker up before creating the map:
+  import { setWorkerUrl } from 'maplibre-gl';
+  import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
+  import 'maplibre-gl/dist/maplibre-gl.css';
+  setWorkerUrl(workerUrl);
+If that worker setup cannot work inside the AI Studio preview, pin
+maplibre-gl to ^5.24.0 instead (v5 starts its worker from a Blob URL and
+needs no worker setup), remove the v6 worker code, keep the CSS import,
+and keep every game feature the same.
+
+Also fix the error handling:
+- A single tile/glyph/sprite error must NOT show the fatal MAP LOAD ERROR
+  overlay. Only show it if the style itself fails to load after retries.
+- Put the real error message in small text on the overlay so failures are
+  diagnosable from a screenshot.
+- Retry must recreate the map cleanly (remove the old map instance first),
+  not stack a second map on the same container.
+
+Done means verified in the preview, not just a clean build:
+1. Downtown Toledo streets, buildings, and the Maumee River actually
+   render in the 16-bit style. No error overlay.
+2. The hero is visible centered and walks with the joystick.
+3. Zero errors in the console.
+Tell me which MapLibre version is installed and what the console error was.
