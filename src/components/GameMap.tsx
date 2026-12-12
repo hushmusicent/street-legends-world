@@ -32,7 +32,7 @@ import type {
   PixelMode,
   TimePhase,
 } from '../types/game';
-import { FIXED_PITCH, MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
+import { FIXED_BEARING, FIXED_PITCH, MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
 import { drawTestCar, type TestCarState } from '../engine/testCar';
 
 const WALK_SPEED_MPS = 5.5;
@@ -148,6 +148,7 @@ export const GameMap: React.FC<GameMapProps> = ({
         center: [teleportTarget.position.lng, teleportTarget.position.lat],
         zoom: MIN_ZOOM,
         pitch: FIXED_PITCH,
+        bearing: FIXED_BEARING,
       });
       zoomRef.current = map.getZoom();
 
@@ -224,7 +225,7 @@ export const GameMap: React.FC<GameMapProps> = ({
         doubleClickZoom: false,
         boxZoom: false,
         touchZoomRotate: false,
-        bearing: 0,
+        bearing: FIXED_BEARING,
         dragPan: false,
         dragRotate: false,
         pitchWithRotate: false,
@@ -563,8 +564,14 @@ export const GameMap: React.FC<GameMapProps> = ({
         }
 
         const speedMps = (isRunning ? RUN_SPEED_MPS : WALK_SPEED_MPS) * Math.min(1, speedMag);
-        const dxMeters = input.x * speedMps * dt;
-        const dyMeters = -input.y * speedMps * dt; // screen Y down -> map North up
+        // Screen input rotated into world by camera bearing (streets aligned)
+        const br = (FIXED_BEARING * Math.PI) / 180;
+        const screenEast = input.x;
+        const screenNorth = -input.y;
+        const dxMeters =
+          (screenEast * Math.cos(br) + screenNorth * Math.sin(br)) * speedMps * dt;
+        const dyMeters =
+          (-screenEast * Math.sin(br) + screenNorth * Math.cos(br)) * speedMps * dt;
 
         const { dLng, dLat } = metersToLngLatDelta(
           dxMeters,
@@ -608,7 +615,12 @@ export const GameMap: React.FC<GameMapProps> = ({
           bridgeLayersRef.current,
           roadLayersRef.current
         );
-        carRef.current = { position: spot, heading: Math.PI / 2, speed: 0, occupied: false };
+        carRef.current = {
+          position: spot,
+          heading: (FIXED_BEARING * Math.PI) / 180,
+          speed: 0,
+          occupied: false,
+        };
       }
 
       // Building occlusion fade: fade what blocks the hero at screen center
@@ -662,7 +674,7 @@ export const GameMap: React.FC<GameMapProps> = ({
               7,
               Number(f.properties?.render_height ?? 8) || 8
             );
-            const hPx = heightM * 2.05;
+            const hPx = heightM * 3.4;
             let cxm = 0;
             let cym = 0;
             for (const c of ring) {
@@ -690,12 +702,12 @@ export const GameMap: React.FC<GameMapProps> = ({
                   const wy = gy - ((r + 0.62) / rows) * hPx;
                   if (wy < -20 || wy > facadeCanvas.height + 20) continue;
                   fctx.fillStyle = '#e8e2d2';
-                  fctx.fillRect(gx - 5, wy - 7, 10, 14);
+                  fctx.fillRect(gx - 7, wy - 10, 14, 20);
                   fctx.fillStyle =
                     (r * 7 + c * 3 + key.length) % 6 === 0 ? '#d9a441' : '#26384c';
-                  fctx.fillRect(gx - 4, wy - 6, 8, 12);
+                  fctx.fillRect(gx - 6, wy - 9, 12, 18);
                   fctx.fillStyle = 'rgba(255,255,255,0.8)';
-                  fctx.fillRect(gx - 1, wy - 6, 2, 12);
+                  fctx.fillRect(gx - 1, wy - 9, 2, 18);
                 }
               }
               // door at center of long south walls
@@ -721,7 +733,14 @@ export const GameMap: React.FC<GameMapProps> = ({
           const car = carRef.current;
           if (car) {
             const pt = map.project([car.position.lng, car.position.lat]);
-            drawTestCar(cctx, pt.x, pt.y, car.heading, car.occupied, pixelModeRef.current === '32bit' ? 1.18 : 1);
+            drawTestCar(
+              cctx,
+              pt.x,
+              pt.y,
+              car.heading - (FIXED_BEARING * Math.PI) / 180,
+              car.occupied,
+              pixelModeRef.current === '32bit' ? 1.5 : 1.25
+            );
             if (!car.occupied) {
               const dx =
                 (car.position.lng - posRef.current.lng) *

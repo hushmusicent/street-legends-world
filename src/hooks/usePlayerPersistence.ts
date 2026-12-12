@@ -1,16 +1,19 @@
 import type { Coordinates, PixelMode } from '../types/game';
 
-const STORAGE_KEY = 'slw_step1_state_v1';
+const STORAGE_KEY = 'slw_state_v4';
 
 export const DEFAULT_TOLEDO_COORDS: Coordinates = {
-  lat: 41.6519,
-  lng: -83.5419,
+  lat: 41.6528,
+  lng: -83.5382, // Summit St downtown, on the street grid
 };
 
-export const DEFAULT_ZOOM = 18.25;
-export const MIN_ZOOM = 18.25;
-export const MAX_ZOOM = 18.25;
-export const FIXED_PITCH = 40;
+export const DEFAULT_ZOOM = 19.2;
+export const MIN_ZOOM = 19.2;
+export const MAX_ZOOM = 19.2;
+export const FIXED_PITCH = 42;
+// Align camera to Toledo's diagonal street grid so streets run
+// horizontal/vertical like the Blender design (north is up-left).
+export const FIXED_BEARING = 38;
 export const DEFAULT_LOCATION_NAME = 'Downtown Toledo, OH';
 
 export interface PersistedPlayerData {

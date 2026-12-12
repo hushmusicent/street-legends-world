@@ -11,8 +11,8 @@ import type { Direction } from '../types/game';
 
 export const HERO_LOGICAL_WIDTH = 48;
 export const HERO_LOGICAL_HEIGHT = 64;
-export const HERO_DISPLAY_WIDTH = 62;
-export const HERO_DISPLAY_HEIGHT = 82;
+export const HERO_DISPLAY_WIDTH = 74;
+export const HERO_DISPLAY_HEIGHT = 98;
 
 const PALETTE: Record<string, string> = {
   '.': 'transparent',

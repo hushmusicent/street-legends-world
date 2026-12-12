@@ -38,12 +38,12 @@ const HIDDEN_PREFIXES = ['poi_', 'boundary', 'label_'];
 // Road widths in screen px at the fixed zoom (18.25, ~0.35 m/px).
 // Casing = sidewalk + curb band around the asphalt.
 function roadWidths(id: string): { casing: number; asphalt: number } | null {
-  if (id.includes('motorway') && !id.includes('link')) return { casing: 92, asphalt: 68 };
-  if (id.includes('trunk_primary')) return { casing: 78, asphalt: 56 };
-  if (id.includes('secondary_tertiary')) return { casing: 68, asphalt: 48 };
-  if (id.includes('minor') || id.includes('bridge_street')) return { casing: 58, asphalt: 38 };
-  if (id.includes('service_track')) return { casing: 42, asphalt: 26 };
-  if (id.includes('link')) return { casing: 58, asphalt: 38 };
+  if (id.includes('motorway') && !id.includes('link')) return { casing: 150, asphalt: 112 };
+  if (id.includes('trunk_primary')) return { casing: 128, asphalt: 92 };
+  if (id.includes('secondary_tertiary')) return { casing: 112, asphalt: 78 };
+  if (id.includes('minor') || id.includes('bridge_street')) return { casing: 96, asphalt: 62 };
+  if (id.includes('service_track')) return { casing: 66, asphalt: 42 };
+  if (id.includes('link')) return { casing: 96, asphalt: 62 };
   return null;
 }
 
@@ -149,12 +149,12 @@ const BUILDING_COLOR: unknown = [
     4,
   ],
   0,
-  '#9c5a48', // brick
+  '#8a4f3e', // brick
   1,
-  '#c2a06b', // tan
+  '#b08d58', // tan
   2,
-  '#8d949e', // gray
-  '#6d8299', // blue-gray glass
+  '#7c848e', // gray
+  '#5d748c', // blue-gray glass
 ];
 
 export function applyRetroMapStyle(map: MapLibreMap): void {
@@ -169,7 +169,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
       continue;
     }
     if (id === 'background') {
-      map.setPaintProperty(id, 'background-color', '#a9a58f'); // city pavement, not green field
+      map.setPaintProperty(id, 'background-color', '#96907a'); // city pavement, not green field
       continue;
     }
     if (['park', 'landcover_wood', 'landuse_cemetery'].includes(id)) {
@@ -183,7 +183,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
       continue;
     }
     if (id.startsWith('landuse_') || id === 'landcover_sand') {
-      map.setPaintProperty(id, 'fill-color', '#b5ae97');
+      map.setPaintProperty(id, 'fill-color', '#a49d86');
       map.setPaintProperty(id, 'fill-opacity', 1);
       continue;
     }
@@ -208,7 +208,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
     if (isPath(id)) {
       map.setLayoutProperty(id, 'line-cap', 'square');
       map.setPaintProperty(id, 'line-pattern', 'slw-sidewalk');
-      map.setPaintProperty(id, 'line-width', 22);
+      map.setPaintProperty(id, 'line-width', 34);
       continue;
     }
     if (isAsphalt(id)) {
@@ -274,7 +274,7 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
     if (!base.source) continue;
     const w = roadWidths(id);
     if (!w) continue;
-    const major = w.asphalt >= 37;
+    const major = w.asphalt >= 78;
     const marks: Array<{
       suffix: string;
       color: string;
@@ -283,18 +283,20 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
       dash?: number[];
     }> = major
       ? [
-          { suffix: 'dy1', color: '#f2c230', width: 2.4, offset: -3.2 },
-          { suffix: 'dy2', color: '#f2c230', width: 2.4, offset: 3.2 },
-          { suffix: 'lane1', color: '#f4f6f2', width: 2, offset: -w.asphalt / 4, dash: [2, 2.4] },
-          { suffix: 'lane2', color: '#f4f6f2', width: 2, offset: w.asphalt / 4, dash: [2, 2.4] },
-          { suffix: 'edge1', color: '#e8ece6', width: 2, offset: -w.asphalt / 2 + 2 },
-          { suffix: 'edge2', color: '#e8ece6', width: 2, offset: w.asphalt / 2 - 2 },
+          { suffix: 'dy1', color: '#f2c230', width: 3.6, offset: -4.6 },
+          { suffix: 'dy2', color: '#f2c230', width: 3.6, offset: 4.6 },
+          { suffix: 'lane1', color: '#f4f6f2', width: 3, offset: -w.asphalt / 4, dash: [2, 2.4] },
+          { suffix: 'lane2', color: '#f4f6f2', width: 3, offset: w.asphalt / 4, dash: [2, 2.4] },
+          { suffix: 'edge1', color: '#e8ece6', width: 3, offset: -w.asphalt / 2 + 3 },
+          { suffix: 'edge2', color: '#e8ece6', width: 3, offset: w.asphalt / 2 - 3 },
         ]
-      : [
-          { suffix: 'center', color: '#f2c230', width: 2.2, offset: 0, dash: [2.4, 2.4] },
-          { suffix: 'edge1', color: '#e8ece6', width: 1.8, offset: -w.asphalt / 2 + 2 },
-          { suffix: 'edge2', color: '#e8ece6', width: 1.8, offset: w.asphalt / 2 - 2 },
-        ];
+      : w.asphalt >= 62
+        ? [
+            { suffix: 'center', color: '#f2c230', width: 3, offset: 0, dash: [2.4, 2.4] },
+            { suffix: 'edge1', color: '#e8ece6', width: 2.4, offset: -w.asphalt / 2 + 3 },
+            { suffix: 'edge2', color: '#e8ece6', width: 2.4, offset: w.asphalt / 2 - 3 },
+          ]
+        : []; // service roads / alleys: no lane paint, like Blender
     for (const m of marks) {
       const outId = `slw-mark-${id}-${m.suffix}`;
       if (map.getLayer(outId)) continue;
