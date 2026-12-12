@@ -15,7 +15,8 @@ export interface LatLng {
 const TILE_Z = 14;
 let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}> }
+export interface Building { polygon: number[][]; height: number; colour: string }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[] }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -46,6 +47,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const roads: number[][][] = [];
   const labels: StreetLabel[] = [];
   const roundabouts: Array<{x:number;y:number}> = [];
+  const buildings: Building[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -57,6 +59,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         roads.push(...cached.roads);
         labels.push(...cached.labels);
         roundabouts.push(...cached.roundabouts);
+        buildings.push(...cached.buildings);
         continue;
       }
       jobs.push(
@@ -73,6 +76,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const tileRoads: number[][][] = [];
           const tileLabels: StreetLabel[] = [];
           const tileRoundabouts: Array<{x:number;y:number}> = [];
+          const tileBuildings: Building[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -143,14 +147,46 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               }
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts });
+          const buildingLayer = tile.layers['building'];
+          if (buildingLayer) {
+            for (let i = 0; i < buildingLayer.length; i++) {
+              const feature = buildingLayer.feature(i);
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              const polys =
+                geo.geometry.type === 'Polygon'
+                  ? [geo.geometry.coordinates]
+                  : geo.geometry.type === 'MultiPolygon'
+                    ? geo.geometry.coordinates
+                    : [];
+              const height = Number(
+                feature.properties.render_height ?? feature.properties.height ?? 9
+              );
+              const colour = String(
+                feature.properties.colour ?? feature.properties['building:colour'] ?? ''
+              );
+              for (const poly of polys) {
+                const ring = (poly as number[][][])[0];
+                if (!ring || ring.length < 3) continue;
+                tileBuildings.push({
+                  polygon: ring.map(([lng, lat]) => [
+                    (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
+                    (lat - origin.lat) * 110540,
+                  ]),
+                  height: Number.isFinite(height) && height > 0 ? height : 9,
+                  colour,
+                });
+              }
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
+          buildings.push(...tileBuildings);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts };
+  return { roads, labels, roundabouts, buildings };
 }

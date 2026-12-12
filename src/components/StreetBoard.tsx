@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { STREET_SPRITES } from '../engine/streetSpriteData';
-import { fetchWorldRoads, type LatLng, type StreetLabel } from '../engine/worldStreets';
+import { fetchWorldRoads, type LatLng, type StreetLabel, type Building } from '../engine/worldStreets';
 
 /**
  * Fresh board: Blender sprite streets on the real Toledo road network,
@@ -55,6 +55,7 @@ export const StreetBoard: React.FC = () => {
   const roadsRef = useRef<number[][][]>([]);
   const labelsRef = useRef<StreetLabel[]>([]);
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
+  const buildingsRef = useRef<Building[]>([]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -73,7 +74,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; })
+        .then(({ roads, labels, roundabouts, buildings }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -156,6 +157,38 @@ export const StreetBoard: React.FC = () => {
         strokeRoad(offsetLine(line, -0.55), 0.35, '#d9a514');
         strokeRoad(offsetLine(line, 2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
         strokeRoad(offsetLine(line, -2.9), 0.32, '#ffffff', [2.4 * pxPerM, 2.2 * pxPerM]);
+      }
+      // buildings: exact Open Map footprints, height-extruded roofs
+      const roofPalette = ['#8a7f72', '#7d7468', '#96887a', '#6f6a63', '#a08b74', '#7a6f66'];
+      for (const b of buildingsRef.current) {
+        const pts = b.polygon.map(([x, y]) => toScreen(x, y));
+        if (pts.every(([sx, sy]) => sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60)) continue;
+        const lift = Math.min(26, b.height * 0.55) * (pxPerM / 6.6);
+        const hash = Math.abs(Math.sin(b.polygon[0][0] * 12.9898 + b.polygon[0][1] * 78.233)) % 1;
+        const roof = b.colour || roofPalette[Math.floor(hash * roofPalette.length)];
+        // shadow
+        ctx.beginPath();
+        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx + lift * 0.7, sy + lift * 0.5) : ctx.lineTo(sx + lift * 0.7, sy + lift * 0.5)));
+        ctx.closePath(); ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fill();
+        // walls (extrude south face)
+        ctx.beginPath();
+        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy) : ctx.lineTo(sx, sy)));
+        ctx.closePath(); ctx.fillStyle = '#5d564d'; ctx.fill();
+        // roof, lifted by height
+        ctx.beginPath();
+        pts.forEach(([sx, sy], i) => (i === 0 ? ctx.moveTo(sx, sy - lift) : ctx.lineTo(sx, sy - lift)));
+        ctx.closePath(); ctx.fillStyle = roof; ctx.fill();
+        ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(20,18,16,0.75)'; ctx.stroke();
+        // rooftop AC unit on bigger roofs
+        const cxB = pts.reduce((s, q) => s + q[0], 0) / pts.length;
+        const cyB = pts.reduce((s, q) => s + q[1], 0) / pts.length - lift;
+        const bw = Math.max(...pts.map((q) => q[0])) - Math.min(...pts.map((q) => q[0]));
+        if (bw > 46) {
+          ctx.fillStyle = 'rgba(210,210,205,0.9)';
+          ctx.fillRect(cxB - 7, cyB - 5, 14, 10);
+          ctx.strokeStyle = 'rgba(20,18,16,0.6)'; ctx.lineWidth = 1;
+          ctx.strokeRect(cxB - 7, cyB - 5, 14, 10);
+        }
       }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
@@ -310,7 +343,7 @@ export const StreetBoard: React.FC = () => {
         </svg>
       </div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.20
+        OpenStreetMap · BUILD v2026.12.12.21
       </div>
     </div>
   );
