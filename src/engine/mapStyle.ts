@@ -161,6 +161,21 @@ export function applyRetroMapStyle(map: MapLibreMap): void {
   const style = map.getStyle();
   if (!style?.layers) return;
   addPatterns(map);
+  // Custom canvas renderer draws the world (Blender/GTA look).
+  // MapLibre layers stay queryable for geometry/collision but invisible.
+  for (const layer of style.layers) {
+    const id = layer.id;
+    try {
+      if (layer.type === 'fill') map.setPaintProperty(id, 'fill-opacity', 0);
+      if (layer.type === 'line') map.setPaintProperty(id, 'line-opacity', 0);
+      if (layer.type === 'fill-extrusion')
+        map.setPaintProperty(id, 'fill-extrusion-opacity', 0);
+      if (layer.type === 'symbol') map.setLayoutProperty(id, 'visibility', 'none');
+      if (layer.type === 'raster') map.setPaintProperty(id, 'raster-opacity', 0);
+    } catch {
+      // layer may not support the property; custom renderer covers it
+    }
+  }
 
   for (const layer of style.layers) {
     const id = layer.id;

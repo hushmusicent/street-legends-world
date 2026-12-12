@@ -34,6 +34,8 @@ import type {
 } from '../types/game';
 import { FIXED_BEARING, FIXED_PITCH, MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
 import { drawTestCar, type TestCarState } from '../engine/testCar';
+import { drawWorld } from '../engine/worldRenderer';
+import { BlenderChunk, chunkOffsetMeters } from './BlenderChunk';
 
 const WALK_SPEED_MPS = 5.5;
 const RUN_SPEED_MPS = 9.5;
@@ -653,170 +655,19 @@ export const GameMap: React.FC<GameMapProps> = ({
         fadedIdsRef.current = nextFaded;
       }
 
-      // Facade windows/doors overlay on south-facing building walls
+      // Custom world renderer: Blender/GTA-style streets + buildings
       const facadeCanvas = facadeCanvasRef.current;
       if (facadeCanvas && styleReadyRef.current) {
         const fctx = facadeCanvas.getContext('2d');
-        if (fctx) {
-          fctx.clearRect(0, 0, facadeCanvas.width, facadeCanvas.height);
-          const feats = map.queryRenderedFeatures(undefined, {
-            layers: ['building-3d'],
-          });
-          const seen = new Set<string>();
-          for (const f of feats) {
-            const key = String(f.id ?? JSON.stringify(f.geometry).slice(0, 80));
-            if (seen.has(key)) continue;
-            seen.add(key);
-            if (f.geometry.type !== 'Polygon') continue;
-            const ring = f.geometry.coordinates[0] as number[][];
-            if (!ring || ring.length < 4) continue;
-            const heightM = Math.max(
-              7,
-              Number(f.properties?.render_height ?? 8) || 8
-            );
-            const hPx = heightM * 4.1;
-            let cxm = 0;
-            let cym = 0;
-            for (const c of ring) {
-              cxm += c[0];
-              cym += c[1];
-            }
-            cxm /= ring.length;
-            cym /= ring.length;
-            const centroidPt = map.project([cxm, cym]);
-            // Roof detail: parapet, AC units, vents (Blender look)
-            const roofPts = ring.map((c) => {
-              const pt = map.project([c[0], c[1]]);
-              return { x: pt.x, y: pt.y - hPx };
-            });
-            fctx.beginPath();
-            roofPts.forEach((pt, idx) =>
-              idx === 0 ? fctx.moveTo(pt.x, pt.y) : fctx.lineTo(pt.x, pt.y)
-            );
-            fctx.closePath();
-            fctx.strokeStyle = 'rgba(32,36,44,0.85)';
-            fctx.lineWidth = 5;
-            fctx.stroke();
-            fctx.strokeStyle = 'rgba(255,255,255,0.35)';
-            fctx.lineWidth = 2;
-            fctx.stroke();
-            const seed = key.length * 31 + Math.round(cxm * 10000);
-            for (let k = 0; k < 3; k++) {
-              const ax = centroidPt.x + ((seed >> (k * 4)) % 90) - 45;
-              const ay = centroidPt.y - hPx + ((seed >> (k * 5 + 2)) % 60) - 30;
-              fctx.fillStyle = 'rgba(20,24,30,0.35)';
-              fctx.fillRect(ax - 14, ay - 8, 30, 18);
-              fctx.fillStyle = '#9aa3ad';
-              fctx.fillRect(ax - 16, ay - 11, 30, 18);
-              fctx.fillStyle = '#6e7780';
-              fctx.fillRect(ax - 12, ay - 7, 22, 10);
-            }
-            for (let i = 0; i < ring.length - 1; i++) {
-              const a = ring[i];
-              const b = ring[i + 1];
-              const pa = map.project([a[0], a[1]]);
-              const pb = map.project([b[0], b[1]]);
-              // front walls only: edge midpoint below centroid on screen
-              if ((pa.y + pb.y) / 2 < centroidPt.y - 4) continue;
-              const edgeLen = Math.hypot(pb.x - pa.x, pb.y - pa.y);
-              if (edgeLen < 17) continue;
-              const cols = Math.max(1, Math.floor(edgeLen / 19));
-              const rows = Math.max(1, Math.floor(hPx / 19));
-              for (let r = 0; r < rows; r++) {
-                for (let c = 0; c < cols; c++) {
-                  const u = (c + 0.5) / cols;
-                  const gx = pa.x + (pb.x - pa.x) * u;
-                  const gy = pa.y + (pb.y - pa.y) * u;
-                  const wy = gy - ((r + 0.62) / rows) * hPx;
-                  if (wy < -20 || wy > facadeCanvas.height + 20) continue;
-                  fctx.fillStyle = '#e8e2d2';
-                  fctx.fillRect(gx - 7, wy - 10, 14, 20);
-                  fctx.fillStyle =
-                    (r * 7 + c * 3 + key.length) % 6 === 0 ? '#d9a441' : '#26384c';
-                  fctx.fillRect(gx - 6, wy - 9, 12, 18);
-                  fctx.fillStyle = 'rgba(255,255,255,0.8)';
-                  fctx.fillRect(gx - 1, wy - 9, 2, 18);
-                }
-              }
-              // storefront awning + sign + door on long front walls
-              if (edgeLen > 90) {
-                const mx0 = (pa.x + pb.x) / 2;
-                const my0 = (pa.y + pb.y) / 2;
-                fctx.fillStyle = '#f2c230';
-                fctx.fillRect(mx0 - edgeLen * 0.31, my0 - 62, edgeLen * 0.62, 16);
-                fctx.fillStyle = '#0f766e';
-                fctx.beginPath();
-                fctx.moveTo(mx0 - edgeLen * 0.36, my0 - 42);
-                fctx.lineTo(mx0 + edgeLen * 0.36, my0 - 42);
-                fctx.lineTo(mx0 + edgeLen * 0.32, my0 - 24);
-                fctx.lineTo(mx0 - edgeLen * 0.32, my0 - 24);
-                fctx.closePath();
-                fctx.fill();
-              }
-              if (edgeLen > 55) {
-                const mx = (pa.x + pb.x) / 2;
-                const my = (pa.y + pb.y) / 2;
-                fctx.fillStyle = '#e8e2d2';
-                fctx.fillRect(mx - 8, my - 24, 16, 24);
-                fctx.fillStyle = '#7f1d1d';
-                fctx.fillRect(mx - 6, my - 22, 12, 22);
-              }
-            }
-          }
-          // Manholes along street centerlines
-          const roadFeats = map.queryRenderedFeatures(undefined, {
-            layers: roadLayersRef.current,
-          });
-          const drawnManholes: Array<{ x: number; y: number }> = [];
-          for (const rf of roadFeats) {
-            if (rf.geometry.type !== 'LineString') continue;
-            for (const coord of rf.geometry.coordinates as number[][]) {
-              const pt = map.project([coord[0], coord[1]]);
-              if (pt.x < -20 || pt.y < -20 || pt.x > facadeCanvas.width + 20 || pt.y > facadeCanvas.height + 20) continue;
-              if (drawnManholes.some((m) => Math.hypot(m.x - pt.x, m.y - pt.y) < 150)) continue;
-              drawnManholes.push(pt);
-              fctx.fillStyle = '#2c3330';
-              fctx.beginPath();
-              fctx.ellipse(pt.x, pt.y, 13, 8, 0, 0, Math.PI * 2);
-              fctx.fill();
-              fctx.strokeStyle = '#7d8680';
-              fctx.lineWidth = 3;
-              fctx.stroke();
-            }
-          }
-          // Traffic lights at intersection corners (shared road endpoints)
-          const endpoints: Array<{ x: number; y: number; n: number }> = [];
-          for (const rf of roadFeats) {
-            if (rf.geometry.type !== 'LineString') continue;
-            const coords = rf.geometry.coordinates as number[][];
-            for (const coord of [coords[0], coords[coords.length - 1]]) {
-              if (!coord) continue;
-              const pt = map.project([coord[0], coord[1]]);
-              const found = endpoints.find((e) => Math.hypot(e.x - pt.x, e.y - pt.y) < 26);
-              if (found) found.n += 1;
-              else endpoints.push({ x: pt.x, y: pt.y, n: 1 });
-            }
-          }
-          for (const e of endpoints) {
-            if (e.n < 3) continue;
-            if (e.x < 0 || e.y < 0 || e.x > facadeCanvas.width || e.y > facadeCanvas.height) continue;
-            const lx = e.x + 58;
-            const ly = e.y + 34;
-            fctx.strokeStyle = '#22262c';
-            fctx.lineWidth = 5;
-            fctx.beginPath();
-            fctx.moveTo(lx, ly);
-            fctx.lineTo(lx, ly - 58);
-            fctx.stroke();
-            fctx.fillStyle = '#14171c';
-            fctx.fillRect(lx - 8, ly - 86, 16, 34);
-            fctx.fillStyle = '#ef4444';
-            fctx.beginPath(); fctx.arc(lx, ly - 77, 4.5, 0, Math.PI * 2); fctx.fill();
-            fctx.fillStyle = '#facc15';
-            fctx.beginPath(); fctx.arc(lx, ly - 66, 4.5, 0, Math.PI * 2); fctx.fill();
-            fctx.fillStyle = '#22c55e';
-            fctx.beginPath(); fctx.arc(lx, ly - 55, 4.5, 0, Math.PI * 2); fctx.fill();
-          }
+        const off = chunkOffsetMeters(posRef.current);
+        if (fctx && Math.hypot(off.x, off.y) >= 420) {
+          drawWorld(
+            fctx,
+            map,
+            facadeCanvas.width,
+            facadeCanvas.height,
+            roadLayersRef.current
+          );
         }
       }
 
@@ -929,6 +780,9 @@ export const GameMap: React.FC<GameMapProps> = ({
     >
       {/* MapLibre Vector Canvas Container */}
       <div ref={containerRef} className="w-full h-full" />
+
+      {/* Blender-designed Toledo chunk (GLB) */}
+      <BlenderChunk posRef={posRef} />
 
       {/* Building facade windows overlay */}
       <canvas
