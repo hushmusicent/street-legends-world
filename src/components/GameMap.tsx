@@ -35,7 +35,8 @@ import type {
 import { FIXED_BEARING, FIXED_PITCH, MAX_ZOOM, MIN_ZOOM } from '../hooks/usePlayerPersistence';
 import { drawTestCar, type TestCarState } from '../engine/testCar';
 import { drawWorld } from '../engine/worldRenderer';
-import { BlenderChunk, chunkOffsetMeters } from './BlenderChunk';
+import { chunkOffsetMeters } from './BlenderChunk';
+import { StreetSpriteMap } from './StreetSpriteMap';
 
 const WALK_SPEED_MPS = 5.5;
 const RUN_SPEED_MPS = 9.5;
@@ -782,7 +783,7 @@ export const GameMap: React.FC<GameMapProps> = ({
       <div ref={containerRef} className="w-full h-full" />
 
       {/* Blender-designed Toledo chunk (GLB) */}
-      <BlenderChunk posRef={posRef} />
+      <StreetSpriteMap posRef={posRef} />
 
       {/* Building facade windows overlay */}
       <canvas
