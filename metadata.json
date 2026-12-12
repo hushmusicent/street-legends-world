@@ -1,6 +1,8 @@
 {
   "name": "Street Legends World",
   "description": "Real-world 16-bit top-down city exploration game with real-time lighting and PlayStation controller support.",
-  "requestFramePermissions": ["geolocation"],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }
