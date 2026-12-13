@@ -63,7 +63,7 @@ export const StreetBoard: React.FC = () => {
   const buildingsRef = useRef<Building[]>([]);
   const gasRef = useRef<GasStation[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
   const promptRef = useRef<HTMLDivElement | null>(null);
   const joyRef = useRef<HTMLDivElement | null>(null);
@@ -131,8 +131,8 @@ export const StreetBoard: React.FC = () => {
       }
       const hero = heroRef.current;
       const car = carRef.current;
-      const crossPad = pads.some((pad) => pad?.buttons[0]?.pressed);
-      const crossNow = inputRef.current.cross || crossPad;
+      const crossPad = pads.some((pad) => pad?.buttons[3]?.pressed); // Triangle = enter/exit
+      const crossNow = inputRef.current.triangle || crossPad;
       if (crossNow && !(draw as any)._crossWas) {
         if (car.driving) {
           car.driving = false;
@@ -147,10 +147,10 @@ export const StreetBoard: React.FC = () => {
       if (promptRef.current) {
         const near = !car.driving && Math.hypot(hero.x - car.x, hero.y - car.y) < 7;
         promptRef.current.style.display = near || car.driving ? 'block' : 'none';
-        promptRef.current.textContent = car.driving ? '✕ = GET OUT' : '✕ = DRIVE';
+        promptRef.current.textContent = car.driving ? '△ = GET OUT · ✕ = DRIVE' : '△ = ENTER CAR';
       }
       if (car.driving) {
-        const gas = -iy;
+        const gas = Math.max(-iy, inputRef.current.cross || pads.some((pad) => pad?.buttons[0]?.pressed) ? 1 : -1);
         const steer = ix;
         car.speed += gas * 16 * dt;
         car.speed -= car.speed * 0.9 * dt;
@@ -658,7 +658,10 @@ export const StreetBoard: React.FC = () => {
       <div className="fixed bottom-6 right-4 w-[232px] h-[232px] select-none" aria-label="PlayStation buttons">
         <button
           className="absolute left-1/2 top-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-emerald-400 text-emerald-400 text-[36px] font-bold touch-none active:bg-emerald-400/40"
-          aria-label="Triangle"
+          aria-label="Triangle enter exit"
+          onPointerDown={() => { inputRef.current.triangle = true; }}
+          onPointerUp={() => { inputRef.current.triangle = false; }}
+          onPointerLeave={() => { inputRef.current.triangle = false; }}
         >△</button>
         <button
           className="absolute right-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[36px] font-bold touch-none active:bg-red-500/40"
@@ -679,9 +682,9 @@ export const StreetBoard: React.FC = () => {
           onPointerLeave={() => { inputRef.current.run = false; }}
         >□</button>
       </div>
-      <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
+      <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.34
+        OpenStreetMap · BUILD v2026.12.12.35
       </div>
     </div>
   );
