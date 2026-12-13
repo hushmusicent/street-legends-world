@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { STREET_SPRITES } from '../engine/streetSpriteData';
-import { fetchWorldRoads, type LatLng, type StreetLabel, type Building } from '../engine/worldStreets';
+import { fetchWorldRoads, type LatLng, type StreetLabel, type Building, type GasStation } from '../engine/worldStreets';
 
 /**
  * Fresh board: Blender sprite streets on the real Toledo road network,
@@ -56,6 +56,7 @@ export const StreetBoard: React.FC = () => {
   const labelsRef = useRef<StreetLabel[]>([]);
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
   const buildingsRef = useRef<Building[]>([]);
+  const gasRef = useRef<GasStation[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
@@ -80,7 +81,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts, buildings }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; })
+        .then(({ roads, labels, roundabouts, buildings, gasStations }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -392,6 +393,40 @@ export const StreetBoard: React.FC = () => {
         ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
         ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
       }
+      // pinpoint every gas station (Open Map fuel POIs, whole world)
+      let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
+      for (const g of gasRef.current) {
+        const [sx, sy] = toScreen(g.x, g.y);
+        const d = Math.hypot(g.x - heroRef.current.x, g.y - heroRef.current.y);
+        if (!nearestGas || d < nearestGas.d) nearestGas = { d, name: g.name, sx, sy };
+        if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
+        ctx.fillStyle = '#c81e1e';
+        ctx.beginPath();
+        ctx.arc(sx, sy - 18, 13, 0, Math.PI * 2);
+        ctx.moveTo(sx - 8, sy - 8); ctx.lineTo(sx + 8, sy - 8); ctx.lineTo(sx, sy + 6);
+        ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 13px sans-serif';
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⛽', sx, sy - 18);
+        ctx.font = 'bold 13px sans-serif';
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+        ctx.strokeText(g.name.toUpperCase(), sx, sy + 18);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(g.name.toUpperCase(), sx, sy + 18);
+      }
+      // edge arrow to nearest gas station when off-screen
+      if (nearestGas && (nearestGas.sx < 0 || nearestGas.sy < 0 || nearestGas.sx > w || nearestGas.sy > h)) {
+        const ex = Math.max(44, Math.min(w - 44, nearestGas.sx));
+        const ey = Math.max(120, Math.min(h - 220, nearestGas.sy));
+        ctx.fillStyle = '#c81e1e';
+        ctx.beginPath(); ctx.arc(ex, ey, 20, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText('⛽', ex, ey - 4);
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(`${Math.round(nearestGas.d)}m`, ex, ey + 12);
+      }
       // street names on the streets
       ctx.font = `bold ${Math.max(11, tilePx * 0.11)}px sans-serif`;
       ctx.textAlign = 'center';
@@ -437,6 +472,16 @@ export const StreetBoard: React.FC = () => {
               else hctx.lineTo(hx, hy);
             });
             hctx.stroke();
+          }
+          for (const g of gasRef.current) {
+            const gx = S / 2 + (g.x - cx) * scale;
+            const gy = S / 2 - (g.y - cy) * scale;
+            if (gx < 4 || gy < 4 || gx > S - 4 || gy > S - 4) continue;
+            hctx.fillStyle = '#c81e1e';
+            hctx.beginPath(); hctx.arc(gx, gy, 7, 0, Math.PI * 2); hctx.fill();
+            hctx.fillStyle = '#ffffff';
+            hctx.font = 'bold 9px sans-serif'; hctx.textAlign = 'center'; hctx.textBaseline = 'middle';
+            hctx.fillText('⛽', gx, gy);
           }
           const vw = (w / pxPerM) * scale;
           const vh = (h / pxPerM) * scale;
@@ -600,7 +645,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.31
+        OpenStreetMap · BUILD v2026.12.12.32
       </div>
     </div>
   );
