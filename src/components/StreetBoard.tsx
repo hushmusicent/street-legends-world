@@ -51,7 +51,12 @@ export const StreetBoard: React.FC = () => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const hubRef = useRef<HTMLCanvasElement | null>(null);
   const viewRef = useRef({ cx: 0, cy: 30, tilePx: 150 });
-  const originRef = useRef<LatLng>({ lat: 41.6528, lng: -83.5382 }); // downtown Toledo
+  const originRef = useRef<LatLng>((() => {
+    const q = new URLSearchParams(window.location.search);
+    const lat = Number(q.get('lat'));
+    const lng = Number(q.get('lng'));
+    return lat && lng ? { lat, lng } : { lat: 41.6528, lng: -83.5382 }; // downtown Toledo
+  })());
   const roadsRef = useRef<number[][][]>([]);
   const labelsRef = useRef<StreetLabel[]>([]);
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
@@ -305,6 +310,9 @@ export const StreetBoard: React.FC = () => {
         return by - ay;
       });
       for (const b of sortedBuildings) {
+        const bcx = b.polygon.reduce((s, q) => s + q[0], 0) / b.polygon.length;
+        const bcy = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
+        if (gasRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         const base = b.polygon.map(([x, y]) => toScreen(x, y));
         if (base.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
         const lift = Math.max(36, Math.min(120, b.height * 3.2)) * (pxPerM / 6.6);
@@ -392,6 +400,34 @@ export const StreetBoard: React.FC = () => {
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
         ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
+      }
+      // designed 24/7 gas station at every solo gas station in the world
+      const gasImg = images.get('gas-station-247');
+      if (gasImg && gasImg.complete) {
+        for (const g of gasRef.current) {
+          const [sx, sy] = toScreen(g.x, g.y);
+          const size = 38 * pxPerM;
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          // face the nearest street
+          let bestD = Infinity;
+          let roadAngle = 0;
+          for (const line of roadsRef.current) {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i];
+              const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1;
+              const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((g.x - x1) * dx + (g.y - y1) * dy) / len2));
+              const d = Math.hypot(g.x - (x1 + dx * tt), g.y - (y1 + dy * tt));
+              if (d < bestD) { bestD = d; roadAngle = Math.atan2(dy, dx); }
+            }
+          }
+          ctx.save();
+          ctx.translate(sx, sy);
+          ctx.rotate(-roadAngle);
+          ctx.drawImage(gasImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        }
       }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
       let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
@@ -645,7 +681,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.32
+        OpenStreetMap · BUILD v2026.12.12.33
       </div>
     </div>
   );

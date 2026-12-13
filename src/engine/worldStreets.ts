@@ -184,15 +184,33 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           }
           const poiLayer = tile.layers['poi'];
           if (poiLayer) {
+            // solo gas stations only: skip fuel at grocery stores / restaurants
+            const blockers: Array<{ x: number; y: number }> = [];
+            for (let i = 0; i < poiLayer.length; i++) {
+              const feature = poiLayer.feature(i);
+              const sub = String(feature.properties.subclass ?? '');
+              if (!['supermarket', 'grocery', 'convenience', 'restaurant', 'fast_food', 'cafe', 'department_store', 'mall'].includes(sub)) continue;
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              if (geo.geometry.type !== 'Point') continue;
+              const [lng, lat] = geo.geometry.coordinates as number[];
+              blockers.push({
+                x: (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
+                y: (lat - origin.lat) * 110540,
+              });
+            }
             for (let i = 0; i < poiLayer.length; i++) {
               const feature = poiLayer.feature(i);
               if (String(feature.properties.subclass ?? '') !== 'fuel') continue;
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
               if (geo.geometry.type !== 'Point') continue;
               const [lng, lat] = geo.geometry.coordinates as number[];
+              const gx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+              const gy = (lat - origin.lat) * 110540;
+              if (blockers.some((b) => Math.hypot(b.x - gx, b.y - gy) < 70)) continue;
+              if (tileGas.some((g) => Math.hypot(g.x - gx, g.y - gy) < 60)) continue;
               tileGas.push({
-                x: (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
-                y: (lat - origin.lat) * 110540,
+                x: gx,
+                y: gy,
                 name: String(feature.properties.name ?? 'Gas Station'),
               });
             }
