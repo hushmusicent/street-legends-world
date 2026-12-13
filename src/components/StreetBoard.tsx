@@ -628,7 +628,7 @@ export const StreetBoard: React.FC = () => {
       {/* game controller: joystick + RUN */}
       <div
         ref={joyRef}
-        className="fixed bottom-8 left-5 w-[124px] h-[124px] rounded-full bg-black/35 border-2 border-white/50 touch-none select-none"
+        className="fixed bottom-8 left-4 w-[172px] h-[172px] rounded-full bg-black/35 border-2 border-white/50 touch-none select-none"
         onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => {
           if (e.buttons !== 1) return;
@@ -640,7 +640,7 @@ export const StreetBoard: React.FC = () => {
           if (m > 1) { dx /= m; dy /= m; }
           inputRef.current.x = dx;
           inputRef.current.y = dy;
-          if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${dx * 36}px, ${dy * 36}px)`;
+          if (joyKnobRef.current) joyKnobRef.current.style.transform = `translate(${dx * 48}px, ${dy * 48}px)`;
         }}
         onPointerUp={() => {
           inputRef.current.x = 0; inputRef.current.y = 0;
@@ -652,27 +652,27 @@ export const StreetBoard: React.FC = () => {
         }}
         aria-label="Joystick"
       >
-        <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 -ml-[27px] -mt-[27px] w-[54px] h-[54px] rounded-full bg-white/75 border-2 border-black/40 pointer-events-none" />
+        <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 -ml-[38px] -mt-[38px] w-[76px] h-[76px] rounded-full bg-white/75 border-2 border-black/40 pointer-events-none" />
       </div>
       {/* PlayStation buttons */}
-      <div className="fixed bottom-6 right-5 w-[168px] h-[168px] select-none" aria-label="PlayStation buttons">
+      <div className="fixed bottom-6 right-4 w-[232px] h-[232px] select-none" aria-label="PlayStation buttons">
         <button
-          className="absolute left-1/2 top-0 -ml-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-emerald-400 text-emerald-400 text-[26px] font-bold touch-none active:bg-emerald-400/40"
+          className="absolute left-1/2 top-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-emerald-400 text-emerald-400 text-[36px] font-bold touch-none active:bg-emerald-400/40"
           aria-label="Triangle"
         >△</button>
         <button
-          className="absolute right-0 top-1/2 -mt-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[26px] font-bold touch-none active:bg-red-500/40"
+          className="absolute right-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[36px] font-bold touch-none active:bg-red-500/40"
           aria-label="Circle"
         >○</button>
         <button
-          className="absolute left-1/2 bottom-0 -ml-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[26px] font-bold touch-none active:bg-sky-400/40"
+          className="absolute left-1/2 bottom-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[36px] font-bold touch-none active:bg-sky-400/40"
           aria-label="Cross"
           onPointerDown={() => { inputRef.current.cross = true; }}
           onPointerUp={() => { inputRef.current.cross = false; }}
           onPointerLeave={() => { inputRef.current.cross = false; }}
         >✕</button>
         <button
-          className="absolute left-0 top-1/2 -mt-[31px] w-[62px] h-[62px] rounded-full bg-black/55 border-2 border-pink-400 text-pink-400 text-[22px] font-bold touch-none active:bg-pink-400/40"
+          className="absolute left-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-pink-400 text-pink-400 text-[30px] font-bold touch-none active:bg-pink-400/40"
           aria-label="Square run"
           onPointerDown={() => { inputRef.current.run = true; }}
           onPointerUp={() => { inputRef.current.run = false; }}
@@ -681,7 +681,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>✕ = DRIVE</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.12.33
+        OpenStreetMap · BUILD v2026.12.12.34
       </div>
     </div>
   );
