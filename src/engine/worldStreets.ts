@@ -17,7 +17,7 @@ let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface GasStation { x: number; y: number; name: string }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[] }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[] }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -57,6 +57,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const pizzaFaces: GasStation[] = [];
   const cfks: GasStation[] = [];
   const diners: GasStation[] = [];
+  const gasEats: GasStation[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -77,6 +78,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         pizzaFaces.push(...cached.pizzaFaces ?? []);
         cfks.push(...cached.cfks ?? []);
         diners.push(...cached.diners ?? []);
+        gasEats.push(...cached.gasEats ?? []);
         continue;
       }
       jobs.push(
@@ -102,6 +104,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const tilePizza: GasStation[] = [];
           const tileCfk: GasStation[] = [];
           const tileDiner: GasStation[] = [];
+          const tileGasEat: GasStation[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -348,7 +351,30 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               tileDiner.push({ x: wx, y: wy, name: nm || 'Diner' });
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner });
+          if (poiLayer) {
+            const fuels: Array<{x:number;y:number}> = [];
+            const rests: Array<{x:number;y:number;name:string}> = [];
+            for (let i = 0; i < poiLayer.length; i++) {
+              const f0 = poiLayer.feature(i);
+              const sub0 = String(f0.properties.subclass ?? '');
+              if (sub0 !== 'fuel' && sub0 !== 'restaurant' && sub0 !== 'fast_food') continue;
+              const g0 = f0.toGeoJSON(tx, ty, TILE_Z);
+              if (g0.geometry.type !== 'Point') continue;
+              const [lo0, la0] = g0.geometry.coordinates as number[];
+              const px = (lo0 - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+              const py = (la0 - origin.lat) * 110540;
+              if (sub0 === 'fuel') fuels.push({ x: px, y: py });
+              else rests.push({ x: px, y: py, name: String(f0.properties.name ?? '') });
+            }
+            for (const fu of fuels) {
+              const near = rests.filter((r) => Math.hypot(r.x - fu.x, r.y - fu.y) < 70);
+              if (!near.length) continue;
+              if (near.every((r) => /mcdonald|burger king|taco bell|wendy|pizza|\bkfc\b|kentucky fried/i.test(r.name))) continue;
+              if (tileGasEat.some((g) => Math.hypot(g.x - fu.x, g.y - fu.y) < 60)) continue;
+              tileGasEat.push({ x: fu.x, y: fu.y, name: 'Gas & Eat' });
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner, gasEats: tileGasEat });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
@@ -361,10 +387,11 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           pizzaFaces.push(...tilePizza);
           cfks.push(...tileCfk);
           diners.push(...tileDiner);
+          gasEats.push(...tileGasEat);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners };
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats };
 }

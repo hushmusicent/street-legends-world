@@ -69,6 +69,7 @@ export const StreetBoard: React.FC = () => {
   const pizzaRef = useRef<GasStation[]>([]);
   const cfkRef = useRef<GasStation[]>([]);
   const dinerRef = useRef<GasStation[]>([]);
+  const gasEatRef = useRef<GasStation[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
@@ -88,12 +89,60 @@ export const StreetBoard: React.FC = () => {
       images.set(name, img);
     }
     viewRef.current.tilePx = window.innerWidth * 0.98; // street fills the screen, cars + people fit
+
+    // RULE: no building/sprite in the street or on the sidewalk, anywhere.
+    // Every placed sprite is pushed back until all 4 corners clear the
+    // sidewalk edge (17.5m from the road centerline), checked against
+    // every nearby road, so corners can't clip a cross street either.
+    const nearestRoadPt = (px: number, py: number, roads: number[][][]) => {
+      let bestD = Infinity; let nx = px; let ny = py;
+      for (const line of roads) {
+        for (let i = 0; i < line.length - 1; i++) {
+          const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+          if (Math.abs(x1 - px) > 160 && Math.abs(x2 - px) > 160) continue;
+          if (Math.abs(y1 - py) > 160 && Math.abs(y2 - py) > 160) continue;
+          const dx = x2 - x1; const dy = y2 - y1;
+          const len2 = dx * dx + dy * dy || 1;
+          const tt = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+          const qx = x1 + dx * tt; const qy = y1 + dy * tt;
+          const d = Math.hypot(px - qx, py - qy);
+          if (d < bestD) { bestD = d; nx = qx; ny = qy; }
+        }
+      }
+      return { d: bestD, nx, ny };
+    };
+    const clearOfStreets = (list: GasStation[], sizeM: number, roads: number[][][]) => {
+      for (const g of list) {
+        for (let iter = 0; iter < 16; iter++) {
+          const c = nearestRoadPt(g.x, g.y, roads);
+          if (!isFinite(c.d)) break;
+          // facing: front of sprite toward nearest road point
+          let fx = c.nx - g.x; let fy = c.ny - g.y;
+          const fl = Math.hypot(fx, fy) || 1; fx /= fl; fy /= fl;
+          const rx = -fy; const ry = fx;
+          const half = sizeM / 2;
+          let worst: { d: number; nx: number; ny: number; cx: number; cy: number } | null = null;
+          for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+            const cx = g.x + fx * half * a + rx * half * b;
+            const cy = g.y + fy * half * a + ry * half * b;
+            const n = nearestRoadPt(cx, cy, roads);
+            if (!worst || n.d < worst.d) worst = { ...n, cx, cy };
+          }
+          if (!worst || worst.d >= 17.5) break;
+          let px = worst.cx - worst.nx; let py = worst.cy - worst.ny;
+          const pl = Math.hypot(px, py);
+          if (pl < 0.01) { px = -fx; py = -fy; } else { px /= pl; py /= pl; }
+          const push = 17.5 - worst.d + 0.5;
+          g.x += px * push; g.y += py * push;
+        }
+      }
+    };
     let fetching = false;
     const loadRoads = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; })
+        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats }) => { clearOfStreets(gasStations, 38, roads); for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats]) clearOfStreets(l, 42, roads); buildings = buildings.filter((b) => b.polygon.every(([x, y]) => nearestRoadPt(x, y, roads).d >= 11.5)); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -326,7 +375,8 @@ export const StreetBoard: React.FC = () => {
         if (dizzyRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         if (pizzaRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         if (cfkRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
-        if (dinerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 48)) continue;
+        if (dinerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 56)) continue;
+        if (gasEatRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 56)) continue;
         const base = b.polygon.map(([x, y]) => toScreen(x, y));
         if (base.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
         const lift = Math.max(36, Math.min(120, b.height * 3.2)) * (pxPerM / 6.6);
@@ -629,9 +679,9 @@ export const StreetBoard: React.FC = () => {
           }
           // keep the whole sprite out of the street: push it back off the road
           let gx = g.x; let gy = g.y;
-          if (bestD < 32) {
+          if (bestD < 39) {
             const bx = g.x - nearX; const by = g.y - nearY; const bl = Math.hypot(bx, by) || 1;
-            gx = nearX + (bx / bl) * 32; gy = nearY + (by / bl) * 32;
+            gx = nearX + (bx / bl) * 39; gy = nearY + (by / bl) * 39;
           }
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
@@ -643,6 +693,40 @@ export const StreetBoard: React.FC = () => {
           ctx.strokeText('☕ DINER', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
           ctx.fillText('☕ DINER', sx, sy + size / 2 + 14);
+        }
+      }
+      // Gas & Eat on every gas station with a restaurant
+      const gasEatImg = images.get('gas-eat');
+      if (gasEatImg && gasEatImg.complete) {
+        for (const g of gasEatRef.current) {
+          const size = 42 * pxPerM;
+          let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
+          for (const line of roadsRef.current) {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1;
+              const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((g.x - x1) * dx + (g.y - y1) * dy) / len2));
+              const d = Math.hypot(g.x - (x1 + dx * tt), g.y - (y1 + dy * tt));
+              if (d < bestD) { bestD = d; roadAngle = Math.atan2(dy, dx); nearX = x1 + dx * tt; nearY = y1 + dy * tt; }
+            }
+          }
+          // keep the whole sprite out of the street: push it back off the road
+          let gx = g.x; let gy = g.y;
+          if (bestD < 39) {
+            const bx = g.x - nearX; const by = g.y - nearY; const bl = Math.hypot(bx, by) || 1;
+            gx = nearX + (bx / bl) * 39; gy = nearY + (by / bl) * 39;
+          }
+          const [sx, sy] = toScreen(gx, gy);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.drawImage(gasEatImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.strokeText('⛽ GAS & EAT', sx, sy + size / 2 + 14);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('⛽ GAS & EAT', sx, sy + size / 2 + 14);
         }
       }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
@@ -903,7 +987,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.42
+        OpenStreetMap · BUILD v2026.12.14.43
       </div>
     </div>
   );
