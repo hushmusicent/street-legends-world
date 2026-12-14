@@ -67,6 +67,7 @@ export const StreetBoard: React.FC = () => {
   const tacoRef = useRef<GasStation[]>([]);
   const dizzyRef = useRef<GasStation[]>([]);
   const pizzaRef = useRef<GasStation[]>([]);
+  const cfkRef = useRef<GasStation[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
@@ -91,7 +92,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; })
+        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks }) => { roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -323,6 +324,7 @@ export const StreetBoard: React.FC = () => {
         if (tacoRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         if (dizzyRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         if (pizzaRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
+        if (cfkRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
         const base = b.polygon.map(([x, y]) => toScreen(x, y));
         if (base.every(([sx, sy]) => sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80)) continue;
         const lift = Math.max(36, Math.min(120, b.height * 3.2)) * (pxPerM / 6.6);
@@ -577,6 +579,34 @@ export const StreetBoard: React.FC = () => {
           ctx.strokeText('🍕 PIZZA FACE', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
           ctx.fillText('🍕 PIZZA FACE', sx, sy + size / 2 + 14);
+        }
+      }
+      // CFK on every KFC in the world
+      const cfkImg = images.get('cfk');
+      if (cfkImg && cfkImg.complete) {
+        for (const g of cfkRef.current) {
+          const [sx, sy] = toScreen(g.x, g.y);
+          const size = 42 * pxPerM;
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
+          for (const line of roadsRef.current) {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1;
+              const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((g.x - x1) * dx + (g.y - y1) * dy) / len2));
+              const d = Math.hypot(g.x - (x1 + dx * tt), g.y - (y1 + dy * tt));
+              if (d < bestD) { bestD = d; roadAngle = Math.atan2(dy, dx); nearX = x1 + dx * tt; nearY = y1 + dy * tt; }
+            }
+          }
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.drawImage(cfkImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.strokeText('🍗 CFK', sx, sy + size / 2 + 14);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('🍗 CFK', sx, sy + size / 2 + 14);
         }
       }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
@@ -837,7 +867,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.40
+        OpenStreetMap · BUILD v2026.12.14.41
       </div>
     </div>
   );
