@@ -205,6 +205,24 @@ export const StreetBoard: React.FC = () => {
         promptRef.current.style.display = near || car.driving ? 'block' : 'none';
         promptRef.current.textContent = car.driving ? '△ = GET OUT · ✕ = DRIVE' : '△ = ENTER CAR';
       }
+      // RULE: car and hero can't go through buildings — only over them
+      // (flying/jumping later). Footprint buildings + every placed sprite
+      // building block movement.
+      const inAnyBuilding = (x: number, y: number) => {
+        for (const b of buildingsRef.current) {
+          const poly = b.polygon;
+          let inside = false;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+            if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+          }
+          if (inside) return true;
+        }
+        for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current]) {
+          for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 13) return true;
+        }
+        return false;
+      };
       if (car.driving) {
         const gas = Math.max(-iy, inputRef.current.cross || pads.some((pad) => pad?.buttons[0]?.pressed) ? 1 : -1);
         const steer = ix;
@@ -217,7 +235,11 @@ export const StreetBoard: React.FC = () => {
         }
         const nx = car.x + Math.cos(car.angle) * car.speed * dt;
         const ny = car.y + Math.sin(car.angle) * car.speed * dt;
-        car.x = nx; car.y = ny;
+        const fx = nx + Math.cos(car.angle) * 2.4; const fy = ny + Math.sin(car.angle) * 2.4;
+        if (!inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy)) { car.x = nx; car.y = ny; }
+        else if (!inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
+        else if (!inAnyBuilding(car.x, ny)) { car.y = ny; car.speed *= 0.4; }
+        else car.speed = 0;
         hero.x = car.x; hero.y = car.y;
         viewRef.current.cx = car.x;
         viewRef.current.cy = car.y;
@@ -255,7 +277,7 @@ export const StreetBoard: React.FC = () => {
             return inside;
           });
         const walkable = (x: number, y: number) =>
-          roadsRef.current.length === 0 || (distToRoad(x, y) < 16.5 && !inBuilding(x, y));
+          roadsRef.current.length === 0 || (distToRoad(x, y) < 16.5 && !inBuilding(x, y) && !inAnyBuilding(x, y));
         if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
         else if (walkable(nx, hero.y)) hero.x = nx;
         else if (walkable(hero.x, ny)) hero.y = ny;
@@ -987,7 +1009,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.43
+        OpenStreetMap · BUILD v2026.12.14.44
       </div>
     </div>
   );
