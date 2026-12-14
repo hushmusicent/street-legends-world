@@ -17,7 +17,7 @@ let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface GasStation { x: number; y: number; name: string }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[] }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[] }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -53,6 +53,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const whackDonalds: GasStation[] = [];
   const burgerQueens: GasStation[] = [];
   const tacoHells: GasStation[] = [];
+  const dizzys: GasStation[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -69,6 +70,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         whackDonalds.push(...cached.whackDonalds ?? []);
         burgerQueens.push(...cached.burgerQueens ?? []);
         tacoHells.push(...cached.tacoHells ?? []);
+        dizzys.push(...cached.dizzys ?? []);
         continue;
       }
       jobs.push(
@@ -90,6 +92,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const tileWhack: GasStation[] = [];
           const tileBurger: GasStation[] = [];
           const tileTaco: GasStation[] = [];
+          const tileDizzy: GasStation[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -267,7 +270,21 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               tileTaco.push({ x: wx, y: wy, name: 'Taco Hell' });
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco });
+          if (poiLayer) {
+            for (let i = 0; i < poiLayer.length; i++) {
+              const feature = poiLayer.feature(i);
+              const nm = String(feature.properties.name ?? '');
+              if (!/wendy/i.test(nm)) continue;
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              if (geo.geometry.type !== 'Point') continue;
+              const [lng, lat] = geo.geometry.coordinates as number[];
+              const wx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+              const wy = (lat - origin.lat) * 110540;
+              if (tileDizzy.some((g) => Math.hypot(g.x - wx, g.y - wy) < 60)) continue;
+              tileDizzy.push({ x: wx, y: wy, name: "Dizzy's" });
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
@@ -276,10 +293,11 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           whackDonalds.push(...tileWhack);
           burgerQueens.push(...tileBurger);
           tacoHells.push(...tileTaco);
+          dizzys.push(...tileDizzy);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells };
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys };
 }
