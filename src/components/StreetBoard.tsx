@@ -90,7 +90,18 @@ export const StreetBoard: React.FC = () => {
       img.src = src;
       images.set(name, img);
     }
-    viewRef.current.tilePx = window.innerWidth * 0.98; // street fills the screen, cars + people fit
+    viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; // street fills the screen either way the phone/tablet turns
+    // sideways (landscape) support: keep the same street size when rotated
+    let lastMin = Math.min(window.innerWidth, window.innerHeight);
+    const onResize = () => {
+      const m = Math.min(window.innerWidth, window.innerHeight);
+      if (m > 0 && lastMin > 0 && m !== lastMin) {
+        viewRef.current.tilePx = Math.min(1100, Math.max(36, viewRef.current.tilePx * (m / lastMin)));
+      }
+      lastMin = m;
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
 
     // RULE: no building/sprite in the street or on the sidewalk, anywhere.
     // Every placed sprite is pushed back until all 4 corners clear the
@@ -1015,7 +1026,7 @@ export const StreetBoard: React.FC = () => {
       {/* game controller: joystick + RUN */}
       <div
         ref={joyRef}
-        className="fixed bottom-8 left-4 w-[172px] h-[172px] rounded-full bg-black/35 border-2 border-white/50 touch-none select-none"
+        className="fixed bottom-8 left-4 landscape:bottom-3 landscape:scale-[0.8] landscape:origin-bottom-left w-[172px] h-[172px] rounded-full bg-black/35 border-2 border-white/50 touch-none select-none"
         onPointerDown={(e) => { (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
         onPointerMove={(e) => {
           if (e.buttons !== 1) return;
@@ -1042,7 +1053,7 @@ export const StreetBoard: React.FC = () => {
         <div ref={joyKnobRef} className="absolute left-1/2 top-1/2 -ml-[38px] -mt-[38px] w-[76px] h-[76px] rounded-full bg-white/75 border-2 border-black/40 pointer-events-none" />
       </div>
       {/* PlayStation buttons */}
-      <div className="fixed bottom-6 right-4 w-[232px] h-[232px] select-none" aria-label="PlayStation buttons">
+      <div className="fixed bottom-6 right-4 landscape:bottom-2 landscape:scale-[0.72] landscape:origin-bottom-right w-[232px] h-[232px] select-none" aria-label="PlayStation buttons">
         <button
           className="absolute left-1/2 top-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-emerald-400 text-emerald-400 text-[36px] font-bold touch-none active:bg-emerald-400/40"
           aria-label="Triangle enter exit"
@@ -1069,9 +1080,9 @@ export const StreetBoard: React.FC = () => {
           onPointerLeave={() => { inputRef.current.run = false; }}
         >□</button>
       </div>
-      <div ref={promptRef} className="fixed left-1/2 bottom-[210px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
+      <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.46
+        OpenStreetMap · BUILD v2026.12.14.47
       </div>
     </div>
   );
