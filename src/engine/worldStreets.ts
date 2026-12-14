@@ -17,7 +17,7 @@ let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface GasStation { x: number; y: number; name: string }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[] }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[] }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -50,6 +50,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const roundabouts: Array<{x:number;y:number}> = [];
   const buildings: Building[] = [];
   const gasStations: GasStation[] = [];
+  const whackDonalds: GasStation[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -63,6 +64,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         roundabouts.push(...cached.roundabouts);
         buildings.push(...cached.buildings);
         gasStations.push(...cached.gasStations);
+        whackDonalds.push(...cached.whackDonalds ?? []);
         continue;
       }
       jobs.push(
@@ -81,6 +83,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const tileRoundabouts: Array<{x:number;y:number}> = [];
           const tileBuildings: Building[] = [];
           const tileGas: GasStation[] = [];
+          const tileWhack: GasStation[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -215,16 +218,32 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               });
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas });
+          // Whack Donalds on every McDonald's in the world (OSM name match)
+          if (poiLayer) {
+            for (let i = 0; i < poiLayer.length; i++) {
+              const feature = poiLayer.feature(i);
+              const nm = String(feature.properties.name ?? '');
+              if (!/mcdonald/i.test(nm)) continue;
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              if (geo.geometry.type !== 'Point') continue;
+              const [lng, lat] = geo.geometry.coordinates as number[];
+              const wx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+              const wy = (lat - origin.lat) * 110540;
+              if (tileWhack.some((g) => Math.hypot(g.x - wx, g.y - wy) < 60)) continue;
+              tileWhack.push({ x: wx, y: wy, name: 'Whack Donalds' });
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
           buildings.push(...tileBuildings);
           gasStations.push(...tileGas);
+          whackDonalds.push(...tileWhack);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts, buildings, gasStations };
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds };
 }
