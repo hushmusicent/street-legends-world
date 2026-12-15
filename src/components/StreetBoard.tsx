@@ -361,10 +361,10 @@ export const StreetBoard: React.FC = () => {
         if (car.driving) {
           const gas = Math.max(-iy, inputRef.current.cross || pads.some((pad) => pad?.buttons[0]?.pressed) ? 1 : -1);
           const steer = ix;
-          car.speed += gas * 16 * dt;
+          car.speed += gas * 26 * dt;
           car.speed -= car.speed * 0.9 * dt;
           if (Math.abs(gas) < 0.1) car.speed -= car.speed * 1.6 * dt;
-          car.speed = Math.max(-9, Math.min(24, car.speed));
+          car.speed = Math.max(-14, Math.min(40, car.speed));
           if (Math.abs(car.speed) > 0.4) {
             car.angle -= steer * 1.55 * dt * Math.sign(car.speed) * Math.min(1, Math.abs(car.speed) / 7);
           }
@@ -383,7 +383,7 @@ export const StreetBoard: React.FC = () => {
         const mag = car.driving ? 0 : Math.hypot(ix, iy);
         hero.moving = mag > 0.12;
         if (hero.moving) {
-          const speed = run ? 10.5 : 5.6;
+          const speed = run ? 17 : 9.5;
           const nx = hero.x + (ix / Math.max(1, mag)) * speed * dt;
           const ny = hero.y - (iy / Math.max(1, mag)) * speed * dt;
           const distToRoad = (x: number, y: number) => {
@@ -1776,7 +1776,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.15.69
+        OpenStreetMap · BUILD v2026.12.15.70
       </div>
     </div>
   );
