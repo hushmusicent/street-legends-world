@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { STREET_SPRITES } from '../engine/streetSpriteData';
-import { fetchWorldRoads, type LatLng, type StreetLabel, type Building, type GasStation } from '../engine/worldStreets';
+import { fetchWorldRoads, type LatLng, type StreetLabel, type Building, type GasStation, Terrain } from '../engine/worldStreets';
 
 /**
  * Fresh board: Blender sprite streets on the real Toledo road network,
@@ -89,6 +89,7 @@ export const StreetBoard: React.FC = () => {
   const libraryRef = useRef<GasStation[]>([]);
   const dollarRef = useRef<GasStation[]>([]);
   const bankRef = useRef<GasStation[]>([]);
+  const terrainRef = useRef<Terrain[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
@@ -173,7 +174,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks }) => { // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, terrain }) => { // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
         for (const list of [malls, groceries, hospitals, prisons]) {
           for (const g of list) {
             let best: { x: number; y: number; d: number } | null = null;
@@ -254,7 +255,7 @@ export const StreetBoard: React.FC = () => {
             }
             return inside;
           });
-        }); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; })
+        }); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; terrainRef.current = terrain; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -453,6 +454,32 @@ export const StreetBoard: React.FC = () => {
       const asphaltImg = images.get('straight-h');
       const sidewalkPattern =
         sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
+      // real terrain from the map: grass, woods, sand, fields, water, land use
+      const TERRAIN_COLORS: Record<string, string> = {
+        grass: '#7aa653', wood: '#3d6b35', forest: '#3d6b35', sand: '#e3d29b',
+        farmland: '#c9b458', wetland: '#6f9a7d', rock: '#8a8578', glacier: '#eef4f8',
+        ice: '#eef4f8', residential: '#a9b078', commercial: '#a89a86', industrial: '#9a948c',
+        retail: '#aa9c88', school: '#9db87a', pitch: '#5da24e', playground: '#8fc46a',
+        stadium: '#7fae62', hospital: '#a8b39a', cemetery: '#7d9a72', park: '#7aa653',
+        water: '#3a7bd5', river: '#3a7bd5', lake: '#3a7bd5', pond: '#4a8bd8', ocean: '#2f6fc4',
+        scrub: '#8a9a5c', heath: '#9a8a6a', quarry: '#a39a8c', landfill: '#9a8f7a',
+        railway: '#8f8a7c', military: '#a89a7a', beach: '#e8d9a8',
+      };
+      for (const t of terrainRef.current) {
+        const color = TERRAIN_COLORS[t.kind];
+        if (!color && t.kind !== 'waterway') continue;
+        ctx.beginPath();
+        t.polygon.forEach(([x, y], i) => {
+          const [sx, sy] = toScreen(x, y);
+          if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+        });
+        if (t.kind === 'waterway') {
+          ctx.lineWidth = 7 * pxPerM; ctx.strokeStyle = '#3a7bd5';
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+        } else {
+          ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+        }
+      }
       const roads = roadsRef.current;
       // sidewalk bed, then curb, then asphalt — same centerlines
       for (const line of roads) strokeRoad(line, 34, '#c9bd9e');
@@ -1674,7 +1701,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.64
+        OpenStreetMap · BUILD v2026.12.15.65
       </div>
     </div>
   );
