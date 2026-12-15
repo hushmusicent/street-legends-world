@@ -92,7 +92,7 @@ export const StreetBoard: React.FC = () => {
   const terrainRef = useRef<Terrain[]>([]);
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number } | null>(null);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, punchAt: 0 });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
   const promptRef = useRef<HTMLDivElement | null>(null);
   const loadRef = useRef<HTMLDivElement | null>(null);
@@ -319,6 +319,8 @@ export const StreetBoard: React.FC = () => {
           if (pad.buttons[12]?.pressed) iy = -1;
           if (pad.buttons[13]?.pressed) iy = 1;
           if (pad.buttons[2]?.pressed || pad.buttons[7]?.pressed) run = true; // Square / R2
+        if (pad.buttons[1]?.pressed && !inputRef.current.circle) { inputRef.current.circle = true; inputRef.current.punchAt = performance.now(); }
+        if (!pad.buttons[1]?.pressed && inputRef.current.circle) inputRef.current.circle = false;
         }
         const hero = heroRef.current;
         const car = carRef.current;
@@ -685,11 +687,19 @@ export const StreetBoard: React.FC = () => {
           ctx.restore();
         }
         // character
-        const heroImg = images.get('hero-hush');
+        const heroDir = (() => { const a = heroRef.current.angle; const s = Math.PI / 8;
+          if (a > -s && a <= s) return 'right'; if (a > s && a <= 3 * s) return 'upright';
+          if (a > 3 * s && a <= 5 * s) return 'up'; if (a > 5 * s && a <= 7 * s) return 'upleft';
+          if (a > 7 * s || a <= -7 * s) return 'left'; if (a > -7 * s && a <= -5 * s) return 'downleft';
+          if (a > -5 * s && a <= -3 * s) return 'down'; return 'downright'; })();
+        const punchAge = performance.now() - inputRef.current.punchAt;
+        const punching = inputRef.current.punchAt > 0 && punchAge < 320 && !carRef.current.driving;
+        const heroFrame = heroRef.current.moving ? Math.floor(performance.now() / 140) % 4 : 0;
+        const heroImg = (punching ? images.get(`hero-punch-${heroDir}-${punchAge < 130 ? 0 : 1}`) : undefined) ?? images.get(`hero-${heroDir}-${heroFrame}`) ?? images.get('hero-hush');
         if (heroImg && heroImg.complete && !carRef.current.driving) {
           const [hx, hy] = toScreen(heroRef.current.x, heroRef.current.y);
           const size = 4.4 * pxPerM;
-          const bob = heroRef.current.moving ? Math.sin(performance.now() / 90) * size * 0.045 : 0;
+          const bob = 0;
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
@@ -1756,7 +1766,10 @@ export const StreetBoard: React.FC = () => {
         >△</button>
         <button
           className="absolute right-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[36px] font-bold touch-none active:bg-red-500/40"
-          aria-label="Circle"
+          aria-label="Circle punch"
+          onPointerDown={() => { inputRef.current.circle = true; inputRef.current.punchAt = performance.now(); }}
+          onPointerUp={() => { inputRef.current.circle = false; }}
+          onPointerLeave={() => { inputRef.current.circle = false; }}
         >○</button>
         <button
           className="absolute left-1/2 bottom-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[36px] font-bold touch-none active:bg-sky-400/40"
@@ -1776,7 +1789,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.15.70
+        OpenStreetMap · BUILD v2026.12.15.73
       </div>
     </div>
   );
