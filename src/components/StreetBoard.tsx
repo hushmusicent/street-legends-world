@@ -88,6 +88,7 @@ export const StreetBoard: React.FC = () => {
   const stadiumRef = useRef<GasStation[]>([]);
   const libraryRef = useRef<GasStation[]>([]);
   const dollarRef = useRef<GasStation[]>([]);
+  const bankRef = useRef<GasStation[]>([]);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
@@ -172,7 +173,7 @@ export const StreetBoard: React.FC = () => {
       if (fetching) return;
       fetching = true;
       fetchWorldRoads(originRef.current)
-        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores }) => { // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+        .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks }) => { // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
         for (const list of [malls, groceries, hospitals, prisons]) {
           for (const g of list) {
             let best: { x: number; y: number; d: number } | null = null;
@@ -187,7 +188,7 @@ export const StreetBoard: React.FC = () => {
             if (best) { g.x = best.x; g.y = best.y; }
           }
         }
-        clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads); // no building on top of another building: push placed sprites apart until lots don't overlap
+        clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads); for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads); // no building on top of another building: push placed sprites apart until lots don't overlap
         const sized: Array<{ list: GasStation[]; size: number }> = [
           { list: gasStations, size: 38 }, { list: prisons, size: 72 }, { list: groceries, size: 72 },
           { list: hospitals, size: 64 }, { list: carLots, size: 64 }, { list: malls, size: 64 },
@@ -195,7 +196,7 @@ export const StreetBoard: React.FC = () => {
           { list: pharmacies, size: 48 }, { list: whackDonalds, size: 42 }, { list: burgerQueens, size: 42 },
           { list: tacoHells, size: 42 }, { list: dizzys, size: 42 }, { list: pizzaFaces, size: 42 },
           { list: cfks, size: 42 }, { list: diners, size: 42 }, { list: gasEats, size: 42 },
-          { list: policeStations, size: 42 }, { list: bars, size: 42 }, { list: clubs, size: 42 }, { list: airports, size: 72 }, { list: schools, size: 64 }, { list: colleges, size: 72 }, { list: stadiums, size: 88 }, { list: libraries, size: 64 }, { list: dollarStores, size: 50 },
+          { list: policeStations, size: 42 }, { list: bars, size: 42 }, { list: clubs, size: 42 }, { list: airports, size: 72 }, { list: schools, size: 64 }, { list: colleges, size: 72 }, { list: stadiums, size: 88 }, { list: libraries, size: 64 }, { list: dollarStores, size: 50 }, { list: banks, size: 56 },
         ];
         for (const s of sized) {
           for (let i = s.list.length - 1; i >= 0; i--) {
@@ -223,7 +224,7 @@ export const StreetBoard: React.FC = () => {
           if (!moved) break;
         }
         // after pushing apart, keep every lot clear of streets/sidewalks again
-        clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads);
+        clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads);
         for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads);
         }
         // guarantee: anything still on top of another building comes out
@@ -253,7 +254,7 @@ export const StreetBoard: React.FC = () => {
             }
             return inside;
           });
-        }); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; })
+        }); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; })
         .catch(() => undefined)
         .finally(() => { fetching = false; });
     };
@@ -329,7 +330,7 @@ export const StreetBoard: React.FC = () => {
           }
           if (inside) return true;
         }
-        for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current]) {
+        for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
           for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 13) return true;
         }
         return false;
@@ -514,7 +515,7 @@ export const StreetBoard: React.FC = () => {
         if (prisonRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 56)) continue;
         // remove the old map building under/around any placed sprite
         let underSprite = false;
-        for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current]) {
+        for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
           for (const g of list) {
             if (Math.abs(g.x - bcx) > 160 || Math.abs(g.y - bcy) > 160) continue;
             if (b.polygon.some(([x, y]) => Math.hypot(g.x - x, g.y - y) < 42)) { underSprite = true; break; }
@@ -1386,6 +1387,35 @@ export const StreetBoard: React.FC = () => {
           ctx.fillText('💵 DOLLAR STORE', sx, sy + size / 2 + 14);
         }
       }
+      // Bank on every bank
+      const bankImg = images.get('bank');
+      if (bankImg && bankImg.complete) {
+        for (const g of bankRef.current) {
+          const size = 56 * pxPerM;
+          let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
+          for (const line of roadsRef.current) {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1;
+              const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((g.x - x1) * dx + (g.y - y1) * dy) / len2));
+              const d = Math.hypot(g.x - (x1 + dx * tt), g.y - (y1 + dy * tt));
+              if (d < bestD) { bestD = d; roadAngle = Math.atan2(dy, dx); nearX = x1 + dx * tt; nearY = y1 + dy * tt; }
+            }
+          }
+          const gx = g.x; const gy = g.y;
+          const [sx, sy] = toScreen(gx, gy);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.drawImage(bankImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+          ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
+          ctx.strokeText('🏦 BANK', sx, sy + size / 2 + 14);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText('🏦 BANK', sx, sy + size / 2 + 14);
+        }
+      }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
       let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
       for (const g of gasRef.current) {
@@ -1644,7 +1674,7 @@ export const StreetBoard: React.FC = () => {
       </div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.14.63
+        OpenStreetMap · BUILD v2026.12.14.64
       </div>
     </div>
   );
