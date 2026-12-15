@@ -17,7 +17,7 @@ let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface GasStation { x: number; y: number; name: string }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[]; policeStations: GasStation[]; prisons: GasStation[]; hospitals: GasStation[]; fireStations: GasStation[]; groceries: GasStation[]; pharmacies: GasStation[]; carLots: GasStation[]; malls: GasStation[]; motels: GasStation[]; hotels: GasStation[]; bars: GasStation[]; clubs: GasStation[]; airports: GasStation[]; schools: GasStation[]; colleges: GasStation[]; stadiums: GasStation[]; libraries: GasStation[] }
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[]; policeStations: GasStation[]; prisons: GasStation[]; hospitals: GasStation[]; fireStations: GasStation[]; groceries: GasStation[]; pharmacies: GasStation[]; carLots: GasStation[]; malls: GasStation[]; motels: GasStation[]; hotels: GasStation[]; bars: GasStation[]; clubs: GasStation[]; airports: GasStation[]; schools: GasStation[]; colleges: GasStation[]; stadiums: GasStation[]; libraries: GasStation[]; dollarStores: GasStation[] }
 const tileCache = new Map<string, WorldStreets>();
 
 async function getTemplate(): Promise<string> {
@@ -75,6 +75,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const colleges: GasStation[] = [];
   const stadiums: GasStation[] = [];
   const libraries: GasStation[] = [];
+  const dollarStores: GasStation[] = [];
   const jobs: Promise<void>[] = [];
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
@@ -113,6 +114,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         colleges.push(...cached.colleges ?? []);
         stadiums.push(...cached.stadiums ?? []);
         libraries.push(...cached.libraries ?? []);
+        dollarStores.push(...cached.dollarStores ?? []);
         continue;
       }
       jobs.push(
@@ -156,6 +158,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const tileCollege: GasStation[] = [];
           const tileStadium: GasStation[] = [];
           const tileLibrary: GasStation[] = [];
+          const tileDollar: GasStation[] = [];
           if (layer) {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
@@ -655,7 +658,21 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               tileLibrary.push({ x: wx, y: wy, name: String(feature.properties.name ?? 'Library') });
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner, gasEats: tileGasEat, policeStations: tilePolice, prisons: tilePrison, hospitals: tileHospital, fireStations: tileFire, groceries: tileGrocery, pharmacies: tilePharmacy, carLots: tileCarLot, malls: tileMall, motels: tileMotel, hotels: tileHotel, bars: tileBar, clubs: tileClub, airports: tileAirport, schools: tileSchool, colleges: tileCollege, stadiums: tileStadium, libraries: tileLibrary });
+          if (poiLayer) {
+            for (let i = 0; i < poiLayer.length; i++) {
+              const feature = poiLayer.feature(i);
+              const name = String(feature.properties.name ?? '');
+              if (String(feature.properties.subclass ?? '') !== 'general' && !/dollar general|family dollar|dollar tree|dollar store|five below/i.test(name)) continue;
+              const geo = feature.toGeoJSON(tx, ty, TILE_Z);
+              if (geo.geometry.type !== 'Point') continue;
+              const [lng, lat] = geo.geometry.coordinates as number[];
+              const wx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+              const wy = (lat - origin.lat) * 110540;
+              if (tileDollar.some((g) => Math.hypot(g.x - wx, g.y - wy) < 60)) continue;
+              tileDollar.push({ x: wx, y: wy, name });
+            }
+          }
+          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner, gasEats: tileGasEat, policeStations: tilePolice, prisons: tilePrison, hospitals: tileHospital, fireStations: tileFire, groceries: tileGrocery, pharmacies: tilePharmacy, carLots: tileCarLot, malls: tileMall, motels: tileMotel, hotels: tileHotel, bars: tileBar, clubs: tileClub, airports: tileAirport, schools: tileSchool, colleges: tileCollege, stadiums: tileStadium, libraries: tileLibrary, dollarStores: tileDollar });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
@@ -686,10 +703,11 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           colleges.push(...tileCollege);
           stadiums.push(...tileStadium);
           libraries.push(...tileLibrary);
+          dollarStores.push(...tileDollar);
         })().catch(() => undefined)
       );
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries };
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores };
 }
