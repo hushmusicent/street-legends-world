@@ -92,6 +92,7 @@ export const StreetBoard: React.FC = () => {
   const railroadRef = useRef<GasStation[]>([]);
   const subwayRef = useRef<GasStation[]>([]);
   const trailerRef = useRef<GasStation[]>([]);
+  const busRef = useRef<GasStation[]>([]);
   const subwayLinesRef = useRef<number[][][]>([]);
   const undergroundRef = useRef(false);
   const railwaysRef = useRef<number[][][]>([]);
@@ -188,7 +189,7 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, railroads, subways, trailerParks, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, railroads, subways, trailerParks, busStations, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
           const bigBuildings = buildings.filter((b) => {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
@@ -323,7 +324,7 @@ export const StreetBoard: React.FC = () => {
               for (const [ox,oy] of [[0,0]] as const) {
                 if (nearestRoadPt(g.x+ox,g.y+oy,roads).d < 10 || nearestRoadPt(g.x+ox,g.y+oy,railways).d < 16) { bad=true; break; } }
               if (bad) l.splice(i,1); } }
-          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
+          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
@@ -684,7 +685,7 @@ export const StreetBoard: React.FC = () => {
           if (underSprite && b.height < 15) continue;
           // 1 LEVEL houses: real footprint height under 5.5m, house-size footprint
           const bizCount = [gasRef,whackRef,burgerRef,tacoRef,dizzyRef,pizzaRef,cfkRef,dinerRef,gasEatRef,policeRef,fireRef,pharmacyRef,barRef,clubRef,hotelRef,motelRef,bankRef,dollarRef,groceryRef,mallRef,carLotRef].reduce((n,r)=>n+r.current.filter((g)=>Math.hypot(g.x-bcx,g.y-bcy)<100).length,0);
-          if ((b.height < 11.5 || b.height >= 15) && bizCount <= 2 && !trailerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 260)) {
+          if ((b.height < 11.5 || b.height >= 15) && bizCount <= 2 && !trailerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 260) && !busRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 90)) {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             const bwM = Math.max(...xs) - Math.min(...xs); const bhM = Math.max(...ys) - Math.min(...ys);
             const area = bwM * bhM;
@@ -1324,7 +1325,7 @@ export const StreetBoard: React.FC = () => {
       const prisonImg = images.get('prison');
       if (prisonImg && prisonImg.complete) {
         for (const g of prisonRef.current) {
-          const size = 52 * pxPerM;
+          const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1405,7 +1406,7 @@ export const StreetBoard: React.FC = () => {
       const groceryImg = images.get('grocery');
       if (groceryImg && groceryImg.complete) {
         for (const g of groceryRef.current) {
-          const size = 52 * pxPerM;
+          const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1621,7 +1622,7 @@ export const StreetBoard: React.FC = () => {
       const airportImg = images.get('airport');
       if (airportImg && airportImg.complete) {
         for (const g of airportRef.current) {
-          const size = 52 * pxPerM;
+          const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1675,7 +1676,7 @@ export const StreetBoard: React.FC = () => {
       const collegeImg = images.get('college');
       if (collegeImg && collegeImg.complete) {
         for (const g of collegeRef.current) {
-          const size = 52 * pxPerM;
+          const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1854,6 +1855,18 @@ export const StreetBoard: React.FC = () => {
         }
         ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
         ctx.fillStyle = '#ffffff'; ctx.fillText('SUBWAY · △ = GO UP', w / 2, 44);
+      }
+      // Greyhound station on every bus station in the world
+      const greyImg = images.get('greyhound');
+      if (greyImg && greyImg.complete) {
+        for (const g of busRef.current) {
+          const [sx, sy] = toScreen(g.x, g.y);
+          const size = Math.max(80 * pxPerM, 90);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(0);
+          ctx.drawImage(greyImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        }
       }
       // Mobile homes in every trailer park in the world
       const mobileImg = images.get('house-mobile');
@@ -2135,7 +2148,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.99
+        OpenStreetMap · BUILD v2026.12.16.101
       </div>
     </div>
   );
