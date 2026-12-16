@@ -648,7 +648,12 @@ export const StreetBoard: React.FC = () => {
             const bwM = Math.max(...xs) - Math.min(...xs); const bhM = Math.max(...ys) - Math.min(...ys);
             const area = bwM * bhM;
             const aspect = Math.max(bwM, bhM) / Math.max(1, Math.min(bwM, bhM));
-            const houseKey = aspect >= 2.2 ? 'house-long3' : (area < 160 && aspect < 1.5 ? 'house-square' : (b.height < 5.5 ? 'house-1level' : 'house-square'));
+            // Mansion = big house footprint, 2 levels, huge lot (his scope).
+            // A big 3-level block is an apartment building, not a mansion,
+            // and a long big footprint is a connected row — neither gets
+            // the mansion with the pool.
+            const isMansion = area >= 520 && b.height >= 5.5 && b.height < 9 && aspect < 2.2;
+            const houseKey = isMansion ? 'house-mansion' : (aspect >= 2.2 ? 'house-long3' : (area < 160 && aspect < 1.5 ? 'house-square' : (b.height < 5.5 ? 'house-1level' : 'house-square')));
             const houseImg = images.get(houseKey);
             const nearBigHouse = area <= 95 && (() => {
               const gx = Math.floor(bcx / 30), gy = Math.floor(bcy / 30);
@@ -659,7 +664,7 @@ export const StreetBoard: React.FC = () => {
               }
               return false;
             })();
-            if (houseImg && houseImg.complete && area > 45 && area < 520 && bwM < 46 && bhM < 46 && !nearBigHouse) {
+            if (houseImg && houseImg.complete && area > 45 && area < 2500 && bwM < 70 && bhM < 70 && !nearBigHouse) {
               let nearX = bcx, nearY = bcy - 30, bestD = 1e12;
               const nearRoads = roadsRef.current.filter((line) => line.some(([rx, ry]) => Math.abs(rx - bcx) < 160 && Math.abs(ry - bcy) < 160));
               for (const line of nearRoads) for (let si = 0; si < line.length - 1; si++) {
@@ -2060,7 +2065,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.76
+        OpenStreetMap · BUILD v2026.12.16.77
       </div>
     </div>
   );
