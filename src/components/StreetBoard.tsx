@@ -93,6 +93,34 @@ export const StreetBoard: React.FC = () => {
   const subwayRef = useRef<GasStation[]>([]);
   const trailerRef = useRef<GasStation[]>([]);
   const busRef = useRef<GasStation[]>([]);
+  const greyRoutesRef = useRef<Array<Array<[number, number]>>>([]);
+  useEffect(() => {
+    const cities: Array<[number, number]> = [
+      [41.6395,-83.5375],[42.3280,-83.0585],[41.4993,-81.6944],[39.9612,-82.9988],[41.8781,-87.6298],
+      [39.1031,-84.5120],[40.4406,-79.9959],[39.7684,-86.1581],[41.0793,-85.1394],[39.7589,-84.1916],
+      [38.2527,-85.7585],[36.1627,-86.7816],[33.7490,-84.3880],[40.7128,-74.0060],[40.7357,-74.1724],
+      [38.9072,-77.0369],[39.2904,-76.6122],[35.2271,-80.8431],[32.7767,-96.7970],[29.7604,-95.3698],
+      [33.4484,-112.0740],[34.0522,-118.2437],[37.7749,-122.4194],[47.6062,-122.3321],[39.7392,-104.9903],
+      [41.2565,-95.9345],[38.6270,-90.1994],[35.1495,-90.0490],[29.9511,-90.0715],[30.3322,-81.6557],
+      [25.7617,-80.1918],[28.5383,-81.3792],[42.3601,-71.0589],[39.9526,-75.1652],[43.0389,-87.9065],
+      [44.9778,-93.2650],[39.0997,-94.5786],[35.4676,-97.5164],[36.1699,-115.1398],[40.7608,-111.8910],[43.6532,-79.3832],[45.5019,-73.5674],[49.2827,-123.1207],[51.0447,-114.0719],[53.5461,-113.4938],[49.8951,-97.1384],[43.7,-79.4],[42.8864,-78.8784],[43.1566,-77.6088],[42.6526,-73.7562],[41.3083,-72.9279],[41.8240,-71.4128],[37.5407,-77.4360],[36.8508,-75.9779],[35.7796,-78.6382],[34.0007,-81.0348],[33.4735,-82.0105],[32.0809,-81.0912],[30.4383,-84.2807],[27.9506,-82.4572],[26.1224,-80.1373],[24.5551,-81.7800],[30.4515,-91.1546],[32.2988,-90.1848],[33.5207,-86.8025],[34.7304,-86.5861],[35.0456,-85.3097],[35.9606,-83.9207],[37.6872,-97.3301],[35.2226,-101.8313],[35.0844,-106.6504],[32.2217,-110.9265],[32.7157,-117.1611],[36.7378,-119.7871],[37.3387,-121.8853],[38.5816,-121.4944],[45.5152,-122.6784],[47.6588,-117.4260],[43.6150,-116.2023],[40.2338,-111.6585],[39.5296,-119.8138],[44.9537,-93.0900],[41.5868,-93.6250],[40.8136,-96.7026],[43.5446,-96.7311],[46.8772,-96.7898],[43.0759,-89.4840],[42.3314,-83.0458],[42.9634,-85.6681],[41.7658,-72.6734],[40.2732,-76.8867],[39.7392,-75.5398],[38.2527,-85.7585],[39.2904,-76.6122],[35.5951,-82.3215],[34.8526,-82.3940],[33.7490,-84.3880],[32.4610,-84.9877],[31.5804,-84.1557],[30.6954,-88.0399],[30.3935,-86.4958],[29.6516,-82.3248],[26.6406,-81.8723],[26.1420,-81.7948],[25.7617,-80.1918],[28.0345,-80.5887],[29.2108,-81.0228],[30.3322,-81.6557]
+    ];
+    const pairs: Array<[number, number]> = [[0,1],[0,2],[0,3],[0,4],[0,5],[0,6],[0,7],[0,10],[0,11],[0,12],[0,13],[0,15],[1,4],[4,24],[4,31],[4,35],[12,29],[12,28],[13,32],[13,15],[18,19],[20,21],[21,22],[22,23],[24,25],[28,30],[30,21],[2,6],[3,5],[7,11],[40,13],[41,40],[42,23],[43,42],[44,43],[45,36],[46,40],[47,2],[48,47],[49,13],[50,32],[51,50],[52,15],[53,52],[54,34],[55,54],[56,55],[57,56],[58,57],[59,58],[60,59],[61,60],[62,28],[63,62],[64,63],[65,64],[66,65],[67,66],[68,11],[69,68],[70,37],[71,70],[72,71],[73,20],[74,73],[75,74],[76,75],[77,21],[78,77],[79,22],[80,79],[81,80],[82,23],[83,82],[84,83],[85,39],[86,85],[87,35],[88,87],[89,88],[90,89],[91,90],[92,36],[93,92],[94,33],[95,94],[96,12],[97,96],[98,97],[99,98],[100,99],[101,100],[102,101],[103,102],[104,103],[105,104],[106,105],[107,106],[108,107],[109,108],[110,109],[111,110],[112,111]];
+    let cancelled = false;
+    (async () => {
+      for (const [a,b] of pairs) {
+        if (cancelled) return;
+        try {
+          const [la1,lo1]=cities[a]; const [la2,lo2]=cities[b];
+          const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${lo1},${la1};${lo2},${la2}?overview=simplified&geometries=geojson`);
+          const j = await r.json();
+          const coords = j?.routes?.[0]?.geometry?.coordinates;
+          if (Array.isArray(coords) && coords.length > 1) greyRoutesRef.current.push(coords as Array<[number,number]>);
+        } catch {}
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
   const subwayLinesRef = useRef<number[][][]>([]);
   const undergroundRef = useRef(false);
   const railwaysRef = useRef<number[][][]>([]);
@@ -1868,6 +1896,64 @@ export const StreetBoard: React.FC = () => {
           ctx.restore();
         }
       }
+      // Greyhound buses on the real routes, city to city on real highways
+      const routeBusImg = images.get('greyhound-bus');
+      if (routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
+        const o = originRef.current;
+        greyRoutesRef.current.forEach((coords, ri) => {
+          const pts = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
+          let total = 0; const segs: number[] = [];
+          for (let i = 0; i < pts.length - 1; i++) { const L = Math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]); segs.push(L); total += L; }
+          if (total < 1000) return;
+          const speed = 90; const dwell = 20;
+          const cycle = (total / speed + dwell) * 2;
+          let tt2 = ((Date.now() / 1000) + ri * 137) % cycle;
+          let dist: number;
+          if (tt2 < dwell) dist = 0;
+          else if (tt2 < dwell + total / speed) dist = (tt2 - dwell) * speed;
+          else if (tt2 < dwell * 2 + total / speed) dist = total;
+          else dist = total * 2 - (tt2 - dwell * 2 - total / speed) * speed;
+          const flip = dist > total; if (flip) dist = total * 2 - dist;
+          let acc = 0; let bx = pts[0][0], by = pts[0][1], ang = 0;
+          for (let i = 0; i < segs.length; i++) {
+            if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = pts[i][0] + (pts[i+1][0]-pts[i][0]) * tt; by = pts[i][1] + (pts[i+1][1]-pts[i][1]) * tt; ang = Math.atan2(-(pts[i+1][1]-pts[i][1]), pts[i+1][0]-pts[i][0]); break; }
+            acc += segs[i];
+          }
+          const [sx, sy] = toScreen(bx, by);
+          const size = Math.max(26 * pxPerM, 44);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) return;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(-ang - Math.PI / 2 + (flip ? Math.PI : 0));
+          ctx.drawImage(routeBusImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        });
+      }
+      // Greyhound buses driving the routes near every station
+      const busImg = images.get('greyhound-bus');
+      if (busImg && busImg.complete) {
+        for (const g of busRef.current) {
+          let bestLine: number[][] | null = null; let bestD = 1e12;
+          for (const line of roadsRef.current) {
+            for (const [rx, ry] of line) { const dd = Math.hypot(rx - g.x, ry - g.y); if (dd < bestD) { bestD = dd; bestLine = line; } }
+          }
+          if (!bestLine || bestLine.length < 2) continue;
+          let total = 0; const segs: number[] = [];
+          for (let i = 0; i < bestLine.length - 1; i++) { const L = Math.hypot(bestLine[i+1][0]-bestLine[i][0], bestLine[i+1][1]-bestLine[i][1]); segs.push(L); total += L; }
+          if (total < 30) continue;
+          let dist = ((Date.now() / 1000) * 12 + Math.abs(g.x + g.y)) % (total * 2);
+          const flip = dist > total; if (flip) dist = total * 2 - dist;
+          let acc = 0; let bx = bestLine[0][0], by = bestLine[0][1], ang = 0;
+          for (let i = 0; i < segs.length; i++) {
+            if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = bestLine[i][0] + (bestLine[i+1][0]-bestLine[i][0]) * tt; by = bestLine[i][1] + (bestLine[i+1][1]-bestLine[i][1]) * tt; ang = Math.atan2(-(bestLine[i+1][1]-bestLine[i][1]), bestLine[i+1][0]-bestLine[i][0]); break; }
+            acc += segs[i];
+          }
+          const [sx, sy] = toScreen(bx, by);
+          const size = Math.max(26 * pxPerM, 44);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(-ang - Math.PI / 2 + (flip ? Math.PI : 0));
+          ctx.drawImage(busImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        }
+      }
       // Mobile homes in every trailer park in the world
       const mobileImg = images.get('house-mobile');
       if (mobileImg && mobileImg.complete) {
@@ -2148,7 +2234,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.101
+        OpenStreetMap · BUILD v2026.12.16.105
       </div>
     </div>
   );
