@@ -621,6 +621,7 @@ export const StreetBoard: React.FC = () => {
         }
         // railroad tracks on real railway lines, whole world
         const trackImg = images.get('track-tile');
+        const trackSeen = new Set<string>();
         for (const line of railwaysRef.current) {
           if (trackImg && trackImg.complete) {
             for (let i = 0; i + 1 < line.length; i++) {
@@ -630,6 +631,8 @@ export const StreetBoard: React.FC = () => {
               for (let dd = 0; dd < segLen; dd += 9) {
                 const mx = x1 + (x2 - x1) * ((dd + 4.5) / segLen);
                 const my = y1 + (y2 - y1) * ((dd + 4.5) / segLen);
+                const tk = Math.round(mx / 18) + ':' + Math.round(my / 18);
+                if (trackSeen.has(tk)) continue; trackSeen.add(tk);
                 const [sx, sy] = toScreen(mx, my);
                 const size = Math.max(22 * pxPerM, 26);
                 if (sx < -size || sy < -size || sx > drawW + size || sy > drawH + size) continue;
@@ -1954,6 +1957,70 @@ export const StreetBoard: React.FC = () => {
           ctx.restore();
         }
       }
+      // Trains active on the real rail lines
+      const trainImg = images.get('train-engine');
+      if (trainImg && trainImg.complete) {
+        const lines = undergroundRef.current ? subwayLinesRef.current : railwaysRef.current;
+        const used = new Set<number>();
+        for (let li = 0; li < lines.length; li++) {
+          const line = lines[li];
+          if (!line || line.length < 2) continue;
+          let total = 0; const segs: number[] = [];
+          for (let i = 0; i < line.length - 1; i++) { const L = Math.hypot(line[i+1][0]-line[i][0], line[i+1][1]-line[i][1]); segs.push(L); total += L; }
+          if (total < 150) continue;
+          const key = Math.round(line[0][0] / 800) * 10000 + Math.round(line[0][1] / 800);
+          if (used.has(key)) continue; used.add(key);
+          const speed = 28; const dwell = 12;
+          const cycle = (total / speed + dwell) * 2;
+          let tt2 = ((Date.now() / 1000) + li * 47) % cycle;
+          let dist: number;
+          if (tt2 < dwell) dist = 0;
+          else if (tt2 < dwell + total / speed) dist = (tt2 - dwell) * speed;
+          else if (tt2 < dwell * 2 + total / speed) dist = total;
+          else dist = total * 2 - (tt2 - dwell * 2 - total / speed) * speed;
+          const flip = tt2 > dwell + total / speed;
+          let acc = 0; let bx = line[0][0], by = line[0][1], ang = 0;
+          for (let i = 0; i < segs.length; i++) {
+            if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = line[i][0] + (line[i+1][0]-line[i][0]) * tt; by = line[i][1] + (line[i+1][1]-line[i][1]) * tt; ang = Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]); break; }
+            acc += segs[i];
+          }
+          const [sx, sy] = toScreen(bx, by);
+          const size = Math.max(40 * pxPerM, 95);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang + Math.PI / 2 + (flip ? Math.PI : 0));
+          ctx.drawImage(trainImg, -size / 9, -size / 2, size / 4.5, size);
+          ctx.restore();
+          const carImgs = [images.get('train-passenger'), images.get('train-freight'), images.get('train-passenger'), images.get('train-freight')];
+          const carSpacing = (size / pxPerM) * 0.98;
+          carImgs.forEach((carImg, ci) => {
+            if (!carImg || !carImg.complete) return;
+            let cd = flip ? dist + (ci + 1) * carSpacing : dist - (ci + 1) * carSpacing;
+            let a2 = 0; let cx2 = line[0][0], cy2 = line[0][1], ang2 = 0;
+            if (cd < 0) {
+              const dx = line[1][0] - line[0][0], dy = line[1][1] - line[0][1];
+              const len = Math.hypot(dx, dy) || 1;
+              cx2 = line[0][0] + (dx / len) * cd; cy2 = line[0][1] + (dy / len) * cd;
+              ang2 = Math.atan2(-dy, dx);
+            } else if (cd > total) {
+              const n = line.length - 1;
+              const dx = line[n][0] - line[n-1][0], dy = line[n][1] - line[n-1][1];
+              const len = Math.hypot(dx, dy) || 1;
+              cx2 = line[n][0] + (dx / len) * (cd - total); cy2 = line[n][1] + (dy / len) * (cd - total);
+              ang2 = Math.atan2(-dy, dx);
+            } else {
+              for (let i = 0; i < segs.length; i++) {
+                if (a2 + segs[i] >= cd) { const tt = segs[i] ? (cd - a2) / segs[i] : 0; cx2 = line[i][0] + (line[i+1][0]-line[i][0]) * tt; cy2 = line[i][1] + (line[i+1][1]-line[i][1]) * tt; ang2 = Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]); break; }
+                a2 += segs[i];
+              }
+            }
+            const [csx, csy] = toScreen(cx2, cy2);
+            if (csx < -size || csy < -size || csx > w + size || csy > h + size) return;
+            ctx.save(); ctx.translate(csx, csy); ctx.rotate(ang2 + Math.PI / 2 + (flip ? Math.PI : 0));
+            ctx.drawImage(carImg, -size / 9, -size / 2, size / 4.5, size);
+            ctx.restore();
+          });
+        }
+      }
       // Mobile homes in every trailer park in the world
       const mobileImg = images.get('house-mobile');
       if (mobileImg && mobileImg.complete) {
@@ -2234,7 +2301,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.105
+        OpenStreetMap · BUILD v2026.12.16.118
       </div>
     </div>
   );
