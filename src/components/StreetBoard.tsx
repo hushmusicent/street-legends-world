@@ -146,7 +146,7 @@ export const StreetBoard: React.FC = () => {
       };
       const clearOfStreets = (list: GasStation[], sizeM: number, roads: number[][][]) => {
         for (const g of list) {
-          for (let iter = 0; iter < 8; iter++) {
+          for (let iter = 0; iter < 16; iter++) {
             const c = nearestRoadPt(g.x, g.y, roads);
             if (!isFinite(c.d)) break;
             // facing: front of sprite toward nearest road point
@@ -161,12 +161,12 @@ export const StreetBoard: React.FC = () => {
               const n = nearestRoadPt(cx, cy, roads);
               if (!worst || n.d < worst.d) worst = { ...n, cx, cy };
             }
-            if (!worst || worst.d >= 32) break;
+            if (!worst || worst.d >= 42) break;
             // push straight away from the street nearest the center: never across a street
             let px = g.x - c.nx; let py = g.y - c.ny;
             const pl = Math.hypot(px, py);
             if (pl < 0.01) { px = -fx; py = -fy; } else { px /= pl; py /= pl; }
-            const push = 32 - worst.d + 0.5;
+            const push = 42 - worst.d + 0.5;
             g.x += px * push; g.y += py * push;
           }
         }
@@ -287,6 +287,7 @@ export const StreetBoard: React.FC = () => {
             }
             if (!moved) break;
           }
+          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,pharmacies,bars,clubs,hotels,motels,banks,dollarStores,groceries,malls,carLots,hospitals,prisons,schools,colleges,libraries]) for (const g of l) { g.x = Math.round(g.x/48)*48; g.y = Math.round(g.y/48)*48; }
           clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads);
           for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads);
           }
@@ -308,7 +309,14 @@ export const StreetBoard: React.FC = () => {
             }
           }
           // map buildings on top of each other: keep the bigger one
-          buildings = buildings.filter((b) => b.height < 11.5);
+          
+          
+          // STREET SWEEP: erase any business still in a street/sidewalk
+          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,pharmacies,bars,clubs,hotels,motels,banks,dollarStores,groceries,malls,carLots,hospitals,prisons,schools,colleges,libraries,airports,stadiums]) {
+            for (let i=l.length-1;i>=0;i--) { const g=l[i]; let bad=false;
+              for (const [ox,oy] of [[0,0]] as const) {
+                if (nearestRoadPt(g.x+ox,g.y+oy,roads).d < 10) { bad=true; break; } }
+              if (bad) l.splice(i,1); } }
           roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
@@ -479,6 +487,8 @@ export const StreetBoard: React.FC = () => {
           hero.x = 0; hero.y = 0;
           car.x -= shiftX; car.y -= shiftY;
           viewRef.current.cx = 0; viewRef.current.cy = 0;
+          // clear old-area data so car doesn't get stuck in old buildings
+          roadsRef.current = []; buildingsRef.current = [];
           loadRoads();
         }
         const { cx, cy, tilePx } = viewRef.current;
@@ -620,7 +630,7 @@ export const StreetBoard: React.FC = () => {
           const bcx = b.polygon.reduce((s, q) => s + q[0], 0) / b.polygon.length;
           const bcy = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
           if (Math.abs(bcx - drawCx) > viewHalfW + 70 || Math.abs(bcy - drawCy) > viewHalfH + 70) continue;
-          if (b.height >= 11.5) continue; // designed houses: 1 level + square/3-unit rows up to 3 levels
+          if (b.height >= 11.5 && b.height < 15) continue; // apartment range not placed yet
           if (gasRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
           if (whackRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
           if (burgerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
@@ -641,9 +651,10 @@ export const StreetBoard: React.FC = () => {
             }
             if (underSprite) break;
           }
-          if (underSprite) continue;
+          if (underSprite && b.height < 15) continue;
           // 1 LEVEL houses: real footprint height under 5.5m, house-size footprint
-          if (b.height < 11.5) {
+          const bizCount = [gasRef,whackRef,burgerRef,tacoRef,dizzyRef,pizzaRef,cfkRef,dinerRef,gasEatRef,policeRef,fireRef,pharmacyRef,barRef,clubRef,hotelRef,motelRef,bankRef,dollarRef,groceryRef,mallRef,carLotRef].reduce((n,r)=>n+r.current.filter((g)=>Math.hypot(g.x-bcx,g.y-bcy)<100).length,0);
+          if ((b.height < 11.5 || b.height >= 15) && bizCount <= 2) {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             const bwM = Math.max(...xs) - Math.min(...xs); const bhM = Math.max(...ys) - Math.min(...ys);
             const area = bwM * bhM;
@@ -653,7 +664,7 @@ export const StreetBoard: React.FC = () => {
             // and a long big footprint is a connected row — neither gets
             // the mansion with the pool.
             const isMansion = area >= 520 && b.height >= 5.5 && b.height < 9 && aspect < 2.2;
-            const houseKey = isMansion ? 'house-mansion' : (aspect >= 2.2 ? 'house-long3' : (area < 160 && aspect < 1.5 ? 'house-square' : (b.height < 5.5 ? 'house-1level' : 'house-square')));
+            const houseKey = b.height >= 15 ? 'house-tall' : isMansion ? 'house-mansion' : aspect >= 2.2 ? 'house-long3' : area < 160 && aspect < 1.5 ? 'house-square' : 'house-square';
             const houseImg = images.get(houseKey);
             const nearBigHouse = area <= 95 && (() => {
               const gx = Math.floor(bcx / 30), gy = Math.floor(bcy / 30);
@@ -664,7 +675,7 @@ export const StreetBoard: React.FC = () => {
               }
               return false;
             })();
-            if (houseImg && houseImg.complete && area > 45 && area < 2500 && bwM < 70 && bhM < 70 && !nearBigHouse) {
+            if (houseImg && houseImg.complete && area > 45 && area < 9000 && bwM < 120 && bhM < 120 && !nearBigHouse) {
               let nearX = bcx, nearY = bcy - 30, bestD = 1e12;
               const nearRoads = roadsRef.current.filter((line) => line.some(([rx, ry]) => Math.abs(rx - bcx) < 160 && Math.abs(ry - bcy) < 160));
               for (const line of nearRoads) for (let si = 0; si < line.length - 1; si++) {
@@ -744,6 +755,7 @@ export const StreetBoard: React.FC = () => {
               // No overlap, no erasing: if this house landed on another,
               // move it to the nearest spot clear of streets/sidewalks
               // and clear of every house already placed.
+              px2 = Math.round(px2/48)*48; py2 = Math.round(py2/48)*48; // lined up, middle of block
               const overlapsHouse = (tx: number, ty: number) =>
                 housePlaced.some((q) => Math.hypot(q.x - tx, q.y - ty) < (q.s + sizeM) * 0.55);
               if (overlapsHouse(px2, py2)) {
@@ -768,12 +780,19 @@ export const StreetBoard: React.FC = () => {
                   }
                 }
               }
+              let inStreet=false;
+              for (const line of nearRoads) for (let s2=0;s2+1<line.length && !inStreet;s2++) {
+                const [ax,ay]=line[s2]; const [bx,by]=line[s2+1];
+                const vx=bx-ax, vy=by-ay; const vv=vx*vx+vy*vy||1;
+                const tt=Math.max(0,Math.min(1,((px2-ax)*vx+(py2-ay)*vy)/vv));
+                if (Math.hypot(ax+vx*tt-px2, ay+vy*tt-py2) < 17) inStreet=true; }
+              if (inStreet) continue;
               housePlaced.push({ x: px2, y: py2, s: sizeM });
               const [hx, hy] = toScreen(px2, py2);
               const size = sizeM * pxPerM;
               const ux = nearX - bcx; const uy = -(nearY - bcy); const ul = Math.hypot(ux, uy) || 1;
-              const faceAng = Math.atan2(-ux / ul, uy / ul);
-              ctx.save(); ctx.translate(hx, hy); ctx.rotate(faceAng);
+              const faceAng = 0; // face south, front down
+              ctx.save(); ctx.translate(hx, hy); ctx.rotate(0); // face south, front down
               if (houseKey === 'house-square' || houseKey === 'house-long3') {
                 // fit units side by side along the row, not one stretched house
                 const unit = Math.min(size, 22 * pxPerM);
@@ -912,7 +931,7 @@ export const StreetBoard: React.FC = () => {
                 fillPlaced.push({ x: gx, y: gy });
                 const [hx, hy] = toScreen(gx, gy);
                 const unit = 22 * pxPerM;
-                ctx.save(); ctx.translate(hx, hy); ctx.rotate(ang);
+                ctx.save(); ctx.translate(hx, hy); ctx.rotate(0); // face south, front down
                 ctx.drawImage(sq, -unit / 2, -unit / 2, unit, unit);
                 ctx.restore();
               }
@@ -985,7 +1004,7 @@ export const StreetBoard: React.FC = () => {
         if (gasImg && gasImg.complete) {
           for (const g of gasRef.current) {
             const [sx, sy] = toScreen(g.x, g.y);
-            const size = 38 * pxPerM;
+            const size = 32 * pxPerM;
             if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
             // face the nearest street
             let bestD = Infinity;
@@ -1003,7 +1022,7 @@ export const StreetBoard: React.FC = () => {
           }
           ctx.save();
           ctx.translate(sx, sy);
-          const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(gasImg, -size / 2, -size / 2, size, size);
           ctx.restore();
         }
@@ -1013,7 +1032,7 @@ export const StreetBoard: React.FC = () => {
       if (whackImg && whackImg.complete) {
         for (const g of whackRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1029,14 +1048,12 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(whackImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🍔 WHACK DONALDS', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🍔 WHACK DONALDS', sx, sy + size / 2 + 14);
         }
       }
       // Burger Queen on every Burger King in the world
@@ -1044,7 +1061,7 @@ export const StreetBoard: React.FC = () => {
       if (burgerImg && burgerImg.complete) {
         for (const g of burgerRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1060,14 +1077,12 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(burgerImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('👑 BURGER QUEEN', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('👑 BURGER QUEEN', sx, sy + size / 2 + 14);
         }
       }
       // Taco Hell on every Taco Bell in the world
@@ -1075,7 +1090,7 @@ export const StreetBoard: React.FC = () => {
       if (tacoImg && tacoImg.complete) {
         for (const g of tacoRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1091,14 +1106,12 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(tacoImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🔔 TACO HELL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🔔 TACO HELL', sx, sy + size / 2 + 14);
         }
       }
       // Dizzy's on every Wendy's in the world
@@ -1106,7 +1119,7 @@ export const StreetBoard: React.FC = () => {
       if (dizzyImg && dizzyImg.complete) {
         for (const g of dizzyRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1122,14 +1135,12 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(dizzyImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🌀 DIZZYS', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🌀 DIZZYS', sx, sy + size / 2 + 14);
         }
       }
       // Pizza Face on every pizza restaurant in the world
@@ -1137,7 +1148,7 @@ export const StreetBoard: React.FC = () => {
       if (pizzaImg && pizzaImg.complete) {
         for (const g of pizzaRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1153,14 +1164,12 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(pizzaImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🍕 PIZZA FACE', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🍕 PIZZA FACE', sx, sy + size / 2 + 14);
         }
       }
       // CFK on every KFC in the world
@@ -1168,7 +1177,7 @@ export const StreetBoard: React.FC = () => {
       if (cfkImg && cfkImg.complete) {
         for (const g of cfkRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
@@ -1184,21 +1193,19 @@ export const StreetBoard: React.FC = () => {
               }
           }
           }
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(cfkImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🍗 CFK', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🍗 CFK', sx, sy + size / 2 + 14);
         }
       }
       // Diner on every restaurant left in the world
       const dinerImg = images.get('diner');
       if (dinerImg && dinerImg.complete) {
         for (const g of dinerRef.current) {
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1213,21 +1220,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(dinerImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('☕ DINER', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('☕ DINER', sx, sy + size / 2 + 14);
         }
       }
       // Gas & Eat on every gas station with a restaurant
       const gasEatImg = images.get('gas-eat');
       if (gasEatImg && gasEatImg.complete) {
         for (const g of gasEatRef.current) {
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1242,21 +1247,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(gasEatImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('⛽ GAS & EAT', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('⛽ GAS & EAT', sx, sy + size / 2 + 14);
         }
       }
       // Police Station on every police station
       const policeImg = images.get('police');
       if (policeImg && policeImg.complete) {
         for (const g of policeRef.current) {
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1271,21 +1274,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(policeImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🚔 POLICE', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🚔 POLICE', sx, sy + size / 2 + 14);
         }
       }
       // Prison on every prison
       const prisonImg = images.get('prison');
       if (prisonImg && prisonImg.complete) {
         for (const g of prisonRef.current) {
-          const size = 72 * pxPerM;
+          const size = 52 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1300,21 +1301,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(prisonImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🔒 PRISON', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🔒 PRISON', sx, sy + size / 2 + 14);
         }
       }
       // Hospital on every hospital
       const hospitalImg = images.get('hospital');
       if (hospitalImg && hospitalImg.complete) {
         for (const g of hospitalRef.current) {
-          const size = 64 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1329,21 +1328,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(hospitalImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🏥 HOSPITAL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🏥 HOSPITAL', sx, sy + size / 2 + 14);
         }
       }
       // Fire Station on every fire station
       const fireImg = images.get('fire-station');
       if (fireImg && fireImg.complete) {
         for (const g of fireRef.current) {
-          const size = 48 * pxPerM;
+          const size = 36 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1358,21 +1355,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(fireImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🚒 FIRE STATION', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🚒 FIRE STATION', sx, sy + size / 2 + 14);
         }
       }
       // Grocery on every grocery store
       const groceryImg = images.get('grocery');
       if (groceryImg && groceryImg.complete) {
         for (const g of groceryRef.current) {
-          const size = 72 * pxPerM;
+          const size = 52 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1387,21 +1382,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(groceryImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🛒 GROCERY', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🛒 GROCERY', sx, sy + size / 2 + 14);
         }
       }
       // Pharmacy on every pharmacy
       const pharmacyImg = images.get('pharmacy');
       if (pharmacyImg && pharmacyImg.complete) {
         for (const g of pharmacyRef.current) {
-          const size = 48 * pxPerM;
+          const size = 36 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1416,21 +1409,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(pharmacyImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('💊 PHARMACY', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('💊 PHARMACY', sx, sy + size / 2 + 14);
         }
       }
       // Car Lot on every car lot
       const carLotImg = images.get('car-lot');
       if (carLotImg && carLotImg.complete) {
         for (const g of carLotRef.current) {
-          const size = 64 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1445,21 +1436,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(carLotImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🚗 CAR LOT', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🚗 CAR LOT', sx, sy + size / 2 + 14);
         }
       }
       // Mall on every mall, biggest building
       const mallImg = images.get('mall');
       if (mallImg && mallImg.complete) {
         for (const g of mallRef.current) {
-          const size = 64 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1474,21 +1463,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(mallImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🛍️ MALL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🛍️ MALL', sx, sy + size / 2 + 14);
         }
       }
       // Motel on every motel
       const motelImg = images.get('motel');
       if (motelImg && motelImg.complete) {
         for (const g of motelRef.current) {
-          const size = 56 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1503,21 +1490,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(motelImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🛏️ MOTEL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🛏️ MOTEL', sx, sy + size / 2 + 14);
         }
       }
       // Hotel on every hotel
       const hotelImg = images.get('hotel');
       if (hotelImg && hotelImg.complete) {
         for (const g of hotelRef.current) {
-          const size = 56 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1532,21 +1517,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(hotelImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🏨 HOTEL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🏨 HOTEL', sx, sy + size / 2 + 14);
         }
       }
       // Bar on every bar and pub
       const barImg = images.get('bar');
       if (barImg && barImg.complete) {
         for (const g of barRef.current) {
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1561,21 +1544,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(barImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🍺 BAR', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🍺 BAR', sx, sy + size / 2 + 14);
         }
       }
       // Club on every club and strip club
       const clubImg = images.get('club');
       if (clubImg && clubImg.complete) {
         for (const g of clubRef.current) {
-          const size = 42 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1590,21 +1571,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(clubImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🎧 CLUB', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🎧 CLUB', sx, sy + size / 2 + 14);
         }
       }
       // Airport on every airport, biggest
       const airportImg = images.get('airport');
       if (airportImg && airportImg.complete) {
         for (const g of airportRef.current) {
-          const size = 72 * pxPerM;
+          const size = 52 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1619,21 +1598,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(airportImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('✈️ AIRPORT', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('✈️ AIRPORT', sx, sy + size / 2 + 14);
         }
       }
       // School on every school, no college/university
       const schoolImg = images.get('school');
       if (schoolImg && schoolImg.complete) {
         for (const g of schoolRef.current) {
-          const size = 64 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1648,21 +1625,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(schoolImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🚌 SCHOOL', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🚌 SCHOOL', sx, sy + size / 2 + 14);
         }
       }
       // College on every college and university
       const collegeImg = images.get('college');
       if (collegeImg && collegeImg.complete) {
         for (const g of collegeRef.current) {
-          const size = 72 * pxPerM;
+          const size = 52 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1677,21 +1652,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(collegeImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🎓 COLLEGE', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🎓 COLLEGE', sx, sy + size / 2 + 14);
         }
       }
       // Stadium on every stadium, biggest
       const stadiumImg = images.get('stadium');
       if (stadiumImg && stadiumImg.complete) {
         for (const g of stadiumRef.current) {
-          const size = 88 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1706,21 +1679,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(stadiumImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🏟️ STADIUM', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🏟️ STADIUM', sx, sy + size / 2 + 14);
         }
       }
       // Library on every library
       const libraryImg = images.get('library');
       if (libraryImg && libraryImg.complete) {
         for (const g of libraryRef.current) {
-          const size = 64 * pxPerM;
+          const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1735,21 +1706,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(libraryImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('📚 LIBRARY', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('📚 LIBRARY', sx, sy + size / 2 + 14);
         }
       }
       // Dollar Store on every dollar store
       const dollarImg = images.get('dollar-store');
       if (dollarImg && dollarImg.complete) {
         for (const g of dollarRef.current) {
-          const size = 50 * pxPerM;
+          const size = 32 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1764,21 +1733,19 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(dollarImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('💵 DOLLAR STORE', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('💵 DOLLAR STORE', sx, sy + size / 2 + 14);
         }
       }
       // Bank on every bank
       const bankImg = images.get('bank');
       if (bankImg && bankImg.complete) {
         for (const g of bankRef.current) {
-          const size = 56 * pxPerM;
+          const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
           for (const line of roadsRef.current) {
             for (let i = 0; i < line.length - 1; i++) {
@@ -1793,14 +1760,12 @@ export const StreetBoard: React.FC = () => {
           const gx = g.x; const gy = g.y;
           const [sx, sy] = toScreen(gx, gy);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; const rot = (g as any)._rot ?? ((g as any)._rot = Math.atan2(-ux / ul, uy / ul)); ctx.rotate(rot);
+          ctx.save(); ctx.translate(sx, sy); const ux = nearX - gx; const uy = -(nearY - gy); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
           ctx.drawImage(bankImg, -size / 2, -size / 2, size, size);
           ctx.restore();
           ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-          ctx.strokeText('🏦 BANK', sx, sy + size / 2 + 14);
           ctx.fillStyle = '#ffffff';
-          ctx.fillText('🏦 BANK', sx, sy + size / 2 + 14);
         }
       }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
@@ -1846,7 +1811,7 @@ export const StreetBoard: React.FC = () => {
         const sx = w / 2 + (label.x - cx) * pxPerM;
         const sy = h / 2 - (label.y - cy) * pxPerM;
         if (sx < -80 || sy < -40 || sx > w + 80 || sy > h + 40) continue;
-        if (drawnLabels.some((d) => d.name === label.name && Math.hypot(d.x - sx, d.y - sy) < 190)) continue;
+        if (drawnLabels.some((d) => Math.hypot(d.x - sx, d.y - sy) < (d.name === label.name ? 460 : 90))) continue;
         drawnLabels.push({ x: sx, y: sy, name: label.name });
         let angle = label.angle;
         if (angle > Math.PI / 2) angle -= Math.PI;
@@ -2065,7 +2030,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.77
+        OpenStreetMap · BUILD v2026.12.16.90
       </div>
     </div>
   );
