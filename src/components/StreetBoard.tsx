@@ -90,6 +90,9 @@ export const StreetBoard: React.FC = () => {
   const dollarRef = useRef<GasStation[]>([]);
   const bankRef = useRef<GasStation[]>([]);
   const railroadRef = useRef<GasStation[]>([]);
+  const subwayRef = useRef<GasStation[]>([]);
+  const subwayLinesRef = useRef<number[][][]>([]);
+  const undergroundRef = useRef(false);
   const railwaysRef = useRef<number[][][]>([]);
   const terrainRef = useRef<Terrain[]>([]);
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number } | null>(null);
@@ -184,7 +187,7 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, railroads, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, railroads, subways, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
           const bigBuildings = buildings.filter((b) => {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
@@ -319,7 +322,7 @@ export const StreetBoard: React.FC = () => {
               for (const [ox,oy] of [[0,0]] as const) {
                 if (nearestRoadPt(g.x+ox,g.y+oy,roads).d < 10 || nearestRoadPt(g.x+ox,g.y+oy,railways).d < 16) { bad=true; break; } }
               if (bad) l.splice(i,1); } }
-          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; railroadRef.current = railroads; railwaysRef.current = railways; terrainRef.current = terrain; })
+          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; railroadRef.current = railroads; subwayRef.current = subways; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
@@ -383,7 +386,10 @@ export const StreetBoard: React.FC = () => {
         const crossPad = pads.some((pad) => pad?.buttons[3]?.pressed); // Triangle = enter/exit
         const crossNow = inputRef.current.triangle || crossPad;
         if (crossNow && !(draw as any)._crossWas) {
-          if (car.driving) {
+          const nearSubway = subwayRef.current.some((g) => Math.hypot(hero.x - g.x, hero.y - g.y) < 30);
+          if (!car.driving && (undergroundRef.current || nearSubway)) {
+            undergroundRef.current = !undergroundRef.current;
+          } else if (car.driving) {
             car.driving = false;
             car.speed = 0;
             hero.x = car.x + Math.sin(car.angle) * 3.2;
@@ -591,9 +597,9 @@ export const StreetBoard: React.FC = () => {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const segLen = Math.hypot(x2 - x1, y2 - y1);
               const ang = Math.atan2(-(y2 - y1), x2 - x1);
-              for (let dd = 0; dd < segLen; dd += 14) {
-                const mx = x1 + (x2 - x1) * ((dd + 7) / segLen);
-                const my = y1 + (y2 - y1) * ((dd + 7) / segLen);
+              for (let dd = 0; dd < segLen; dd += 9) {
+                const mx = x1 + (x2 - x1) * ((dd + 4.5) / segLen);
+                const my = y1 + (y2 - y1) * ((dd + 4.5) / segLen);
                 const [sx, sy] = toScreen(mx, my);
                 const size = Math.max(22 * pxPerM, 26);
                 if (sx < -size || sy < -size || sx > drawW + size || sy > drawH + size) continue;
@@ -709,7 +715,7 @@ export const StreetBoard: React.FC = () => {
                 const dd = Math.hypot(qx - bcx, qy - bcy);
                 if (dd < bestD) { bestD = dd; nearX = qx; nearY = qy; }
               }
-              const sizeM = Math.max(bwM, bhM) * 1.30;
+              const sizeM = houseKey === 'house-mansion' ? Math.min(Math.max(bwM, bhM) * 1.30, 36) : Math.max(bwM, bhM) * 1.30;
               // Clearance is checked on the house as actually drawn: rotated
               // to face its street, corners and edge midpoints included.
               // Sidewalk outer edge is 17m from the street centerline, so
@@ -1810,6 +1816,43 @@ export const StreetBoard: React.FC = () => {
           ctx.restore();
         }
       }
+      // Subway entrance on every subway station in the world
+      const subwayImg = images.get('subway');
+      if (!undergroundRef.current) {
+        for (const g of subwayRef.current) {
+          const size = Math.max(24 * pxPerM, 44);
+          const [sx, sy] = toScreen(g.x, g.y);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(0);
+          if (subwayImg && subwayImg.complete && subwayImg.naturalWidth > 0) ctx.drawImage(subwayImg, -size / 2, -size / 2, size, size); else { ctx.fillStyle = '#0a7a3c'; ctx.beginPath(); ctx.arc(0, 0, size / 2, 0, Math.PI * 2); ctx.fill(); }
+          ctx.restore();
+        }
+      }
+      if (undergroundRef.current) {
+        ctx.fillStyle = 'rgba(8,8,14,0.88)'; ctx.fillRect(0, 0, w, h);
+        const trackImg2 = images.get('track-tile');
+        for (const line of subwayLinesRef.current) {
+          for (let i = 0; i + 1 < line.length; i++) {
+            const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+            const segLen = Math.hypot(x2 - x1, y2 - y1) || 1;
+            const ang = Math.atan2(-(y2 - y1), x2 - x1);
+            for (let dd = 0; dd < segLen; dd += 9) {
+              const mx = x1 + (x2 - x1) * ((dd + 4.5) / segLen);
+              const my = y1 + (y2 - y1) * ((dd + 4.5) / segLen);
+              const [sx, sy] = toScreen(mx, my);
+              const size = Math.max(22 * pxPerM, 26);
+              if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+              if (trackImg2 && trackImg2.complete) {
+                ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang);
+                ctx.drawImage(trackImg2, -size / 2, -size / 2, size, size);
+                ctx.restore();
+              }
+            }
+          }
+        }
+        ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff'; ctx.fillText('SUBWAY · △ = GO UP', w / 2, 44);
+      }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
       let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
       for (const g of gasRef.current) {
@@ -2073,7 +2116,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.93
+        OpenStreetMap · BUILD v2026.12.16.95
       </div>
     </div>
   );
