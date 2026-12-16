@@ -146,7 +146,7 @@ export const StreetBoard: React.FC = () => {
       };
       const clearOfStreets = (list: GasStation[], sizeM: number, roads: number[][][]) => {
         for (const g of list) {
-          for (let iter = 0; iter < 48; iter++) {
+          for (let iter = 0; iter < 8; iter++) {
             const c = nearestRoadPt(g.x, g.y, roads);
             if (!isFinite(c.d)) break;
             // facing: front of sprite toward nearest road point
@@ -155,7 +155,7 @@ export const StreetBoard: React.FC = () => {
             const rx = -fy; const ry = fx;
             const half = sizeM / 2;
             let worst: { d: number; nx: number; ny: number; cx: number; cy: number } | null = null;
-            for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+            for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
               const cx = g.x + fx * half * a + rx * half * b;
               const cy = g.y + fy * half * a + ry * half * b;
               const n = nearestRoadPt(cx, cy, roads);
@@ -183,10 +183,15 @@ export const StreetBoard: React.FC = () => {
         }
         fetchWorldRoads(originRef.current)
           .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          const bigBuildings = buildings.filter((b) => {
+            const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
+            return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
+          });
           for (const list of [malls, groceries, hospitals, prisons]) {
             for (const g of list) {
               let best: { x: number; y: number; d: number } | null = null;
-              for (const b of buildings) {
+              for (const b of bigBuildings) {
+                if (Math.abs(b.polygon[0][0] - g.x) > 220 || Math.abs(b.polygon[0][1] - g.y) > 220) continue;
                 let cx = 0, cy = 0, minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
                 for (const [x, y] of b.polygon) { cx += x; cy += y; minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y); }
                 if ((maxX - minX) * (maxY - minY) < 900) continue;
@@ -198,6 +203,9 @@ export const StreetBoard: React.FC = () => {
             }
           }
           clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads); for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads); // no building on top of another building: push placed sprites apart until lots don't overlap
+          for (const list of [gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, schools, colleges, libraries, dollarStores, banks]) {
+            if (list.length > 90) { list.sort((a, b) => (a.x * a.x + a.y * a.y) - (b.x * b.x + b.y * b.y)); list.length = 90; }
+          }
           const sized: Array<{ list: GasStation[]; size: number }> = [
             { list: gasStations, size: 38 }, { list: prisons, size: 72 }, { list: groceries, size: 72 },
             { list: hospitals, size: 64 }, { list: carLots, size: 64 }, { list: malls, size: 64 },
@@ -208,17 +216,64 @@ export const StreetBoard: React.FC = () => {
             { list: policeStations, size: 42 }, { list: bars, size: 42 }, { list: clubs, size: 42 }, { list: airports, size: 72 }, { list: schools, size: 64 }, { list: colleges, size: 72 }, { list: stadiums, size: 88 }, { list: libraries, size: 64 }, { list: dollarStores, size: 50 }, { list: banks, size: 56 },
           ];
           for (const s of sized) {
+            const seen = new Map<string, GasStation[]>();
             for (let i = s.list.length - 1; i >= 0; i--) {
-              if (s.list.some((o, j) => j < i && Math.hypot(o.x - s.list[i].x, o.y - s.list[i].y) < 60)) s.list.splice(i, 1);
+              const g = s.list[i]; const gx = Math.floor(g.x / 60), gy = Math.floor(g.y / 60);
+              let dup = false;
+              for (let a = -1; a <= 1 && !dup; a++) for (let b = -1; b <= 1 && !dup; b++) {
+                for (const o of seen.get((gx + a) + ',' + (gy + b)) ?? []) {
+                  if (Math.hypot(o.x - g.x, o.y - g.y) < 60) { dup = true; break; }
+                }
+              }
+              if (dup) s.list.splice(i, 1);
+              else { const k = gx + ',' + gy; const arr = seen.get(k); if (arr) arr.push(g); else seen.set(k, [g]); }
+            }
+          }
+          // one per block: same business twice on a block -> keep 1;
+          // restaurants total: 3 restaurants on a block -> keep 1
+          {
+            const restLists = [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners];
+            const kept: GasStation[] = [];
+            for (const list of restLists) {
+              for (let i = list.length - 1; i >= 0; i--) {
+                if (kept.some((k) => Math.abs(k.x - list[i].x) < 90 && Math.abs(k.y - list[i].y) < 90 && Math.hypot(k.x - list[i].x, k.y - list[i].y) < 90)) list.splice(i, 1);
+                else kept.push(list[i]);
+              }
+            }
+            for (const s of sized) {
+              if (restLists.includes(s.list)) continue;
+              const seen: GasStation[] = [];
+              for (let i = s.list.length - 1; i >= 0; i--) {
+                if (seen.some((k) => Math.hypot(k.x - s.list[i].x, k.y - s.list[i].y) < 90)) s.list.splice(i, 1);
+                else seen.push(s.list[i]);
+              }
             }
           }
           const entries: Array<{ g: GasStation; size: number; list: GasStation[] }> = [];
           for (const s of sized) for (const g of s.list) entries.push({ g, size: s.size, list: s.list });
-          for (let round = 0; round < 4; round++) {
+          const gridOf = () => {
+            const grid = new Map<string, number[]>();
+            entries.forEach((e, i) => {
+              const k = Math.floor(e.g.x / 100) + ',' + Math.floor(e.g.y / 100);
+              const arr = grid.get(k); if (arr) arr.push(i); else grid.set(k, [i]);
+            });
+            return grid;
+          };
+          const neighbors = (grid: Map<string, number[]>, x: number, y: number) => {
+            const out: number[] = [];
+            const gx = Math.floor(x / 100), gy = Math.floor(y / 100);
+            for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+              const arr = grid.get((gx + a) + ',' + (gy + b)); if (arr) out.push(...arr);
+            }
+            return out;
+          };
+          for (let round = 0; round < 2; round++) {
           for (let pass = 0; pass < 10; pass++) {
             let moved = false;
+            const grid = gridOf();
             for (let i = 0; i < entries.length; i++) {
-              for (let j = i + 1; j < entries.length; j++) {
+              for (const j of neighbors(grid, entries[i].g.x, entries[i].g.y)) {
+                if (j <= i) continue;
                 const a = entries[i], b = entries[j];
                 const minD = (a.size + b.size) * 0.50;
                 let dx = b.g.x - a.g.x, dy = b.g.y - a.g.y;
@@ -232,38 +287,29 @@ export const StreetBoard: React.FC = () => {
             }
             if (!moved) break;
           }
-          // after pushing apart, keep every lot clear of streets/sidewalks again
           clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads);
           for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads);
           }
           // guarantee: anything still on top of another building comes out
-          for (let i = 0; i < entries.length; i++) {
-            for (let j = entries.length - 1; j > i; j--) {
-              const a = entries[i], b = entries[j];
-              if (Math.hypot(b.g.x - a.g.x, b.g.y - a.g.y) < (a.size + b.size) * 0.44) {
-                const idx = b.list.indexOf(b.g);
-                if (idx >= 0) b.list.splice(idx, 1);
-                entries.splice(j, 1);
+          {
+            const grid = gridOf(); const dead = new Set<number>();
+            for (let i = 0; i < entries.length; i++) {
+              if (dead.has(i)) continue;
+              for (const j of neighbors(grid, entries[i].g.x, entries[i].g.y)) {
+                if (j <= i || dead.has(j)) continue;
+                const a = entries[i], b = entries[j];
+                if (Math.hypot(b.g.x - a.g.x, b.g.y - a.g.y) < (a.size + b.size) * 0.44) dead.add(j);
               }
             }
+            for (const j of [...dead].sort((a, b) => b - a)) {
+              const idx = entries[j].list.indexOf(entries[j].g);
+              if (idx >= 0) entries[j].list.splice(idx, 1);
+              entries.splice(j, 1);
+            }
           }
-          buildings = buildings.filter((b) => b.polygon.every(([x, y]) => nearestRoadPt(x, y, roads).d >= 11.5));
           // map buildings on top of each other: keep the bigger one
-          buildings.sort((a, b) => b.polygon.length - a.polygon.length);
-          buildings = buildings.filter((b, i) => {
-            const cx = b.polygon.reduce((s, q) => s + q[0], 0) / b.polygon.length;
-            const cy = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
-            return !buildings.some((o, j) => {
-              if (j >= i) return false;
-              let inside = false;
-              const poly = o.polygon;
-              for (let k = 0, m = poly.length - 1; k < poly.length; m = k++) {
-                const [xi, yi] = poly[k]; const [xj, yj] = poly[m];
-                if ((yi > cy) !== (yj > cy) && cx < ((xj - xi) * (cy - yi)) / (yj - yi) + xi) inside = !inside;
-              }
-              return inside;
-            });
-          }); roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; terrainRef.current = terrain; })
+          buildings = buildings.filter((b) => b.height < 11.5);
+          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
@@ -550,6 +596,21 @@ export const StreetBoard: React.FC = () => {
         // ONE building per Open Map footprint, redesigned to look like the
         // real building (Google Earth reference look): real shape, real
         // height, facade windows, parapet roof, AC units. No layers.
+        const housePlaced: { x: number; y: number; s: number }[] = [];
+        // Larger 1-level footprints, gridded: a small footprint right behind
+        // one of these is a garage (gets nothing); a small footprint on its
+        // own is a real small house (Tokyo/Paris) and keeps its design.
+        const bigHouseGrid = new Map<string, { x: number; y: number }[]>();
+        for (const b of buildingsRef.current) {
+          if (b.height >= 5.5) continue;
+          const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
+          const area = (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+          if (area <= 95 || area >= 520) continue;
+          const cx = b.polygon.reduce((s, q) => s + q[0], 0) / b.polygon.length;
+          const cy = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
+          const k = Math.floor(cx / 30) + ',' + Math.floor(cy / 30);
+          const arr = bigHouseGrid.get(k); if (arr) arr.push({ x: cx, y: cy }); else bigHouseGrid.set(k, [{ x: cx, y: cy }]);
+        }
         const sortedBuildings = [...buildingsRef.current].sort((a, b) => {
           const ay = a.polygon.reduce((s, q) => s + q[1], 0) / a.polygon.length;
           const by = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
@@ -559,6 +620,7 @@ export const StreetBoard: React.FC = () => {
           const bcx = b.polygon.reduce((s, q) => s + q[0], 0) / b.polygon.length;
           const bcy = b.polygon.reduce((s, q) => s + q[1], 0) / b.polygon.length;
           if (Math.abs(bcx - drawCx) > viewHalfW + 70 || Math.abs(bcy - drawCy) > viewHalfH + 70) continue;
+          if (b.height >= 11.5) continue; // designed houses: 1 level + square/3-unit rows up to 3 levels
           if (gasRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
           if (whackRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
           if (burgerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 30)) continue;
@@ -580,6 +642,131 @@ export const StreetBoard: React.FC = () => {
             if (underSprite) break;
           }
           if (underSprite) continue;
+          // 1 LEVEL houses: real footprint height under 5.5m, house-size footprint
+          if (b.height < 11.5) {
+            const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
+            const bwM = Math.max(...xs) - Math.min(...xs); const bhM = Math.max(...ys) - Math.min(...ys);
+            const area = bwM * bhM;
+            const aspect = Math.max(bwM, bhM) / Math.max(1, Math.min(bwM, bhM));
+            const houseKey = aspect >= 2.2 ? 'house-long3' : (area < 160 && aspect < 1.5 ? 'house-square' : (b.height < 5.5 ? 'house-1level' : 'house-square'));
+            const houseImg = images.get(houseKey);
+            const nearBigHouse = area <= 95 && (() => {
+              const gx = Math.floor(bcx / 30), gy = Math.floor(bcy / 30);
+              for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c++) {
+                for (const q of bigHouseGrid.get((gx + a) + ',' + (gy + c)) ?? []) {
+                  if (Math.hypot(q.x - bcx, q.y - bcy) < 28) return true;
+                }
+              }
+              return false;
+            })();
+            if (houseImg && houseImg.complete && area > 45 && area < 520 && bwM < 46 && bhM < 46 && !nearBigHouse) {
+              let nearX = bcx, nearY = bcy - 30, bestD = 1e12;
+              const nearRoads = roadsRef.current.filter((line) => line.some(([rx, ry]) => Math.abs(rx - bcx) < 160 && Math.abs(ry - bcy) < 160));
+              for (const line of nearRoads) for (let si = 0; si < line.length - 1; si++) {
+                const [ax, ay] = line[si]; const [bx2, by2] = line[si + 1];
+                const abx = bx2 - ax, aby = by2 - ay; const ab2 = abx * abx + aby * aby || 1;
+                const tt = Math.max(0, Math.min(1, ((bcx - ax) * abx + (bcy - ay) * aby) / ab2));
+                const qx = ax + abx * tt, qy = ay + aby * tt;
+                const dd = Math.hypot(qx - bcx, qy - bcy);
+                if (dd < bestD) { bestD = dd; nearX = qx; nearY = qy; }
+              }
+              const sizeM = Math.max(bwM, bhM) * 1.30;
+              // Houses are never erased for overlap: after street-clearing,
+              // an overlapping house moves to the nearest clear spot below.
+              // push the house back off the street/sidewalk, keep normal size
+              let px2 = bcx, py2 = bcy;
+              let clearHouse = false;
+              for (let iter = 0; iter < 16; iter++) {
+                let md = 1e12, mx = px2, my = py2;
+                for (const [ox, oy] of [[0,0],[sizeM*0.5,0],[-sizeM*0.5,0],[0,sizeM*0.5],[0,-sizeM*0.5],[sizeM*0.5,sizeM*0.5],[-sizeM*0.5,sizeM*0.5],[sizeM*0.5,-sizeM*0.5],[-sizeM*0.5,-sizeM*0.5]] as const) {
+                  const qx = px2 + ox, qy = py2 + oy;
+                  for (const line of nearRoads) for (let s2 = 0; s2 + 1 < line.length; s2++) {
+                    const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                    if (Math.abs(ax - qx) > 120 && Math.abs(bx - qx) > 120) continue;
+                    if (Math.abs(ay - qy) > 120 && Math.abs(by - qy) > 120) continue;
+                    const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
+                    const tt = Math.max(0, Math.min(1, ((qx - ax) * vx + (qy - ay) * vy) / vv));
+                    const rx = ax + vx * tt, ry = ay + vy * tt;
+                    const dd = Math.hypot(rx - qx, ry - qy);
+                    if (dd < md) { md = dd; mx = rx; my = ry; }
+                  }
+                }
+                if (md >= 32) { clearHouse = true; break; }
+                const dx = px2 - mx, dy = py2 - my; const dl = Math.hypot(dx, dy) || 1;
+                px2 += (dx / dl) * 2.5; py2 += (dy / dl) * 2.5;
+              }
+              if (!clearHouse) {
+                // find the nearest spot that clears street/sidewalk, keep the house
+                let found = false;
+                for (let rad = 10; rad <= 90 && !found; rad += 10) {
+                  for (let a = 0; a < 16 && !found; a++) {
+                    const tx = bcx + Math.cos(a * Math.PI / 8) * rad;
+                    const ty = bcy + Math.sin(a * Math.PI / 8) * rad;
+                    let ok = true;
+                    for (const [ox, oy] of [[0,0],[sizeM*0.5,0],[-sizeM*0.5,0],[0,sizeM*0.5],[0,-sizeM*0.5]] as const) {
+                      const qx = tx + ox, qy = ty + oy;
+                      for (const line of nearRoads) for (let s2 = 0; s2 + 1 < line.length && ok; s2++) {
+                        const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                        const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
+                        const tt = Math.max(0, Math.min(1, ((qx - ax) * vx + (qy - ay) * vy) / vv));
+                        if (Math.hypot(ax + vx * tt - qx, ay + vy * tt - qy) < 32) ok = false;
+                      }
+                      if (!ok) break;
+                    }
+                    if (ok) { px2 = tx; py2 = ty; found = true; }
+                  }
+                }
+                if (!found) { px2 = bcx; py2 = bcy; }
+              }
+              // No overlap, no erasing: if this house landed on another,
+              // move it to the nearest spot clear of streets/sidewalks
+              // and clear of every house already placed.
+              const overlapsHouse = (tx: number, ty: number) =>
+                housePlaced.some((q) => Math.hypot(q.x - tx, q.y - ty) < (q.s + sizeM) * 0.55);
+              if (overlapsHouse(px2, py2)) {
+                let foundSpot = false;
+                for (let rad = 8; rad <= 110 && !foundSpot; rad += 8) {
+                  for (let a = 0; a < 16 && !foundSpot; a++) {
+                    const tx = px2 + Math.cos(a * Math.PI / 8) * rad;
+                    const ty = py2 + Math.sin(a * Math.PI / 8) * rad;
+                    if (overlapsHouse(tx, ty)) continue;
+                    let ok = true;
+                    for (const [ox, oy] of [[0,0],[sizeM*0.5,0],[-sizeM*0.5,0],[0,sizeM*0.5],[0,-sizeM*0.5]] as const) {
+                      const qx = tx + ox, qy = ty + oy;
+                      for (const line of nearRoads) for (let s2 = 0; s2 + 1 < line.length && ok; s2++) {
+                        const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                        const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
+                        const tt = Math.max(0, Math.min(1, ((qx - ax) * vx + (qy - ay) * vy) / vv));
+                        if (Math.hypot(ax + vx * tt - qx, ay + vy * tt - qy) < 32) ok = false;
+                      }
+                      if (!ok) break;
+                    }
+                    if (ok) { px2 = tx; py2 = ty; foundSpot = true; }
+                  }
+                }
+              }
+              housePlaced.push({ x: px2, y: py2, s: sizeM });
+              const [hx, hy] = toScreen(px2, py2);
+              const size = sizeM * pxPerM;
+              const ux = nearX - bcx; const uy = -(nearY - bcy); const ul = Math.hypot(ux, uy) || 1;
+              const faceAng = Math.atan2(-ux / ul, uy / ul);
+              ctx.save(); ctx.translate(hx, hy); ctx.rotate(faceAng);
+              if (houseKey === 'house-square' || houseKey === 'house-long3') {
+                // fit units side by side along the row, not one stretched house
+                const unit = Math.min(size, 22 * pxPerM);
+                const count = Math.max(1, Math.round(size / unit));
+                for (let u = 0; u < count; u++) {
+                  const off = (u - (count - 1) / 2) * (unit + 1 * pxPerM); // 1m apart, can touch, never on top
+                  ctx.drawImage(houseImg, off - unit / 2, -unit / 2, unit, unit);
+                }
+              } else {
+                ctx.drawImage(houseImg, -size / 2, -size / 2, size, size);
+              }
+              ctx.restore();
+              continue;
+            }
+          }
+          continue; // plain map buildings off, only designed buildings show
           const base = b.polygon.map(([x, y]) => toScreen(x, y));
           if (base.every(([sx, sy]) => sx < -80 || sy < -80 || sx > drawW + 80 || sy > drawH + 80)) continue;
           const lift = Math.max(36, Math.min(120, b.height * 3.2)) * (pxPerM / 6.6);
@@ -643,6 +830,37 @@ export const StreetBoard: React.FC = () => {
             ctx.strokeStyle = 'rgba(15,14,12,0.65)'; ctx.lineWidth = 1.2; ctx.strokeRect(cxB - 16, cyB - 7, 20, 13);
             ctx.beginPath(); ctx.arc(cxB + 18, cyB + 4, 6, 0, Math.PI * 2);
             ctx.fillStyle = '#9aa0a4'; ctx.fill(); ctx.stroke();
+          }
+        }
+        // fill every empty lot on the block with square houses, 1m apart
+        {
+          const sq = images.get('house-square');
+          if (sq && sq.complete) {
+            const step = 23;
+            for (let gx = drawCx - viewHalfW; gx < drawCx + viewHalfW; gx += step) {
+              for (let gy = drawCy - viewHalfH; gy < drawCy + viewHalfH; gy += step) {
+                if (housePlaced.some((q) => Math.hypot(q.x - gx, q.y - gy) < 24)) continue;
+                let md = 1e12, mx = gx, my = gy;
+                for (const line of roads) for (let s2 = 0; s2 + 1 < line.length; s2++) {
+                  const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                  if (Math.abs(ax - gx) > 90 && Math.abs(bx - gx) > 90) continue;
+                  if (Math.abs(ay - gy) > 90 && Math.abs(by - gy) > 90) continue;
+                  const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
+                  const tt = Math.max(0, Math.min(1, ((gx - ax) * vx + (gy - ay) * vy) / vv));
+                  const rx = ax + vx * tt, ry = ay + vy * tt;
+                  const dd = Math.hypot(rx - gx, ry - gy);
+                  if (dd < md) { md = dd; mx = rx; my = ry; }
+                }
+                if (md < 40) continue;
+                housePlaced.push({ x: gx, y: gy, s: 22 });
+                const [hx, hy] = toScreen(gx, gy);
+                const unit = 22 * pxPerM;
+                const ux = mx - gx; const uy = -(my - gy); const ul = Math.hypot(ux, uy) || 1;
+                ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.atan2(-ux / ul, uy / ul));
+                ctx.drawImage(sq, -unit / 2, -unit / 2, unit, unit);
+                ctx.restore();
+              }
+            }
           }
         }
         };
@@ -1789,7 +2007,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.15.73
+        OpenStreetMap · BUILD v2026.12.16.75
       </div>
     </div>
   );
