@@ -125,6 +125,7 @@ export const StreetBoard: React.FC = () => {
   const undergroundRef = useRef(false);
   const railwaysRef = useRef<number[][][]>([]);
   const terrainRef = useRef<Terrain[]>([]);
+  const vehiclesRef = useRef<{x:number;y:number}[]>([]);
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number } | null>(null);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, punchAt: 0 });
@@ -465,7 +466,9 @@ export const StreetBoard: React.FC = () => {
           const nx = car.x + Math.cos(car.angle) * car.speed * dt;
           const ny = car.y + Math.sin(car.angle) * car.speed * dt;
           const fx = nx + Math.cos(car.angle) * 2.4; const fy = ny + Math.sin(car.angle) * 2.4;
-          if (!inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy)) { car.x = nx; car.y = ny; }
+          const hitVehicle = (x: number, y: number) => vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 9);
+          if (!inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy) && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
+          else if (hitVehicle(nx, ny) || hitVehicle(fx, fy)) { car.speed = 0; }
           else if (!inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
           else if (!inAnyBuilding(car.x, ny)) { car.y = ny; car.speed *= 0.4; }
           else car.speed = 0;
@@ -506,7 +509,7 @@ export const StreetBoard: React.FC = () => {
               return inside;
             });
           const walkable = (x: number, y: number) =>
-            roadsRef.current.length === 0 || (distToRoad(x, y) < 16.5 && !inBuilding(x, y) && !inAnyBuilding(x, y));
+            roadsRef.current.length === 0 || (distToRoad(x, y) < 16.5 && !inBuilding(x, y) && !inAnyBuilding(x, y) && !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
@@ -1899,18 +1902,19 @@ export const StreetBoard: React.FC = () => {
           ctx.restore();
         }
       }
+      vehiclesRef.current = [];
       // Greyhound buses on the real routes, city to city on real highways
       const routeBusImg = images.get('greyhound-bus');
       if (routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
         const o = originRef.current;
-        greyRoutesRef.current.forEach((coords, ri) => {
+        greyRoutesRef.current.forEach((coords, ri) => { for (let busN = 0; busN < 4; busN++) {
           const pts = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
           let total = 0; const segs: number[] = [];
           for (let i = 0; i < pts.length - 1; i++) { const L = Math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]); segs.push(L); total += L; }
           if (total < 1000) return;
           const speed = 90; const dwell = 20;
           const cycle = (total / speed + dwell) * 2;
-          let tt2 = ((Date.now() / 1000) + ri * 137) % cycle;
+          let tt2 = ((Date.now() / 1000) + ri * 137 + busN * cycle / 4) % cycle;
           let dist: number;
           if (tt2 < dwell) dist = 0;
           else if (tt2 < dwell + total / speed) dist = (tt2 - dwell) * speed;
@@ -1922,40 +1926,15 @@ export const StreetBoard: React.FC = () => {
             if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = pts[i][0] + (pts[i+1][0]-pts[i][0]) * tt; by = pts[i][1] + (pts[i+1][1]-pts[i][1]) * tt; ang = Math.atan2(-(pts[i+1][1]-pts[i][1]), pts[i+1][0]-pts[i][0]); break; }
             acc += segs[i];
           }
+          vehiclesRef.current.push({x:bx,y:by});
+          if (Math.hypot(bx - carRef.current.x, by - carRef.current.y) < 70) return;
           const [sx, sy] = toScreen(bx, by);
           const size = Math.max(26 * pxPerM, 44);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) return;
           ctx.save(); ctx.translate(sx, sy); ctx.rotate(-ang - Math.PI / 2 + (flip ? Math.PI : 0));
           ctx.drawImage(routeBusImg, -size / 2, -size / 2, size, size);
           ctx.restore();
-        });
-      }
-      // Greyhound buses driving the routes near every station
-      const busImg = images.get('greyhound-bus');
-      if (busImg && busImg.complete) {
-        for (const g of busRef.current) {
-          let bestLine: number[][] | null = null; let bestD = 1e12;
-          for (const line of roadsRef.current) {
-            for (const [rx, ry] of line) { const dd = Math.hypot(rx - g.x, ry - g.y); if (dd < bestD) { bestD = dd; bestLine = line; } }
-          }
-          if (!bestLine || bestLine.length < 2) continue;
-          let total = 0; const segs: number[] = [];
-          for (let i = 0; i < bestLine.length - 1; i++) { const L = Math.hypot(bestLine[i+1][0]-bestLine[i][0], bestLine[i+1][1]-bestLine[i][1]); segs.push(L); total += L; }
-          if (total < 30) continue;
-          let dist = ((Date.now() / 1000) * 12 + Math.abs(g.x + g.y)) % (total * 2);
-          const flip = dist > total; if (flip) dist = total * 2 - dist;
-          let acc = 0; let bx = bestLine[0][0], by = bestLine[0][1], ang = 0;
-          for (let i = 0; i < segs.length; i++) {
-            if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = bestLine[i][0] + (bestLine[i+1][0]-bestLine[i][0]) * tt; by = bestLine[i][1] + (bestLine[i+1][1]-bestLine[i][1]) * tt; ang = Math.atan2(-(bestLine[i+1][1]-bestLine[i][1]), bestLine[i+1][0]-bestLine[i][0]); break; }
-            acc += segs[i];
-          }
-          const [sx, sy] = toScreen(bx, by);
-          const size = Math.max(26 * pxPerM, 44);
-          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          ctx.save(); ctx.translate(sx, sy); ctx.rotate(-ang - Math.PI / 2 + (flip ? Math.PI : 0));
-          ctx.drawImage(busImg, -size / 2, -size / 2, size, size);
-          ctx.restore();
-        }
+        } });
       }
       // Trains active on the real rail lines
       const trainImg = images.get('train-engine');
@@ -1984,6 +1963,7 @@ export const StreetBoard: React.FC = () => {
             if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = line[i][0] + (line[i+1][0]-line[i][0]) * tt; by = line[i][1] + (line[i+1][1]-line[i][1]) * tt; ang = Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]); break; }
             acc += segs[i];
           }
+          vehiclesRef.current.push({x:bx,y:by});
           const [sx, sy] = toScreen(bx, by);
           const size = Math.max(40 * pxPerM, 95);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
@@ -2301,7 +2281,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.118
+        OpenStreetMap · BUILD v2026.12.16.121
       </div>
     </div>
   );
