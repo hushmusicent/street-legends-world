@@ -1828,20 +1828,58 @@ export const StreetBoard: React.FC = () => {
       }
       const planeImg = images.get('plane');
       if (planeImg && planeImg.complete && !undergroundRef.current) {
-        for (const g of airportRef.current) {
-          const t = ((Date.now() / 1000) + Math.abs(g.x + g.y) % 40) % 40;
-          const phase = t / 40;
-          const dist = Math.sin(phase * Math.PI * 2) * 420;
-          const alt = Math.max(0, Math.sin(phase * Math.PI * 2)) * 1.6;
-          const px = g.x + dist; const py = g.y + Math.sin(phase * Math.PI * 2) * 120;
+        const AIRPORTS: Record<string, [number, number]> = {
+          DTW: [42.2162, -83.3554], ORD: [41.9742, -87.9073], ATL: [33.6407, -84.4277],
+          JFK: [40.6413, -73.7781], LAX: [33.9416, -118.4085], DFW: [32.8998, -97.0403],
+          DEN: [39.8561, -104.6737], MIA: [25.7959, -80.2870], SEA: [47.4502, -122.3088],
+          SFO: [37.6213, -122.3790], LAS: [36.0840, -115.1537], PHX: [33.4373, -112.0078],
+          IAH: [29.9902, -95.3368], BOS: [42.3656, -71.0096], MSP: [44.8848, -93.2223],
+          CLT: [35.2144, -80.9473], BNA: [36.1245, -86.6782], SLC: [40.7899, -111.9791],
+          YYZ: [43.6777, -79.6248], LHR: [51.4700, -0.4543], CDG: [49.0097, 2.5479],
+          HND: [35.5494, 139.7798], SYD: [-33.9399, 151.1753], DXB: [25.2532, 55.3657],
+        };
+        const ROUTES: [string, string][] = [
+          ['DTW','ORD'],['DTW','ATL'],['DTW','JFK'],['DTW','LAX'],['DTW','DFW'],['DTW','YYZ'],
+          ['ORD','LAX'],['ORD','JFK'],['ORD','ATL'],['ORD','DEN'],['ATL','MIA'],['ATL','DFW'],
+          ['JFK','LAX'],['JFK','MIA'],['JFK','LHR'],['LAX','SFO'],['LAX','LAS'],['LAX','HND'],
+          ['DFW','DEN'],['DFW','PHX'],['DEN','SEA'],['DEN','SLC'],['MIA','ATL'],['BOS','JFK'],
+          ['MSP','ORD'],['CLT','ATL'],['BNA','ATL'],['IAH','DFW'],['LHR','CDG'],['LHR','DXB'],
+          ['HND','SYD'],['SFO','SEA'],['PHX','LAS'],['YYZ','JFK'],
+        ];
+        const o = originRef.current;
+        const toWorld = (lat: number, lng: number): [number, number] => [
+          (lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180),
+          (lat - o.lat) * 110540,
+        ];
+        ROUTES.forEach(([a, b], ri) => {
+          const [ax, ay] = toWorld(...AIRPORTS[a]);
+          const [bx, by] = toWorld(...AIRPORTS[b]);
+          const distM = Math.hypot(bx - ax, by - ay);
+          const speed = 900; // m/s game speed so flights finish
+          const flyT = distM / speed;
+          const cycle = flyT * 2 + 40;
+          const t = ((Date.now() / 1000) + ri * 37) % cycle;
+          let px = ax, py = ay, alt = 0, ang = 0;
+          if (t < 20) { px = ax; py = ay; ang = Math.atan2(by - ay, bx - ax); }
+          else if (t < 20 + flyT) {
+            const f = (t - 20) / flyT;
+            px = ax + (bx - ax) * f; py = ay + (by - ay) * f;
+            alt = Math.sin(Math.min(1, f * 4) * Math.PI / 2) * (f > 0.85 ? (1 - f) / 0.15 : 1);
+            ang = Math.atan2(by - ay, bx - ax);
+          } else if (t < 40 + flyT) { px = bx; py = by; ang = Math.atan2(ay - by, ax - bx); }
+          else {
+            const f = (t - 40 - flyT) / flyT;
+            px = bx + (ax - bx) * f; py = by + (ay - by) * f;
+            alt = Math.sin(Math.min(1, f * 4) * Math.PI / 2) * (f > 0.85 ? (1 - f) / 0.15 : 1);
+            ang = Math.atan2(ay - by, ax - bx);
+          }
           const [sx, sy] = toScreen(px, py);
-          const size = Math.max((46 + alt * 26) * pxPerM, 54);
-          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-          const ang = Math.cos(phase * Math.PI * 2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-          ctx.save(); ctx.translate(sx, sy - alt * 30); ctx.rotate(ang);
+          const size = Math.max((46 + alt * 30) * pxPerM, 54);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) return;
+          ctx.save(); ctx.translate(sx, sy - alt * 34); ctx.rotate(-ang + Math.PI / 2);
           ctx.drawImage(planeImg, -size / 2, -size / 2, size, size);
           ctx.restore();
-        }
+        });
       }
       const funParkImg = images.get('amusement-park');
       if (funParkImg && funParkImg.complete && !undergroundRef.current) {
@@ -2580,7 +2618,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.159
+        OpenStreetMap · BUILD v2026.12.17.160
       </div>
     </div>
   );
