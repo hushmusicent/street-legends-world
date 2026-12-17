@@ -1871,6 +1871,7 @@ export const StreetBoard: React.FC = () => {
       if (undergroundRef.current) {
         ctx.fillStyle = 'rgba(8,8,14,0.88)'; ctx.fillRect(0, 0, w, h);
         const trackImg2 = images.get('track-tile');
+        const subSeen = new Set<string>();
         for (const line of subwayLinesRef.current) {
           for (let i = 0; i + 1 < line.length; i++) {
             const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
@@ -1879,6 +1880,8 @@ export const StreetBoard: React.FC = () => {
             for (let dd = 0; dd < segLen; dd += 9) {
               const mx = x1 + (x2 - x1) * ((dd + 4.5) / segLen);
               const my = y1 + (y2 - y1) * ((dd + 4.5) / segLen);
+              const sk = Math.round(mx / 18) + ':' + Math.round(my / 18);
+              if (subSeen.has(sk)) continue; subSeen.add(sk);
               const [sx, sy] = toScreen(mx, my);
               const size = Math.max(22 * pxPerM, 26);
               if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
@@ -1895,7 +1898,7 @@ export const StreetBoard: React.FC = () => {
       }
       // Greyhound station on every bus station in the world
       const greyImg = images.get('greyhound');
-      if (greyImg && greyImg.complete) {
+      if (!undergroundRef.current && greyImg && greyImg.complete) {
         for (const g of busRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
           const size = Math.max(80 * pxPerM, 90);
@@ -1919,7 +1922,7 @@ export const StreetBoard: React.FC = () => {
       lastFrameRef.current = frameNow;
       // Greyhound buses on the real routes, city to city on real highways
       const routeBusImg = images.get('greyhound-bus');
-      if (routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
+      if (!undergroundRef.current && routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
         const o = originRef.current;
         greyRoutesRef.current.forEach((coords, ri) => { for (let busN = 0; busN < 4; busN++) {
           const pts = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
@@ -1997,7 +2000,7 @@ export const StreetBoard: React.FC = () => {
       // sits across that crosswalk over the road, lights facing the
       // traffic coming to it, pole to the right.
       const lightImg = images.get('traffic-light');
-      if (lightImg && lightImg.complete && roadsRef.current.length) {
+      if (!undergroundRef.current && lightImg && lightImg.complete && roadsRef.current.length) {
         if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
           const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
           roadsRef.current.forEach((line, li) => {
@@ -2059,45 +2062,67 @@ export const StreetBoard: React.FC = () => {
         }
       }
       // Trains active on the real rail lines
-      const trainImg = images.get('train-engine');
+      const trainImg = images.get(undergroundRef.current ? 'subway-car' : 'train-engine');
       if (trainImg && trainImg.complete) {
         const lines = undergroundRef.current ? subwayLinesRef.current : railwaysRef.current;
         const used = new Set<number>();
         for (let li = 0; li < lines.length; li++) {
           const line = lines[li];
           if (!line || line.length < 2) continue;
-          let total = 0; const segs: number[] = [];
-          for (let i = 0; i < line.length - 1; i++) { const L = Math.hypot(line[i+1][0]-line[i][0], line[i+1][1]-line[i][1]); segs.push(L); total += L; }
+          // cache each line's length/bounds once; rescanning every line
+          // every frame freezes dense cities, worse with 4 trains a line
+          const lc = line as any;
+          if (!lc._segs) {
+            lc._segs = []; lc._total = 0; lc._cum = [0];
+            lc._minX = 1e9; lc._maxX = -1e9; lc._minY = 1e9; lc._maxY = -1e9;
+            for (let i = 0; i < line.length; i++) {
+              lc._minX = Math.min(lc._minX, line[i][0]); lc._maxX = Math.max(lc._maxX, line[i][0]);
+              lc._minY = Math.min(lc._minY, line[i][1]); lc._maxY = Math.max(lc._maxY, line[i][1]);
+              if (i < line.length - 1) { const L = Math.hypot(line[i+1][0]-line[i][0], line[i+1][1]-line[i][1]); lc._segs.push(L); lc._total += L; lc._cum.push(lc._total); }
+            }
+          }
+          const total = lc._total; const segs: number[] = lc._segs;
           if (total < 150) continue;
+          const hx0 = heroRef.current.x; const hy0 = heroRef.current.y;
+          if (lc._maxX < hx0 - 1400 || lc._minX > hx0 + 1400 || lc._maxY < hy0 - 1400 || lc._minY > hy0 + 1400) continue;
           const key = Math.round(line[0][0] / 800) * 10000 + Math.round(line[0][1] / 800);
           if (used.has(key)) continue; used.add(key);
           const speed = 28; const dwell = 12;
           const cycle = (total / speed + dwell) * 2;
-          let tt2 = ((Date.now() / 1000) + li * 47) % cycle;
+          // underground: 4 subway trains per line, spaced out like the
+          // buses, so a car is actually running where you are standing
+          for (let trainN = 0; trainN < 1; trainN++) {
+          let tt2 = ((Date.now() / 1000) + li * 47 + trainN * cycle / 4) % cycle;
           let dist: number;
           if (tt2 < dwell) dist = 0;
           else if (tt2 < dwell + total / speed) dist = (tt2 - dwell) * speed;
           else if (tt2 < dwell * 2 + total / speed) dist = total;
           else dist = total * 2 - (tt2 - dwell * 2 - total / speed) * speed;
           const flip = tt2 > dwell + total / speed;
-          let acc = 0; let bx = line[0][0], by = line[0][1], ang = 0;
-          for (let i = 0; i < segs.length; i++) {
-            if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = line[i][0] + (line[i+1][0]-line[i][0]) * tt; by = line[i][1] + (line[i+1][1]-line[i][1]) * tt; ang = Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]); break; }
-            acc += segs[i];
-          }
+          const cum: number[] = lc._cum;
+          const posAt = (d: number) => {
+            let lo = 0; let hi = segs.length - 1;
+            while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid + 1] < d) lo = mid + 1; else hi = mid; }
+            const i = Math.max(0, Math.min(segs.length - 1, lo));
+            const tt = segs[i] ? Math.max(0, Math.min(1, (d - cum[i]) / segs[i])) : 0;
+            return { x: line[i][0] + (line[i+1][0]-line[i][0]) * tt, y: line[i][1] + (line[i+1][1]-line[i][1]) * tt,
+                     ang: Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]) };
+          };
+          const ep = posAt(dist); const bx = ep.x; const by = ep.y; const ang = ep.ang;
           vehiclesRef.current.push({x:bx,y:by});
           const [sx, sy] = toScreen(bx, by);
           const size = Math.max(40 * pxPerM, 95);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
           ctx.save(); ctx.translate(sx, sy); ctx.rotate(ang + Math.PI / 2 + (flip ? Math.PI : 0));
+          if (undergroundRef.current) { ctx.fillStyle = 'rgba(255,240,190,0.4)'; ctx.beginPath(); ctx.ellipse(0, 0, size / 7, size / 1.9, 0, 0, Math.PI * 2); ctx.fill(); }
           ctx.drawImage(trainImg, -size / 9, -size / 2, size / 4.5, size);
           ctx.restore();
-          const carImgs = [images.get('train-passenger'), images.get('train-freight'), images.get('train-passenger'), images.get('train-freight')];
+          const carImgs = undergroundRef.current ? [images.get('subway-car'), images.get('subway-car'), images.get('subway-car'), images.get('subway-car')] : [images.get('train-passenger'), images.get('train-freight'), images.get('train-passenger'), images.get('train-freight')];
           const carSpacing = (size / pxPerM) * 0.98;
           carImgs.forEach((carImg, ci) => {
             if (!carImg || !carImg.complete) return;
             let cd = flip ? dist + (ci + 1) * carSpacing : dist - (ci + 1) * carSpacing;
-            let a2 = 0; let cx2 = line[0][0], cy2 = line[0][1], ang2 = 0;
+            let cx2 = line[0][0], cy2 = line[0][1], ang2 = 0;
             if (cd < 0) {
               const dx = line[1][0] - line[0][0], dy = line[1][1] - line[0][1];
               const len = Math.hypot(dx, dy) || 1;
@@ -2110,22 +2135,21 @@ export const StreetBoard: React.FC = () => {
               cx2 = line[n][0] + (dx / len) * (cd - total); cy2 = line[n][1] + (dy / len) * (cd - total);
               ang2 = Math.atan2(-dy, dx);
             } else {
-              for (let i = 0; i < segs.length; i++) {
-                if (a2 + segs[i] >= cd) { const tt = segs[i] ? (cd - a2) / segs[i] : 0; cx2 = line[i][0] + (line[i+1][0]-line[i][0]) * tt; cy2 = line[i][1] + (line[i+1][1]-line[i][1]) * tt; ang2 = Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]); break; }
-                a2 += segs[i];
-              }
+              const cp = posAt(cd); cx2 = cp.x; cy2 = cp.y; ang2 = cp.ang;
             }
             const [csx, csy] = toScreen(cx2, cy2);
             if (csx < -size || csy < -size || csx > w + size || csy > h + size) return;
             ctx.save(); ctx.translate(csx, csy); ctx.rotate(ang2 + Math.PI / 2 + (flip ? Math.PI : 0));
+            if (undergroundRef.current) { ctx.fillStyle = 'rgba(255,240,190,0.4)'; ctx.beginPath(); ctx.ellipse(0, 0, size / 7, size / 1.9, 0, 0, Math.PI * 2); ctx.fill(); }
             ctx.drawImage(carImg, -size / 9, -size / 2, size / 4.5, size);
             ctx.restore();
           });
+          }
         }
       }
       // Mobile homes in every trailer park in the world
       const mobileImg = images.get('house-mobile');
-      if (mobileImg && mobileImg.complete) {
+      if (!undergroundRef.current && mobileImg && mobileImg.complete) {
         for (const g of trailerRef.current) {
           for (let row = -4; row <= 4; row++) for (let col = -5; col <= 5; col++) {
             const mx = g.x + col * 25; const my = g.y + row * 28;
@@ -2142,7 +2166,7 @@ export const StreetBoard: React.FC = () => {
       }
       // pinpoint every gas station (Open Map fuel POIs, whole world)
       let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
-      for (const g of gasRef.current) {
+      for (const g of undergroundRef.current ? [] : gasRef.current) {
         const [sx, sy] = toScreen(g.x, g.y);
         const d = Math.hypot(g.x - heroRef.current.x, g.y - heroRef.current.y);
         if (!nearestGas || d < nearestGas.d) nearestGas = { d, name: g.name, sx, sy };
@@ -2403,7 +2427,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.130
+        OpenStreetMap · BUILD v2026.12.16.134
       </div>
     </div>
   );
