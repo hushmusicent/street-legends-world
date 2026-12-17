@@ -88,7 +88,7 @@ export const StreetBoard: React.FC = () => {
   const stadiumRef = useRef<GasStation[]>([]);
   const libraryRef = useRef<GasStation[]>([]);
   const dollarRef = useRef<GasStation[]>([]);
-  const bankRef = useRef<GasStation[]>([]);
+  const bankRef = useRef<GasStation[]>([]); const casinoRef = useRef<GasStation[]>([]);
   const railroadRef = useRef<GasStation[]>([]);
   const subwayRef = useRef<GasStation[]>([]);
   const trailerRef = useRef<GasStation[]>([]);
@@ -221,7 +221,7 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, railroads, subways, trailerParks, busStations, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
           const bigBuildings = buildings.filter((b) => {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
@@ -326,7 +326,7 @@ export const StreetBoard: React.FC = () => {
             }
             if (!moved) break;
           }
-          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,pharmacies,bars,clubs,hotels,motels,banks,dollarStores,groceries,malls,carLots,hospitals,prisons,schools,colleges,libraries]) for (const g of l) { g.x = Math.round(g.x/48)*48; g.y = Math.round(g.y/48)*48; }
+          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,pharmacies,bars,clubs,hotels,motels,banks, casinos,dollarStores,groceries,malls,carLots,hospitals,prisons,schools,colleges,libraries]) for (const g of l) { g.x = Math.round(g.x/48)*48; g.y = Math.round(g.y/48)*48; }
           clearOfStreets(gasStations, 34, roads); clearOfStreets(prisons, 64, roads); clearOfStreets(hospitals, 58, roads); clearOfStreets(groceries, 64, roads); clearOfStreets(carLots, 58, roads); clearOfStreets(malls, 58, roads); clearOfStreets(motels, 50, roads); clearOfStreets(hotels, 50, roads); clearOfStreets(bars, 38, roads); clearOfStreets(clubs, 38, roads); clearOfStreets(airports, 64, roads); clearOfStreets(schools, 58, roads); clearOfStreets(colleges, 64, roads); clearOfStreets(stadiums, 80, roads); clearOfStreets(libraries, 58, roads); clearOfStreets(dollarStores, 46, roads); clearOfStreets(banks, 50, roads);
           for (const l of [whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, fireStations, pharmacies]) clearOfStreets(l, 38, roads);
           }
@@ -356,7 +356,7 @@ export const StreetBoard: React.FC = () => {
               for (const [ox,oy] of [[0,0]] as const) {
                 if (nearestRoadPt(g.x+ox,g.y+oy,roads).d < 10 || nearestRoadPt(g.x+ox,g.y+oy,railways).d < 16) { bad=true; break; } }
               if (bad) l.splice(i,1); } }
-          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
+          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; casinoRef.current = casinos; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
@@ -1817,6 +1817,18 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = '#ffffff';
         }
       }
+      // Casino on every casino in the world
+      const casinoImg = images.get('casino');
+      if (casinoImg && casinoImg.complete && !undergroundRef.current) {
+        for (const g of casinoRef.current) {
+          const size = Math.max(44 * pxPerM, 60);
+          const [sx, sy] = toScreen(g.x, g.y);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          ctx.save(); ctx.translate(sx, sy); ctx.rotate(0);
+          ctx.drawImage(casinoImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        }
+      }
       // Bank on every bank
       const bankImg = images.get('bank');
       if (bankImg && bankImg.complete) {
@@ -2427,7 +2439,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.135
+        OpenStreetMap · BUILD v2026.12.16.136
       </div>
     </div>
   );
