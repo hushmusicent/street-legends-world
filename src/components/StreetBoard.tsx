@@ -467,6 +467,26 @@ export const StreetBoard: React.FC = () => {
           }
           return false;
         };
+        const inWater = (x: number, y: number) => {
+          const nearRoad = roadsRef.current.some((line) => {
+            for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              const dx = x2 - x1; const dy = y2 - y1; const len2 = dx * dx + dy * dy || 1;
+              const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
+              if (Math.hypot(x - (x1 + dx * tt), y - (y1 + dy * tt)) < 12) return true;
+            }
+            return false;
+          });
+          if (nearRoad) return false; // bridge over water is fine
+          return terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (() => {
+            let ins = false; const poly = tt.polygon;
+            for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+              const [xi, yi] = poly[a]; const [xj, yj] = poly[b];
+              if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
+            }
+            return ins;
+          })());
+        };
         if (car.driving) {
           const gas = Math.max(-iy, inputRef.current.cross || pads.some((pad) => pad?.buttons[0]?.pressed) ? 1 : -1);
           const steer = ix;
@@ -481,10 +501,10 @@ export const StreetBoard: React.FC = () => {
           const ny = car.y + Math.sin(car.angle) * car.speed * dt;
           const fx = nx + Math.cos(car.angle) * 2.4; const fy = ny + Math.sin(car.angle) * 2.4;
           const hitVehicle = (x: number, y: number) => vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 9);
-          if (!inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy) && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
+          if (!inWater(nx, ny) && !inWater(fx, fy) && !inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy) && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
           else if (hitVehicle(nx, ny) || hitVehicle(fx, fy)) { car.speed = 0; }
-          else if (!inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
-          else if (!inAnyBuilding(car.x, ny)) { car.y = ny; car.speed *= 0.4; }
+          else if (!inWater(nx, car.y) && !inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
+          else if (!inWater(car.x, ny) && !inAnyBuilding(car.x, ny)) { car.y = ny; car.speed *= 0.4; }
           else car.speed = 0;
           hero.x = car.x; hero.y = car.y;
           viewRef.current.cx = car.x;
@@ -523,7 +543,7 @@ export const StreetBoard: React.FC = () => {
               return inside;
             });
           const walkable = (x: number, y: number) =>
-            !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
+            !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
@@ -2677,7 +2697,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.166
+        OpenStreetMap · BUILD v2026.12.17.167
       </div>
     </div>
   );
