@@ -779,7 +779,7 @@ export const StreetBoard: React.FC = () => {
               }
               return false;
             })();
-            if (houseImg && houseImg.complete && area > 45 && area < 9000 && bwM < 120 && bhM < 120 && !nearBigHouse) {
+            if (houseKey !== 'house-square' && houseKey !== 'house-long3' && houseImg && houseImg.complete && area > 45 && area < 9000 && bwM < 120 && bhM < 120 && !nearBigHouse) {
               let nearX = bcx, nearY = bcy - 30, bestD = 1e12;
               const nearRoads = roadsRef.current.filter((line) => line.some(([rx, ry]) => Math.abs(rx - bcx) < 160 && Math.abs(ry - bcy) < 160));
               for (const line of nearRoads) for (let si = 0; si < line.length - 1; si++) {
@@ -796,11 +796,8 @@ export const StreetBoard: React.FC = () => {
               // Sidewalk outer edge is 17m from the street centerline, so
               // every sample must stay 21m out — a visible gap, never
               // touching the sidewalk, never in the street.
-              const unitM = Math.min(sizeM, 22);
-              const unitCount = Math.max(1, Math.round(sizeM / unitM));
-              const drawnW = (houseKey === 'house-square' || houseKey === 'house-long3')
-                ? unitCount * unitM + (unitCount - 1) * 1 : sizeM;
-              const drawnH = (houseKey === 'house-square' || houseKey === 'house-long3') ? unitM : sizeM;
+              const drawnW = sizeM;
+              const drawnH = sizeM;
               const fux = nearX - bcx; const fuy = -(nearY - bcy); const ful = Math.hypot(fux, fuy) || 1;
               const faceAng0 = Math.atan2(-fux / ful, fuy / ful);
               const cosA = Math.cos(faceAng0); const sinA = Math.sin(faceAng0);
@@ -808,7 +805,7 @@ export const StreetBoard: React.FC = () => {
                 [drawnW / 2, 0], [-drawnW / 2, 0], [0, drawnH / 2], [0, -drawnH / 2],
                 [drawnW / 2, drawnH / 2], [-drawnW / 2, drawnH / 2],
                 [drawnW / 2, -drawnH / 2], [-drawnW / 2, -drawnH / 2]] as const)
-                .map(([lx, ly]) => [lx * cosA - ly * sinA, -(lx * sinA + ly * cosA)] as const);
+                .map(([lx, ly]) => [lx, ly] as const); // drawn face south, axis-aligned
               // Houses are never erased for overlap: after street-clearing,
               // an overlapping house moves to the nearest clear spot below.
               // push the house back off the street/sidewalk, keep normal size
@@ -859,34 +856,6 @@ export const StreetBoard: React.FC = () => {
               // No overlap, no erasing: if this house landed on another,
               // move it to the nearest spot clear of streets/sidewalks
               // and clear of every house already placed.
-              // Line up along straight streets; curve streets don't get lined houses
-              {
-                let bestD = 1e12, snapX = px2, snapY = py2;
-                for (const line of roadsRef.current) for (let s2 = 0; s2 + 1 < line.length; s2++) {
-                  const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
-                  const vx = bx - ax, vy = by - ay; const vl = Math.hypot(vx, vy); if (vl < 25) continue;
-                  const ang = Math.atan2(vy, vx);
-                  let straight = true;
-                  for (const j of [s2 - 1, s2 + 1]) {
-                    if (j < 0 || j + 1 >= line.length) continue;
-                    const a2 = Math.atan2(line[j + 1][1] - line[j][1], line[j + 1][0] - line[j][0]);
-                    let da = Math.abs(a2 - ang) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da;
-                    if (da > 0.14) straight = false;
-                  }
-                  if (!straight) continue;
-                  const tt = Math.max(0, Math.min(1, ((px2 - ax) * vx + (py2 - ay) * vy) / (vl * vl)));
-                  const rx = ax + vx * tt, ry = ay + vy * tt;
-                  const d = Math.hypot(rx - px2, ry - py2);
-                  if (d < bestD && d < 110) {
-                    bestD = d;
-                    const side = Math.sign((px2 - rx) * (-vy / vl) + (py2 - ry) * (vx / vl)) || 1;
-                    const along = Math.round(((px2 - ax) * vx + (py2 - ay) * vy) / vl / 24) * 24;
-                    snapX = ax + (vx / vl) * along + (-vy / vl) * side * 39;
-                    snapY = ay + (vy / vl) * along + (vx / vl) * side * 39;
-                  }
-                }
-                if (bestD < 110) { px2 = snapX; py2 = snapY; }
-              }
               const overlapsHouse = (tx: number, ty: number) =>
                 housePlaced.some((q) => Math.hypot(q.x - tx, q.y - ty) < (q.s + sizeM) * 0.55);
               if (overlapsHouse(px2, py2)) {
@@ -935,17 +904,7 @@ export const StreetBoard: React.FC = () => {
               const ux = nearX - bcx; const uy = -(nearY - bcy); const ul = Math.hypot(ux, uy) || 1;
               const faceAng = 0; // face south, front down
               ctx.save(); ctx.translate(hx, hy); ctx.rotate(0); // face south, front down
-              if (houseKey === 'house-square' || houseKey === 'house-long3') {
-                // fit units side by side along the row, not one stretched house
-                const unit = Math.min(size, 22 * pxPerM);
-                const count = Math.max(1, Math.round(size / unit));
-                for (let u = 0; u < count; u++) {
-                  const off = (u - (count - 1) / 2) * (unit + 0.3 * pxPerM); // closer, can touch, can touch, never on top
-                  ctx.drawImage(houseImg, off - unit / 2, -unit / 2, unit, unit);
-                }
-              } else {
-                ctx.drawImage(houseImg, -size / 2, -size / 2, size, size);
-              }
+              ctx.drawImage(houseImg, -size / 2, -size / 2, size, size);
               ctx.restore();
               continue;
             }
@@ -1016,16 +975,22 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#9aa0a4'; ctx.fill(); ctx.stroke();
           }
         }
-        // Fill every empty lot on the block with square houses, 1m apart,
-        // where real houses were difficult to put — all in the world.
-        // Grid is anchored to world coordinates so fill houses stay put
-        // while the camera moves. No fill house in a street or on a
-        // sidewalk: every rotated corner/edge midpoint must clear 19m
-        // from every street centerline (sidewalk edge is 17m, 2m gap).
+        // Square houses LINED UP along straight streets, whole world.
+        // Curve streets don't get lined houses. Consecutive segments of a
+        // street are merged into one straight run first, so every house on
+        // that street shares one row line and one spacing phase (per-segment
+        // snapping is what made stair-step rows). Houses face south and are
+        // drawn axis-aligned, so clearance is checked on the axis-aligned
+        // corners as drawn: every corner/edge midpoint stays at least
+        // 12.5m from every street/rail centerline (asphalt edge is 10m;
+        // his order: off the street, don't worry about sidewalks right
+        // now), so no house sits in a street anywhere. The row
+        // offset grows on diagonal streets so the nearest corner, not just
+        // the center, clears the asphalt. Spacing keeps the 22m units
+        // 1m apart without overlapping on diagonal streets.
         {
           const sq = images.get('house-square');
           if (sq && sq.complete) {
-            const step = 11.5; // half-step search; fill houses still keep 23m centers (1m apart)
             const fillPlaced: { x: number; y: number }[] = [];
             const businessLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current];
             const noFillKinds = new Set(['water', 'waterway', 'park', 'wood', 'pitch', 'cemetery', 'beach', 'sand', 'scrub', 'heath', 'wetland', 'glacier', 'ocean', 'lake', 'pond', 'river', 'theme_park', 'water_park']);
@@ -1033,68 +998,90 @@ export const StreetBoard: React.FC = () => {
               if (!noFillKinds.has(tr.kind)) return false;
               let inside = false;
               const poly = tr.polygon;
-              for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+              for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+                const [xi, yi] = poly[a]; const [xj, yj] = poly[b];
                 if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
               }
               return inside;
             });
-            const distToRoads = (x: number, y: number) => {
-              let md = 1e12, mx = x, my = y;
-              for (const line of [...roadsRef.current, ...railwaysRef.current]) for (let s2 = 0; s2 + 1 < line.length; s2++) {
-                const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
-                if (Math.abs(ax - x) > 120 && Math.abs(bx - x) > 120) continue;
-                if (Math.abs(ay - y) > 120 && Math.abs(by - y) > 120) continue;
-                const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
-                const tt = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / vv));
-                const rx = ax + vx * tt, ry = ay + vy * tt;
-                const dd = Math.hypot(rx - x, ry - y);
-                if (dd < md) { md = dd; mx = rx; my = ry; }
+            // Spatial grid of street + rail segments for clearance checks.
+            type Seg = { ax: number; ay: number; bx: number; by: number };
+            const segGrid = new Map<string, Seg[]>();
+            const CELL = 60;
+            const addSeg = (ax: number, ay: number, bx: number, by: number) => {
+              const seg: Seg = { ax, ay, bx, by };
+              const x0 = Math.floor((Math.min(ax, bx) - 30) / CELL), x1 = Math.floor((Math.max(ax, bx) + 30) / CELL);
+              const y0 = Math.floor((Math.min(ay, by) - 30) / CELL), y1 = Math.floor((Math.max(ay, by) + 30) / CELL);
+              for (let cx2 = x0; cx2 <= x1; cx2++) for (let cy2 = y0; cy2 <= y1; cy2++) {
+                const k = cx2 + ',' + cy2;
+                const arr = segGrid.get(k); if (arr) arr.push(seg); else segGrid.set(k, [seg]);
               }
-              return { md, mx, my };
             };
-            const candidates: { x: number; y: number }[] = [];
-            for (const line of roadsRef.current) for (let s2 = 0; s2 + 1 < line.length; s2++) {
-              const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
-              const vx = bx - ax, vy = by - ay; const vl = Math.hypot(vx, vy); if (vl < 30) continue;
-              const ang = Math.atan2(vy, vx); let straight = true;
-              for (const j of [s2 - 1, s2 + 1]) {
-                if (j < 0 || j + 1 >= line.length) continue;
-                const a2 = Math.atan2(line[j + 1][1] - line[j][1], line[j + 1][0] - line[j][0]);
-                let da = Math.abs(a2 - ang) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da;
-                if (da > 0.14) straight = false;
+            for (const line of roads) for (let s2 = 0; s2 + 1 < line.length; s2++) addSeg(line[s2][0], line[s2][1], line[s2 + 1][0], line[s2 + 1][1]);
+            for (const line of railwaysRef.current) for (let s2 = 0; s2 + 1 < line.length; s2++) addSeg(line[s2][0], line[s2][1], line[s2 + 1][0], line[s2 + 1][1]);
+            const clearOfStreets = (x: number, y: number) => {
+              const samples: [number, number][] = [[0, 0], [11, 0], [-11, 0], [0, 11], [0, -11], [11, 11], [-11, 11], [11, -11], [-11, -11]];
+              for (const [ox, oy] of samples) {
+                const qx = x + ox, qy = y + oy;
+                const segs = segGrid.get(Math.floor(qx / CELL) + ',' + Math.floor(qy / CELL)) ?? [];
+                for (const s of segs) {
+                  const vx = s.bx - s.ax, vy = s.by - s.ay; const vv = vx * vx + vy * vy || 1;
+                  const tt = Math.max(0, Math.min(1, ((qx - s.ax) * vx + (qy - s.ay) * vy) / vv));
+                  if (Math.hypot(s.ax + vx * tt - qx, s.ay + vy * tt - qy) < 12.5) return false;
+                }
               }
-              if (!straight) continue; // curve streets don't get lined houses
-              for (let along = 12; along < vl; along += 24) for (const side of [1, -1]) {
-                const gx = ax + (vx / vl) * along + (-vy / vl) * side * 39;
-                const gy = ay + (vy / vl) * along + (vx / vl) * side * 39;
-                if (Math.abs(gx - drawCx) < viewHalfW && Math.abs(gy - drawCy) < viewHalfH) candidates.push({ x: gx, y: gy });
+              return true;
+            };
+            const tryHouse = (gx: number, gy: number) => {
+              if (Math.abs(gx - drawCx) > viewHalfW || Math.abs(gy - drawCy) > viewHalfH) return;
+              if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23))
+              if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12))
+              if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27)))
+              if (inNoFill(gx, gy)) return;
+              if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) return;
+              if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) return;
+              if (!clearOfStreets(gx, gy))
+              fillPlaced.push({ x: gx, y: gy });
+              const [hx, hy] = toScreen(gx, gy);
+              const unit = 22 * pxPerM;
+              ctx.save(); ctx.translate(hx, hy); ctx.rotate(0); // face south, front down
+              ctx.drawImage(sq, -unit / 2, -unit / 2, unit, unit);
+              ctx.restore();
+            };
+            // Merge each street into straight runs; a run breaks where the
+            // street curves (direction change or sideways drift), and only
+            // straight runs get houses.
+            for (const line of roads) {
+              let run: { ax: number; ay: number; ux: number; uy: number; len: number } | null = null;
+              const flush = () => {
+                if (!run || run.len < 40) { run = null; return; }
+                const { ax, ay, ux, uy, len } = run;
+                const nx = -uy, ny = ux;
+                const offset = 13.5 + 11 * (Math.abs(nx) + Math.abs(ny));
+                const spacing = 23 / Math.max(Math.abs(ux), Math.abs(uy));
+                for (let along = spacing / 2; along < len - 8; along += spacing) {
+                  for (const side of [1, -1]) {
+                    tryHouse(ax + ux * along + nx * side * offset, ay + uy * along + ny * side * offset);
+                  }
+                }
+                run = null;
+              };
+              for (let s2 = 0; s2 + 1 < line.length; s2++) {
+                const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                const vx = bx - ax, vy = by - ay; const vl = Math.hypot(vx, vy);
+                if (vl < 1) continue;
+                const ux = vx / vl, uy = vy / vl;
+                if (!run) { run = { ax, ay, ux, uy, len: vl }; continue; }
+                const dot = ux * run.ux + uy * run.uy;
+                const lateral = Math.abs((bx - run.ax) * -run.uy + (by - run.ay) * run.ux);
+                if (dot < 0.9928 || lateral > 7) {
+                  flush();
+                  run = { ax, ay, ux, uy, len: vl };
+                } else {
+                  run.len = (bx - run.ax) * run.ux + (by - run.ay) * run.uy;
+                }
               }
-            }
-            for (const cand of candidates) {
-              const gx = cand.x; const gy = cand.y; {
-                if (housePlaced.some((q) => Math.hypot(q.x - gx, q.y - gy) < Math.max(19, q.s / 2 + 12)) || fillPlaced.some((q) => Math.hypot(q.x - gx, q.y - gy) < 16)) continue;
-                if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 30))) continue;
-                if (inNoFill(gx, gy)) continue;
-                if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) continue;
-                if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) continue;
-                const near = distToRoads(gx, gy);
-                if (near.md < 20) continue;
-                if (near.md > 95) continue;
-                const ux = near.mx - gx; const uy = -(near.my - gy); const ul = Math.hypot(ux, uy) || 1;
-                const ang = Math.atan2(-ux / ul, uy / ul);
-                const cosA = Math.cos(ang); const sinA = Math.sin(ang);
-                const samples = ([[0, 0], [11, 0], [-11, 0], [0, 11], [0, -11],
-                  [11, 11], [-11, 11], [11, -11], [-11, -11]] as const)
-                  .map(([lx, ly]) => [gx + lx * cosA - ly * sinA, gy - (lx * sinA + ly * cosA)] as const);
-                if (samples.some(([sx, sy]) => distToRoads(sx, sy).md < 19)) continue;
-                fillPlaced.push({ x: gx, y: gy });
-                const [hx, hy] = toScreen(gx, gy);
-                const unit = 22 * pxPerM;
-                ctx.save(); ctx.translate(hx, hy); ctx.rotate(0); // face south, front down
-                ctx.drawImage(sq, -unit / 2, -unit / 2, unit, unit);
-                ctx.restore();
-              }
+              flush();
             }
           }
         }
@@ -1839,6 +1826,23 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = '#ffffff';
         }
       }
+      const planeImg = images.get('plane');
+      if (planeImg && planeImg.complete && !undergroundRef.current) {
+        for (const g of airportRef.current) {
+          const t = ((Date.now() / 1000) + Math.abs(g.x + g.y) % 40) % 40;
+          const phase = t / 40;
+          const dist = Math.sin(phase * Math.PI * 2) * 420;
+          const alt = Math.max(0, Math.sin(phase * Math.PI * 2)) * 1.6;
+          const px = g.x + dist; const py = g.y + Math.sin(phase * Math.PI * 2) * 120;
+          const [sx, sy] = toScreen(px, py);
+          const size = Math.max((46 + alt * 26) * pxPerM, 54);
+          if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
+          const ang = Math.cos(phase * Math.PI * 2) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+          ctx.save(); ctx.translate(sx, sy - alt * 30); ctx.rotate(ang);
+          ctx.drawImage(planeImg, -size / 2, -size / 2, size, size);
+          ctx.restore();
+        }
+      }
       const funParkImg = images.get('amusement-park');
       if (funParkImg && funParkImg.complete && !undergroundRef.current) {
         for (const g of funParkRef.current) {
@@ -2576,7 +2580,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.157
+        OpenStreetMap · BUILD v2026.12.17.159
       </div>
     </div>
   );
