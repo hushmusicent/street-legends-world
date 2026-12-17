@@ -17,7 +17,7 @@ let tileTemplate: string | null = null;
 export interface StreetLabel { name: string; x: number; y: number; angle: number }
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface Terrain { polygon: number[][]; kind: string }
-export interface GasStation { x: number; y: number; name: string }
+export interface GasStation { x: number; y: number; name: string; r?: number }
 export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[]; policeStations: GasStation[]; prisons: GasStation[]; hospitals: GasStation[]; fireStations: GasStation[]; groceries: GasStation[]; pharmacies: GasStation[]; carLots: GasStation[]; malls: GasStation[]; motels: GasStation[]; hotels: GasStation[]; bars: GasStation[]; clubs: GasStation[]; airports: GasStation[]; schools: GasStation[]; colleges: GasStation[]; stadiums: GasStation[]; soccers: GasStation[]; arenas: GasStation[]; ballparks: GasStation[]; funParks: GasStation[]; libraries: GasStation[]; dollarStores: GasStation[]; banks: GasStation[]; casinos: GasStation[]; railroads: GasStation[]; subways: GasStation[]; trailerParks: GasStation[]; busStations: GasStation[]; subwayLines: number[][][]; railways: number[][][]; terrain: Terrain[] }
 const tileCache = new Map<string, WorldStreets>();
 
@@ -188,7 +188,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
             for (let i = 0; i < layer.length; i++) {
               const feature = layer.feature(i);
               const cls = String(feature.properties.class ?? '');
-              if ((cls === 'rail' && !['subway','light_rail','tram','monorail'].includes(String(feature.properties.subclass ?? ''))) || (cls === 'transit' && String(feature.properties.subclass ?? '') === 'subway')) {
+              if ((cls === 'rail' && !['subway','light_rail','tram','monorail','roller_coaster'].includes(String(feature.properties.subclass ?? ''))) || (cls === 'transit' && String(feature.properties.subclass ?? '') === 'subway')) {
                 const geo = feature.toGeoJSON(tx, ty, TILE_Z);
                 const lines = geo.geometry.type === 'LineString' ? [geo.geometry.coordinates] : geo.geometry.type === 'MultiLineString' ? geo.geometry.coordinates : [];
                 for (const line of lines) (cls === 'transit' ? tileSubwayLines : tileRailways).push((line as number[][]).map(([lng, lat]) => [(lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180), (lat - origin.lat) * 110540]));
@@ -260,13 +260,21 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               }
             }
           }
-          for (const layerName of ['landcover', 'landuse', 'water']) {
+          for (const layerName of ['landcover', 'landuse', 'water', 'park']) {
             const tLayer = tile.layers[layerName];
             if (!tLayer) continue;
             for (let i = 0; i < tLayer.length; i++) {
               const feature = tLayer.feature(i);
-              const kind = layerName === 'water' ? 'water' : String(feature.properties.class ?? '');
+              const rawKind = layerName === 'water' ? 'water' : String(feature.properties.class ?? '');
+              // Amusement/theme park land is a landuse (or park) polygon
+              // classed theme_park, with no name on it — that polygon is
+              // the park grounds. Keep it (and water_park grounds) as
+              // terrain so the sprite can sit on its center and houses
+              // stay off the grounds. Other park-layer polygons are
+              // already covered by landuse/landcover, so skip them here.
+              const kind = rawKind === 'amusement_park' ? 'theme_park' : rawKind;
               if (!kind) continue;
+              if (layerName === 'park' && kind !== 'theme_park' && kind !== 'water_park') continue;
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
               const polys = geo.geometry.type === 'Polygon' ? [geo.geometry.coordinates]
                 : geo.geometry.type === 'MultiPolygon' ? geo.geometry.coordinates : [];
@@ -746,10 +754,18 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
             for (let i = 0; i < poiLayer.length; i++) {
               const feature = poiLayer.feature(i);
               const name = String(feature.properties.name ?? '');
-              if (!(String(feature.properties.subclass ?? '') === 'theme_park' || /amusement|theme park/i.test(name))) continue;
+              const fsub = String(feature.properties.subclass ?? '');
+              const fcls = String(feature.properties.class ?? '');
+              if (!(fsub === 'theme_park' || fcls === 'theme_park' || fsub === 'amusement_park' || fcls === 'amusement_park' || /amusement park|theme park/i.test(name))) continue;
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
-              if (geo.geometry.type !== 'Point') continue;
-              const [lng, lat] = geo.geometry.coordinates as number[];
+              let lngLat: number[] | null = null;
+              if (geo.geometry.type === 'Point') lngLat = geo.geometry.coordinates as number[];
+              else if (geo.geometry.type === 'Polygon' || geo.geometry.type === 'MultiPolygon') {
+                const ring = (geo.geometry.type === 'Polygon' ? geo.geometry.coordinates[0] : geo.geometry.coordinates[0][0]) as number[][];
+                lngLat = [ring.reduce((s,c)=>s+c[0],0)/ring.length, ring.reduce((s,c)=>s+c[1],0)/ring.length];
+              }
+              if (!lngLat) continue;
+              const [lng, lat] = lngLat;
               const wx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
               const wy = (lat - origin.lat) * 110540;
               if (tileFunPark.some((g) => Math.hypot(g.x - wx, g.y - wy) < 200)) continue;
@@ -899,5 +915,107 @@ if (poiLayer) {
     }
   }
   await Promise.all(jobs);
-  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, subwayLines, railways, terrain };
+  // Amusement/theme parks: one sprite per park, on the center of its
+  // real grounds. The grounds come in as theme_park landuse polygons,
+  // clipped into pieces by tile borders, so cluster the pieces whose
+  // bounds touch and take the area-weighted center of the whole park.
+  // POI pins for the same park (a big park can carry two pins, neither
+  // at its center) fold into that one sprite. A park with a pin but no
+  // grounds polygon keeps its pin. r = house-suppression radius: small
+  // when the grounds polygon itself does the suppressing, trailer-park
+  // sized (260m) when only a pin marks the park.
+  const finalFunParks: GasStation[] = [];
+  {
+    interface ParkRing { ring: number[][]; minX: number; maxX: number; minY: number; maxY: number; area: number; cx: number; cy: number }
+    const rings: ParkRing[] = [];
+    for (const t of terrain) {
+      if (t.kind !== 'theme_park' || t.polygon.length < 3) continue;
+      let a2 = 0, cx = 0, cy = 0;
+      let minX = 1e12, maxX = -1e12, minY = 1e12, maxY = -1e12;
+      for (let i = 0; i < t.polygon.length; i++) {
+        const [x1, y1] = t.polygon[i];
+        const [x2, y2] = t.polygon[(i + 1) % t.polygon.length];
+        const cr = x1 * y2 - x2 * y1;
+        a2 += cr; cx += (x1 + x2) * cr; cy += (y1 + y2) * cr;
+        if (x1 < minX) minX = x1; if (x1 > maxX) maxX = x1;
+        if (y1 < minY) minY = y1; if (y1 > maxY) maxY = y1;
+      }
+      const area = Math.abs(a2) / 2;
+      if (area < 50 || a2 === 0) continue;
+      rings.push({ ring: t.polygon, minX, maxX, minY, maxY, area, cx: cx / (3 * a2), cy: cy / (3 * a2) });
+    }
+    const used = new Array(rings.length).fill(false);
+    const consumed = new Set<GasStation>();
+    for (let i = 0; i < rings.length; i++) {
+      if (used[i]) continue;
+      const cluster = [i]; used[i] = true;
+      for (let q = 0; q < cluster.length; q++) {
+        const a = rings[cluster[q]];
+        for (let j = 0; j < rings.length; j++) {
+          if (used[j]) continue;
+          const b = rings[j];
+          if (a.minX - 25 <= b.maxX && b.minX - 25 <= a.maxX && a.minY - 25 <= b.maxY && b.minY - 25 <= a.maxY) {
+            used[j] = true; cluster.push(j);
+          }
+        }
+      }
+      let area = 0, cx = 0, cy = 0;
+      let minX = 1e12, maxX = -1e12, minY = 1e12, maxY = -1e12;
+      for (const j of cluster) {
+        const r = rings[j];
+        area += r.area; cx += r.cx * r.area; cy += r.cy * r.area;
+        minX = Math.min(minX, r.minX); maxX = Math.max(maxX, r.maxX);
+        minY = Math.min(minY, r.minY); maxY = Math.max(maxY, r.maxY);
+      }
+      // A small separate parcel of park land (a lot across the road)
+      // is not its own amusement park; its pin, if any, still places.
+      if (area < 12000) continue;
+      cx /= area; cy /= area;
+      let name = 'Amusement Park'; let bestD = Infinity;
+      for (const g of funParks) {
+        const inBounds = g.x >= minX - 120 && g.x <= maxX + 120 && g.y >= minY - 120 && g.y <= maxY + 120;
+        const d = Math.hypot(g.x - cx, g.y - cy);
+        if (!inBounds && d >= 600) continue;
+        consumed.add(g);
+        if (d < bestD && g.name) { bestD = d; name = g.name; }
+      }
+      if (finalFunParks.some((g) => Math.hypot(g.x - cx, g.y - cy) < 200)) continue;
+      finalFunParks.push({ x: cx, y: cy, name, r: 70 });
+    }
+    for (const g of funParks) {
+      if (consumed.has(g)) continue;
+      if (finalFunParks.some((o) => Math.hypot(o.x - g.x, o.y - g.y) < 200)) continue;
+      finalFunParks.push({ x: g.x, y: g.y, name: g.name, r: 260 });
+    }
+  }
+  for (const g of finalFunParks) {
+    let best = 1e12, bx = g.x, by = g.y;
+    for (const line of roads) for (let i = 0; i + 1 < line.length; i++) {
+      const [ax, ay] = line[i]; const [cx2, cy2] = line[i + 1];
+      if (Math.abs(ax - g.x) > 900 && Math.abs(cx2 - g.x) > 900) continue;
+      if (Math.abs(ay - g.y) > 900 && Math.abs(cy2 - g.y) > 900) continue;
+      const vx = cx2 - ax, vy = cy2 - ay; const vv = vx * vx + vy * vy || 1;
+      const tt = Math.max(0, Math.min(1, ((g.x - ax) * vx + (g.y - ay) * vy) / vv));
+      const rx = ax + vx * tt, ry = ay + vy * tt;
+      const d = Math.hypot(rx - g.x, ry - g.y);
+      if (ry < g.y && d < best) { best = d; bx = rx; by = ry; }
+    }
+    if (best > 70 && best < 900) {
+      const move = best - 42;
+      g.x += ((bx - g.x) / best) * move;
+      g.y += ((by - g.y) / best) * move;
+      g.x -= 55; g.y += 45; // northwest up the street, in the grass
+    }
+  }
+  const parkGrounds = terrain.filter((tr) => tr.kind === 'theme_park' || tr.kind === 'water_park');
+  const inPark = (x: number, y: number) => parkGrounds.some((tr) => {
+    let inside = false; const poly = tr.polygon;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+    }
+    return inside;
+  });
+  const cleanRailways = railways.map((line) => line.filter(([x, y]) => !inPark(x, y))).filter((line) => line.length > 1);
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, ballparks, funParks: finalFunParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, subwayLines, railways: cleanRailways, terrain };
 }

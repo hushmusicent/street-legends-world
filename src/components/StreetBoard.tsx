@@ -129,9 +129,9 @@ export const StreetBoard: React.FC = () => {
   const intersectionsRef = useRef<{ roads: number[][][]; list: { x: number; y: number; arms: { dx: number; dy: number }[] }[] } | null>(null);
   const busStateRef = useRef(new Map<string, { pos: number; dir: number; dwell: number }>());
   const lastFrameRef = useRef(0);
-  const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number } | null>(null);
+  const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number; funParks: number } | null>(null);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, punchAt: 0 });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, punchAt: 0, jumpAt: 0, xWas: false });
   const carRef = useRef({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false });
   const promptRef = useRef<HTMLDivElement | null>(null);
   const loadRef = useRef<HTMLDivElement | null>(null);
@@ -411,10 +411,13 @@ export const StreetBoard: React.FC = () => {
           if (pad.buttons[15]?.pressed) ix = 1;
           if (pad.buttons[12]?.pressed) iy = -1;
           if (pad.buttons[13]?.pressed) iy = 1;
-          if (pad.buttons[2]?.pressed || pad.buttons[7]?.pressed) run = true; // Square / R2
+          if (pad.buttons[2]?.pressed || pad.buttons[7]?.pressed || pad.buttons[10]?.pressed) run = true; // Square / R2 / L3
         if (pad.buttons[1]?.pressed && !inputRef.current.circle) { inputRef.current.circle = true; inputRef.current.punchAt = performance.now(); }
         if (!pad.buttons[1]?.pressed && inputRef.current.circle) inputRef.current.circle = false;
         }
+        const xPad = pads.some((pad) => pad?.buttons[0]?.pressed); // X = jump (on foot)
+        if (xPad && !inputRef.current.xWas && !carRef.current.driving) inputRef.current.jumpAt = performance.now();
+        inputRef.current.xWas = xPad;
         const r3 = pads.some((pad) => pad?.buttons[11]?.pressed); // R3 zoom steps
         if (r3 && !(draw as any)._r3Was) {
           const step = (((draw as any)._zoomStep ?? 0) + 1) % 4;
@@ -459,7 +462,7 @@ export const StreetBoard: React.FC = () => {
             }
             if (inside) return true;
           }
-          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
+          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
             for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 13) return true;
           }
           return false;
@@ -520,7 +523,7 @@ export const StreetBoard: React.FC = () => {
               return inside;
             });
           const walkable = (x: number, y: number) =>
-            !inBuilding(x, y) && !inAnyBuilding(x, y) && !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7);
+            !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
@@ -598,6 +601,7 @@ export const StreetBoard: React.FC = () => {
           water: '#3a7bd5', river: '#3a7bd5', lake: '#3a7bd5', pond: '#4a8bd8', ocean: '#2f6fc4',
           scrub: '#8a9a5c', heath: '#9a8a6a', quarry: '#a39a8c', landfill: '#9a8f7a',
           railway: '#8f8a7c', military: '#a89a7a', beach: '#e8d9a8',
+          theme_park: '#86b364', water_park: '#7fc4bd',
         };
         const viewHalfW = w / 2 / pxPerM + 60;
         const viewHalfH = h / 2 / pxPerM + 60;
@@ -683,6 +687,30 @@ export const StreetBoard: React.FC = () => {
         // real building (Google Earth reference look): real shape, real
         // height, facade windows, parapet roof, AC units. No layers.
         const housePlaced: { x: number; y: number; s: number }[] = [];
+        // Amusement/theme park grounds (theme_park + water_park land):
+        // no houses on the grounds, and none crowding the park sprite.
+        const parkGrounds = terrainRef.current
+          .filter((t) => t.kind === 'theme_park' || t.kind === 'water_park')
+          .map((t) => {
+            let minX = 1e12, maxX = -1e12, minY = 1e12, maxY = -1e12;
+            for (const [x, y] of t.polygon) {
+              if (x < minX) minX = x; if (x > maxX) maxX = x;
+              if (y < minY) minY = y; if (y > maxY) maxY = y;
+            }
+            return { polygon: t.polygon, minX, maxX, minY, maxY };
+          });
+        const inParkGrounds = (x: number, y: number) => parkGrounds.some((t) => {
+          if (x < t.minX || x > t.maxX || y < t.minY || y > t.maxY) return false;
+          let inside = false;
+          const poly = t.polygon;
+          for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+            if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+          }
+          return inside;
+        });
+        const nearFunPark = (x: number, y: number) =>
+          funParkRef.current.some((g) => Math.hypot(g.x - x, g.y - y) < (g.r ?? 260));
         // Larger 1-level footprints, gridded: a small footprint right behind
         // one of these is a garage (gets nothing); a small footprint on its
         // own is a real small house (Tokyo/Paris) and keeps its design.
@@ -720,7 +748,7 @@ export const StreetBoard: React.FC = () => {
           if (prisonRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 56)) continue;
           // remove the old map building under/around any placed sprite
           let underSprite = false;
-          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
+          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
             for (const g of list) {
               if (Math.abs(g.x - bcx) > 160 || Math.abs(g.y - bcy) > 160) continue;
               if (b.polygon.some(([x, y]) => Math.hypot(g.x - x, g.y - y) < 42)) { underSprite = true; break; }
@@ -730,7 +758,7 @@ export const StreetBoard: React.FC = () => {
           if (underSprite && b.height < 15) continue;
           // 1 LEVEL houses: real footprint height under 5.5m, house-size footprint
           const bizCount = [gasRef,whackRef,burgerRef,tacoRef,dizzyRef,pizzaRef,cfkRef,dinerRef,gasEatRef,policeRef,fireRef,pharmacyRef,barRef,clubRef,hotelRef,motelRef,bankRef,dollarRef,groceryRef,mallRef,carLotRef].reduce((n,r)=>n+r.current.filter((g)=>Math.hypot(g.x-bcx,g.y-bcy)<100).length,0);
-          if ((b.height < 11.5 || b.height >= 15) && bizCount <= 2 && !trailerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 260) && !busRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 90)) {
+          if ((b.height < 11.5 || b.height >= 15) && bizCount <= 2 && !trailerRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 260) && !busRef.current.some((g) => Math.hypot(g.x - bcx, g.y - bcy) < 90) && !inParkGrounds(bcx, bcy) && !nearFunPark(bcx, bcy)) {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             const bwM = Math.max(...xs) - Math.min(...xs); const bhM = Math.max(...ys) - Math.min(...ys);
             const area = bwM * bhM;
@@ -831,7 +859,34 @@ export const StreetBoard: React.FC = () => {
               // No overlap, no erasing: if this house landed on another,
               // move it to the nearest spot clear of streets/sidewalks
               // and clear of every house already placed.
-              px2 = Math.round(px2/48)*48; py2 = Math.round(py2/48)*48; // lined up, middle of block
+              // Line up along straight streets; curve streets don't get lined houses
+              {
+                let bestD = 1e12, snapX = px2, snapY = py2;
+                for (const line of roadsRef.current) for (let s2 = 0; s2 + 1 < line.length; s2++) {
+                  const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+                  const vx = bx - ax, vy = by - ay; const vl = Math.hypot(vx, vy); if (vl < 25) continue;
+                  const ang = Math.atan2(vy, vx);
+                  let straight = true;
+                  for (const j of [s2 - 1, s2 + 1]) {
+                    if (j < 0 || j + 1 >= line.length) continue;
+                    const a2 = Math.atan2(line[j + 1][1] - line[j][1], line[j + 1][0] - line[j][0]);
+                    let da = Math.abs(a2 - ang) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da;
+                    if (da > 0.14) straight = false;
+                  }
+                  if (!straight) continue;
+                  const tt = Math.max(0, Math.min(1, ((px2 - ax) * vx + (py2 - ay) * vy) / (vl * vl)));
+                  const rx = ax + vx * tt, ry = ay + vy * tt;
+                  const d = Math.hypot(rx - px2, ry - py2);
+                  if (d < bestD && d < 110) {
+                    bestD = d;
+                    const side = Math.sign((px2 - rx) * (-vy / vl) + (py2 - ry) * (vx / vl)) || 1;
+                    const along = Math.round(((px2 - ax) * vx + (py2 - ay) * vy) / vl / 24) * 24;
+                    snapX = ax + (vx / vl) * along + (-vy / vl) * side * 39;
+                    snapY = ay + (vy / vl) * along + (vx / vl) * side * 39;
+                  }
+                }
+                if (bestD < 110) { px2 = snapX; py2 = snapY; }
+              }
               const overlapsHouse = (tx: number, ty: number) =>
                 housePlaced.some((q) => Math.hypot(q.x - tx, q.y - ty) < (q.s + sizeM) * 0.55);
               if (overlapsHouse(px2, py2)) {
@@ -859,11 +914,11 @@ export const StreetBoard: React.FC = () => {
               let inStreet=false;
               for (const [ox,oy] of houseSamples) {
                 const qx=px2+ox, qy=py2+oy;
-                for (const line of nearRoads) for (let s2=0;s2+1<line.length && !inStreet;s2++) {
+                for (const line of roadsRef.current) for (let s2=0;s2+1<line.length && !inStreet;s2++) {
                   const [ax,ay]=line[s2]; const [bx,by]=line[s2+1];
                   const vx=bx-ax, vy=by-ay; const vv=vx*vx+vy*vy||1;
                   const tt=Math.max(0,Math.min(1,((qx-ax)*vx+(qy-ay)*vy)/vv));
-                  if (Math.hypot(ax+vx*tt-qx, ay+vy*tt-qy) < 21) inStreet=true; }
+                  if (Math.hypot(ax+vx*tt-qx, ay+vy*tt-qy) < 18) inStreet=true; }
                 if (inStreet) break;
               }
               if (inStreet) continue;
@@ -970,10 +1025,10 @@ export const StreetBoard: React.FC = () => {
         {
           const sq = images.get('house-square');
           if (sq && sq.complete) {
-            const step = 8; // half-step search; fill houses still keep 23m centers (1m apart)
+            const step = 11.5; // half-step search; fill houses still keep 23m centers (1m apart)
             const fillPlaced: { x: number; y: number }[] = [];
-            const businessLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, libraryRef.current, dollarRef.current, bankRef.current];
-            const noFillKinds = new Set(['water', 'waterway', 'park', 'wood', 'pitch', 'cemetery', 'beach', 'sand', 'scrub', 'heath', 'wetland', 'glacier', 'ocean', 'lake', 'pond', 'river']);
+            const businessLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current];
+            const noFillKinds = new Set(['water', 'waterway', 'park', 'wood', 'pitch', 'cemetery', 'beach', 'sand', 'scrub', 'heath', 'wetland', 'glacier', 'ocean', 'lake', 'pond', 'river', 'theme_park', 'water_park']);
             const inNoFill = (x: number, y: number) => terrainRef.current.some((tr) => {
               if (!noFillKinds.has(tr.kind)) return false;
               let inside = false;
@@ -986,7 +1041,7 @@ export const StreetBoard: React.FC = () => {
             });
             const distToRoads = (x: number, y: number) => {
               let md = 1e12, mx = x, my = y;
-              for (const line of [...roads, ...railwaysRef.current]) for (let s2 = 0; s2 + 1 < line.length; s2++) {
+              for (const line of [...roadsRef.current, ...railwaysRef.current]) for (let s2 = 0; s2 + 1 < line.length; s2++) {
                 const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
                 if (Math.abs(ax - x) > 120 && Math.abs(bx - x) > 120) continue;
                 if (Math.abs(ay - y) > 120 && Math.abs(by - y) > 120) continue;
@@ -998,14 +1053,31 @@ export const StreetBoard: React.FC = () => {
               }
               return { md, mx, my };
             };
-            const gx0 = Math.floor((drawCx - viewHalfW) / step) * step;
-            const gy0 = Math.floor((drawCy - viewHalfH) / step) * step;
-            for (let gx = gx0; gx < drawCx + viewHalfW; gx += step) {
-              for (let gy = gy0; gy < drawCy + viewHalfH; gy += step) {
+            const candidates: { x: number; y: number }[] = [];
+            for (const line of roadsRef.current) for (let s2 = 0; s2 + 1 < line.length; s2++) {
+              const [ax, ay] = line[s2]; const [bx, by] = line[s2 + 1];
+              const vx = bx - ax, vy = by - ay; const vl = Math.hypot(vx, vy); if (vl < 30) continue;
+              const ang = Math.atan2(vy, vx); let straight = true;
+              for (const j of [s2 - 1, s2 + 1]) {
+                if (j < 0 || j + 1 >= line.length) continue;
+                const a2 = Math.atan2(line[j + 1][1] - line[j][1], line[j + 1][0] - line[j][0]);
+                let da = Math.abs(a2 - ang) % Math.PI; if (da > Math.PI / 2) da = Math.PI - da;
+                if (da > 0.14) straight = false;
+              }
+              if (!straight) continue; // curve streets don't get lined houses
+              for (let along = 12; along < vl; along += 24) for (const side of [1, -1]) {
+                const gx = ax + (vx / vl) * along + (-vy / vl) * side * 39;
+                const gy = ay + (vy / vl) * along + (vx / vl) * side * 39;
+                if (Math.abs(gx - drawCx) < viewHalfW && Math.abs(gy - drawCy) < viewHalfH) candidates.push({ x: gx, y: gy });
+              }
+            }
+            for (const cand of candidates) {
+              const gx = cand.x; const gy = cand.y; {
                 if (housePlaced.some((q) => Math.hypot(q.x - gx, q.y - gy) < Math.max(19, q.s / 2 + 12)) || fillPlaced.some((q) => Math.hypot(q.x - gx, q.y - gy) < 16)) continue;
                 if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 30))) continue;
                 if (inNoFill(gx, gy)) continue;
                 if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) continue;
+                if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) continue;
                 const near = distToRoads(gx, gy);
                 if (near.md < 20) continue;
                 if (near.md > 95) continue;
@@ -1029,13 +1101,13 @@ export const StreetBoard: React.FC = () => {
         };
         // BAKE: paint terrain+streets+buildings once into a saved picture,
         // slide it while moving. Re-bake when camera nears edge / zoom / new tiles.
-        const BAKE_M = 420;
+        const BAKE_M = 900;
         const bake = bakeRef.current;
         let imgsReady = 0;
         images.forEach((im) => { if (im.complete && im.naturalWidth > 0) imgsReady++; });
         const bakeValid = bake && bake.pxPerM === pxPerM && bake.imgs === imgsReady &&
           bake.roads === roadsRef.current.length && bake.terrain === terrainRef.current.length &&
-          bake.buildings === buildingsRef.current.length &&
+          bake.buildings === buildingsRef.current.length && bake.funParks === funParkRef.current.length &&
           Math.abs(cx - bake.cx) * pxPerM < BAKE_M - 60 && Math.abs(cy - bake.cy) * pxPerM < BAKE_M - 60;
         if (!bakeValid) {
           const bc = document.createElement('canvas');
@@ -1047,7 +1119,7 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#b7ae94'; ctx.fillRect(0, 0, bc.width, bc.height);
             drawStatic();
             ctx = mainCtx; drawCx = cx; drawCy = cy; drawW = w; drawH = h;
-            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady };
+            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length };
           }
         }
         if (bakeRef.current) {
@@ -1101,7 +1173,7 @@ export const StreetBoard: React.FC = () => {
         if (heroImg && heroImg.complete && !carRef.current.driving) {
           const [hx, hy] = toScreen(heroRef.current.x, heroRef.current.y);
           const size = 4.4 * pxPerM;
-          const bob = 0;
+          const jumpAge = performance.now() - inputRef.current.jumpAt; const bob = jumpAge < 520 ? -Math.sin((jumpAge / 520) * Math.PI) * size * 0.55 : 0;
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
@@ -2504,7 +2576,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.146
+        OpenStreetMap · BUILD v2026.12.17.157
       </div>
     </div>
   );
