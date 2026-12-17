@@ -708,7 +708,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               const [lng, lat] = geo.geometry.coordinates as number[];
               const wx = (lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
               const wy = (lat - origin.lat) * 110540;
-              const northAmerica = lng > -170 && lng < -50 && lat > 24 && lat < 72;
+              const northAmerica = (lng > -170 && lng < -50 && lat > 24 && lat < 72) || /school|university|college|high school/i.test(String(feature.properties.name ?? ''));
               const list = northAmerica ? tileStadium : tileSoccer;
               if (list.some((g) => Math.hypot(g.x - wx, g.y - wy) < 150)) continue;
               list.push({ x: wx, y: wy, name: String(feature.properties.name ?? 'Stadium') });
