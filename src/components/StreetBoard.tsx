@@ -1919,39 +1919,40 @@ export const StreetBoard: React.FC = () => {
       const cruiseImg = images.get('cruise-ship');
       if (cruiseImg && cruiseImg.complete && !undergroundRef.current) {
         const o = originRef.current;
-        // real cruise ports, ship sails port to port on water waypoints
+        // real cruise ports, ocean only: offshore water waypoints, ship sails
+        // port to port then back the same water route (never straight over land)
         const routes: Array<Array<[number, number]>> = [
-          [[25.77,-80.16],[24.55,-81.78],[23.13,-82.36],[21.16,-86.85],[20.51,-86.95],[25.77,-80.16]], // Miami Key West Havana Cancun Cozumel
-          [[25.77,-80.16],[26.05,-79.45],[25.04,-77.35],[24.70,-77.80],[25.77,-80.16]], // Miami Nassau
-          [[29.30,-94.80],[27.50,-90.00],[21.50,-87.00],[20.51,-86.95],[29.30,-94.80]], // Galveston Cozumel
-          [[34.05,-118.27],[32.72,-117.17],[28.00,-114.50],[22.89,-109.91],[34.05,-118.27]], // LA San Diego Cabo
-          [[40.70,-74.02],[38.50,-73.50],[32.32,-64.76],[40.70,-74.02]], // New York Bermuda
-          [[47.61,-122.34],[49.28,-123.12],[56.16,-131.65],[58.30,-134.42],[47.61,-122.34]], // Seattle Vancouver Ketchikan Juneau
-          [[41.38,2.17],[43.30,5.37],[44.41,8.93],[41.90,12.50],[40.85,14.27],[41.38,2.17]], // Barcelona Marseille Genoa Rome Naples
-          [[37.94,23.65],[37.45,25.33],[36.39,25.46],[35.34,25.18],[37.94,23.65]], // Athens Mykonos Santorini Crete
-          [[-33.86,151.21],[-27.47,153.03],[-20.27,148.72],[-16.92,145.78],[-33.86,151.21]], // Sydney Brisbane Airlie Cairns
-          [[1.26,103.82],[3.00,101.40],[5.41,100.33],[6.35,99.85],[1.26,103.82]], // Singapore KL Penang Langkawi
+          [[25.77,-80.16],[24.55,-81.78],[23.13,-82.36],[22.60,-84.90],[21.16,-86.85],[20.51,-86.95]], // Miami Key West Havana Cancun Cozumel
+          [[25.77,-80.16],[26.05,-79.45],[25.04,-77.35],[24.70,-77.80]], // Miami Nassau
+          [[29.30,-94.80],[27.50,-90.00],[24.50,-87.50],[22.00,-86.90],[20.51,-86.95]], // Galveston Cozumel
+          [[34.05,-118.27],[32.72,-117.17],[30.50,-116.50],[26.00,-114.00],[22.89,-109.91]], // LA San Diego Cabo, offshore Baja
+          [[40.70,-74.02],[38.50,-73.50],[32.32,-64.76]], // New York Bermuda
+          [[47.61,-122.34],[48.35,-124.70],[49.50,-127.00],[52.00,-130.50],[54.80,-133.00],[56.16,-131.65],[57.50,-134.80],[58.30,-134.42]], // Seattle Ketchikan Juneau, offshore then channels
+          [[41.38,2.17],[43.30,5.37],[44.41,8.93],[42.80,10.20],[42.10,11.80],[40.85,14.27]], // Barcelona Marseille Genoa Civitavecchia Naples
+          [[37.94,23.65],[37.45,25.33],[36.39,25.46],[35.34,25.18]], // Athens Mykonos Santorini Crete
+          [[-33.86,151.35],[-30.00,153.80],[-27.38,153.17],[-23.50,151.50],[-20.27,148.72],[-19.00,146.80],[-16.92,145.78]], // Sydney Brisbane Airlie Cairns, offshore
+          [[1.26,103.82],[1.15,103.45],[1.90,102.05],[2.70,101.25],[3.00,101.38],[5.41,100.33],[6.35,99.85]], // Singapore Port Klang Penang Langkawi, Malacca Strait
         ];
         routes.forEach((route, ri) => { for (let ship = 0; ship < 3; ship++) {
           const pts = route.map(([lat, lng]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
-          let total = 0; const cum = [0];
-          for (let s = 1; s < pts.length; s++) { total += Math.hypot(pts[s][0] - pts[s-1][0], pts[s][1] - pts[s-1][1]); cum.push(total); }
-          const speed = 400; const cycle = total / speed + route.length * 20;
+          // legs there and back along the same water route, 20s stop at each port
+          const legs: Array<[number, number]> = [];
+          for (let s = 0; s < pts.length - 1; s++) legs.push([s, s + 1]);
+          for (let s = pts.length - 1; s > 0; s--) legs.push([s, s - 1]);
+          const speed = 400;
+          const legLen = legs.map(([a, b]) => Math.hypot(pts[b][0] - pts[a][0], pts[b][1] - pts[a][1]));
+          const cycle = legs.reduce((sum, _l, i) => sum + 20 + legLen[i] / speed, 0);
           let t = ((Date.now() / 1000) + ri * 97 + ship * (cycle / 3)) % cycle;
-          let dist = 0;
-          for (let s = 0; s < route.length - 1; s++) {
-            const segT = (cum[s+1] - cum[s]) / speed;
-            if (t < 20) { dist = cum[s]; break; }
+          let px = pts[0][0], py = pts[0][1], ang = 0;
+          for (let i = 0; i < legs.length; i++) {
+            const [a, b] = legs[i];
+            const sailT = legLen[i] / speed;
+            ang = Math.atan2(pts[b][1] - pts[a][1], pts[b][0] - pts[a][0]);
+            if (t < 20) { px = pts[a][0]; py = pts[a][1]; break; }
             t -= 20;
-            if (t < segT) { dist = cum[s] + t * speed; break; }
-            t -= segT; dist = cum[s+1];
+            if (t < sailT) { const f = (t * speed) / Math.max(1, legLen[i]); px = pts[a][0] + (pts[b][0] - pts[a][0]) * f; py = pts[a][1] + (pts[b][1] - pts[a][1]) * f; break; }
+            t -= sailT; px = pts[b][0]; py = pts[b][1];
           }
-          let seg = 1; while (seg < cum.length - 1 && cum[seg] < dist) seg++;
-          const segLen = Math.max(1, cum[seg] - cum[seg-1]);
-          const f = Math.max(0, Math.min(1, (dist - cum[seg-1]) / segLen));
-          const px = pts[seg-1][0] + (pts[seg][0] - pts[seg-1][0]) * f;
-          const py = pts[seg-1][1] + (pts[seg][1] - pts[seg-1][1]) * f;
-          const ang = Math.atan2(pts[seg][1] - pts[seg-1][1], pts[seg][0] - pts[seg-1][0]);
           const [sx, sy] = toScreen(px, py);
           const size = Math.max(90 * pxPerM, 110);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) return;
@@ -2745,7 +2746,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.171
+        OpenStreetMap · BUILD v2026.12.17.172
       </div>
     </div>
   );
