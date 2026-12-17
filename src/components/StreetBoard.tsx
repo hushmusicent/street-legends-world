@@ -126,6 +126,9 @@ export const StreetBoard: React.FC = () => {
   const railwaysRef = useRef<number[][][]>([]);
   const terrainRef = useRef<Terrain[]>([]);
   const vehiclesRef = useRef<{x:number;y:number}[]>([]);
+  const intersectionsRef = useRef<{ roads: number[][][]; list: { x: number; y: number; arms: { dx: number; dy: number }[] }[] } | null>(null);
+  const busStateRef = useRef(new Map<string, { pos: number; dir: number; dwell: number }>());
+  const lastFrameRef = useRef(0);
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number } | null>(null);
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, punchAt: 0 });
@@ -1903,6 +1906,17 @@ export const StreetBoard: React.FC = () => {
         }
       }
       vehiclesRef.current = [];
+      // Traffic light cycle: north-south and east-west take turns, with
+      // yellow before red and a beat of all-red between turns. They are
+      // never all green and never all red for long.
+      const lightPhase = (Date.now() / 1000) % 22;
+      const nsLight = lightPhase < 8 ? 'green' : lightPhase < 10 ? 'yellow' : 'red';
+      const ewLight = lightPhase < 11 ? 'red' : lightPhase < 19 ? 'green' : lightPhase < 21 ? 'yellow' : 'red';
+      (window as any).__lightState = nsLight;
+      (window as any).__lightEW = ewLight;
+      const frameNow = Date.now() / 1000;
+      const frameDt = lastFrameRef.current ? Math.min(0.1, frameNow - lastFrameRef.current) : 0;
+      lastFrameRef.current = frameNow;
       // Greyhound buses on the real routes, city to city on real highways
       const routeBusImg = images.get('greyhound-bus');
       if (routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
@@ -1914,13 +1928,54 @@ export const StreetBoard: React.FC = () => {
           if (total < 1000) return;
           const speed = 90; const dwell = 20;
           const cycle = (total / speed + dwell) * 2;
-          let tt2 = ((Date.now() / 1000) + ri * 137 + busN * cycle / 4) % cycle;
-          let dist: number;
-          if (tt2 < dwell) dist = 0;
-          else if (tt2 < dwell + total / speed) dist = (tt2 - dwell) * speed;
-          else if (tt2 < dwell * 2 + total / speed) dist = total;
-          else dist = total * 2 - (tt2 - dwell * 2 - total / speed) * speed;
-          const flip = dist > total; if (flip) dist = total * 2 - dist;
+          const busKey = ri + '-' + busN;
+          let bus = busStateRef.current.get(busKey);
+          if (!bus) {
+            const tt2 = (Date.now() / 1000 + ri * 137 + busN * cycle / 4) % cycle;
+            if (tt2 < dwell) bus = { pos: 0, dir: 1, dwell: dwell - tt2 };
+            else if (tt2 < dwell + total / speed) bus = { pos: (tt2 - dwell) * speed, dir: 1, dwell: 0 };
+            else if (tt2 < dwell * 2 + total / speed) bus = { pos: total, dir: -1, dwell: dwell * 2 + total / speed - tt2 };
+            else bus = { pos: total - (tt2 - dwell * 2 - total / speed) * speed, dir: -1, dwell: 0 };
+            busStateRef.current.set(busKey, bus);
+          }
+          // where the bus is and which way it is headed right now
+          const atPos = (d: number) => {
+            let a = 0;
+            for (let i = 0; i < segs.length; i++) {
+              if (a + segs[i] >= d || i === segs.length - 1) {
+                const tt = segs[i] ? Math.max(0, Math.min(1, (d - a) / segs[i])) : 0;
+                return { x: pts[i][0] + (pts[i+1][0]-pts[i][0]) * tt, y: pts[i][1] + (pts[i+1][1]-pts[i][1]) * tt,
+                         ux: segs[i] ? (pts[i+1][0]-pts[i][0]) / segs[i] : 0, uy: segs[i] ? (pts[i+1][1]-pts[i][1]) / segs[i] : 0 };
+              }
+              a += segs[i];
+            }
+            return { x: pts[0][0], y: pts[0][1], ux: 0, uy: 0 };
+          };
+          if (bus.dwell > 0) {
+            bus.dwell -= frameDt;
+          } else {
+            const here = atPos(bus.pos);
+            const hx = here.ux * bus.dir; const hy = here.uy * bus.dir;
+            const myLight = Math.abs(hy) > Math.abs(hx) ? nsLight : ewLight;
+            let effSpeed = speed;
+            // stop before the crosswalk when this bus's own light is red;
+            // a bus already in the junction keeps going and clears it
+            if (myLight !== 'green' && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
+              for (const jn of intersectionsRef.current.list) {
+                const dx = jn.x - here.x; const dy = jn.y - here.y;
+                const fwd = dx * hx + dy * hy;
+                const side = Math.abs(dx * hy - dy * hx);
+                if (fwd > 19 && fwd < 70 && side < 13) {
+                  if (myLight === 'red' || fwd > 30) effSpeed = Math.min(effSpeed, Math.max(0, (fwd - 20) * 2.2));
+                }
+              }
+            }
+            bus.pos += bus.dir * effSpeed * frameDt;
+            if (bus.pos >= total) { bus.pos = total; bus.dir = -1; bus.dwell = dwell; }
+            if (bus.pos <= 0) { bus.pos = 0; bus.dir = 1; bus.dwell = dwell; }
+          }
+          const dist = bus.pos;
+          const flip = bus.dir < 0;
           let acc = 0; let bx = pts[0][0], by = pts[0][1], ang = 0;
           for (let i = 0; i < segs.length; i++) {
             if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = pts[i][0] + (pts[i+1][0]-pts[i][0]) * tt; by = pts[i][1] + (pts[i+1][1]-pts[i][1]) * tt; ang = Math.atan2(-(pts[i+1][1]-pts[i][1]), pts[i+1][0]-pts[i][0]); break; }
@@ -1935,6 +1990,73 @@ export const StreetBoard: React.FC = () => {
           ctx.drawImage(routeBusImg, -size / 2, -size / 2, size, size);
           ctx.restore();
         } });
+      }
+      // Traffic lights at real intersections, vehicles follow them.
+      // A real intersection is a map node shared by 2+ streets, with 3+
+      // arms. Crosswalk stripes cross each approach street, and the light
+      // sits across that crosswalk over the road, lights facing the
+      // traffic coming to it, pole to the right.
+      const lightImg = images.get('traffic-light');
+      if (lightImg && lightImg.complete && roadsRef.current.length) {
+        if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
+          const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
+          roadsRef.current.forEach((line, li) => {
+            for (let i = 0; i < line.length; i++) {
+              const [x, y] = line[i];
+              const key = Math.round(x / 2) + ':' + Math.round(y / 2);
+              let node = nodes.get(key);
+              if (!node) { node = { x, y, lines: new Set(), arms: new Map() }; nodes.set(key, node); }
+              node.lines.add(li);
+              for (const j of [i - 1, i + 1]) {
+                if (j < 0 || j >= line.length) continue;
+                const dx = line[j][0] - x; const dy = line[j][1] - y;
+                const len = Math.hypot(dx, dy);
+                if (len < 4) continue;
+                const bucket = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) % 24) + 24) % 24;
+                if (!node.arms.has(bucket)) node.arms.set(bucket, { dx: dx / len, dy: dy / len });
+              }
+            }
+          });
+          const list: { x: number; y: number; arms: { dx: number; dy: number }[] }[] = [];
+          for (const node of nodes.values()) {
+            if (node.lines.size < 2 || node.arms.size < 3) continue;
+            if (list.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
+            list.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
+          }
+          intersectionsRef.current = { roads: roadsRef.current, list };
+        }
+        for (const jn of intersectionsRef.current.list) {
+          const [jx, jy] = toScreen(jn.x, jn.y);
+          if (jx < -140 || jy < -140 || jx > w + 140 || jy > h + 140) continue;
+          for (const arm of jn.arms) {
+            // crosswalk across this approach street, just outside the junction
+            const cwX = jn.x + arm.dx * 15; const cwY = jn.y + arm.dy * 15;
+            const [cxw, cyw] = toScreen(cwX, cwY);
+            const armAng = Math.atan2(-arm.dy, arm.dx); // screen angle, outward
+            ctx.save(); ctx.translate(cxw, cyw); ctx.rotate(armAng);
+            ctx.fillStyle = 'rgba(245,245,245,0.9)';
+            const roadW = Math.max(19 * pxPerM, 24);
+            const barW = Math.max(1.1 * pxPerM, 2.5);
+            const barGap = Math.max(2 * pxPerM, 5);
+            for (let sIdx = -1.5; sIdx <= 1.5; sIdx++) ctx.fillRect(sIdx * barGap - barW / 2, -roadW / 2, barW, roadW);
+            ctx.restore();
+            // light across the crosswalk: far side from approaching traffic,
+            // over the road at the edge of the junction, facing back out
+            // over the right lane for traffic coming in on this arm,
+            // so the four lights never pile up in the middle
+            const ltX = jn.x + arm.dx * 11 - arm.dy * 5; const ltY = jn.y + arm.dy * 11 + arm.dx * 5;
+            const [sx, sy] = toScreen(ltX, ltY);
+            const size = Math.max(12 * pxPerM, 22);
+            ctx.save(); ctx.translate(sx, sy);
+            // sprite lights are on its south side, pole to its right:
+            // turn that south side to face the approaching traffic
+            ctx.rotate(Math.atan2(-arm.dx, -arm.dy));
+            ctx.drawImage(lightImg, -size / 2, -size / 4, size, size / 2);
+            const ns = Math.abs(arm.dy) > Math.abs(arm.dx); const st = ns ? nsLight : ewLight; ctx.fillStyle = st === 'red' ? '#ff2222' : st === 'yellow' ? '#ffcc00' : '#22dd44';
+            ctx.beginPath(); ctx.arc(0, size / 8, Math.max(3, size / 9), 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+        }
       }
       // Trains active on the real rail lines
       const trainImg = images.get('train-engine');
@@ -2281,7 +2403,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.16.121
+        OpenStreetMap · BUILD v2026.12.16.130
       </div>
     </div>
   );
