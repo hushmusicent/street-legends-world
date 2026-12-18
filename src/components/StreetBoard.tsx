@@ -1266,6 +1266,36 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
         }
+        // police officers walk the streets everywhere
+        const officerImg = images.get('police-officer');
+        if (officerImg && officerImg.complete && !undergroundRef.current) {
+          const nowMs = performance.now();
+          const offSize = 4.4 * pxPerM;
+          let drawnOff = 0;
+          const officerSpots: number[][] = [];
+          for (let li = 0; li < roadsRef.current.length && drawnOff < 24; li += 3) {
+            const line = roadsRef.current[li];
+            if (line.length < 2) continue;
+            const seg = Math.floor(li / 3) % (line.length - 1);
+            const [x1, y1] = line[seg]; const [x2, y2] = line[seg + 1];
+            const segLen = Math.hypot(x2 - x1, y2 - y1);
+            if (segLen < 30) continue;
+            const speed = 1.6;
+            const cycle = segLen / speed;
+            const tPhase = ((nowMs / 1000 + li * 7.3) % (cycle * 2)) / cycle;
+            const tt = tPhase < 1 ? tPhase : 2 - tPhase;
+            const ox = x1 + (x2 - x1) * tt + (y2 - y1) / segLen * 9;
+            const oy = y1 + (y2 - y1) * tt - (x2 - x1) / segLen * 9;
+            if (officerSpots.some(([px, py]) => Math.hypot(px - ox, py - oy) < 90)) continue;
+            officerSpots.push([ox, oy]);
+            const [sx, sy] = toScreen(ox, oy);
+            if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath(); ctx.ellipse(sx, sy + offSize * 0.32, offSize * 0.3, offSize * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.drawImage(officerImg, sx - offSize / 2, sy - offSize / 2, offSize, offSize);
+            drawnOff++;
+          }
+        }
         // designed 24/7 gas station at every solo gas station in the world
         const gasImg = images.get('gas-station-247');
         if (gasImg && gasImg.complete) {
@@ -2929,7 +2959,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.194
+        OpenStreetMap · BUILD v2026.12.18.195
       </div>
     </div>
   );
