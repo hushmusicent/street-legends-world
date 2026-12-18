@@ -92,7 +92,7 @@ export const StreetBoard: React.FC = () => {
   const railroadRef = useRef<GasStation[]>([]);
   const subwayRef = useRef<GasStation[]>([]);
   const trailerRef = useRef<GasStation[]>([]);
-  const busRef = useRef<GasStation[]>([]); const busStopRef = useRef<GasStation[]>([]); const marinaRef = useRef<GasStation[]>([]);
+  const busRef = useRef<GasStation[]>([]); const busStopRef = useRef<GasStation[]>([]); const marinaRef = useRef<GasStation[]>([]); const militaryRef = useRef<GasStation[]>([]);
   const greyRoutesRef = useRef<Array<Array<[number, number]>>>([]);
   useEffect(() => {
     const cities: Array<[number, number]> = [
@@ -221,7 +221,7 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
           const bigBuildings = buildings.filter((b) => {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
@@ -356,7 +356,7 @@ export const StreetBoard: React.FC = () => {
               for (const [ox,oy] of [[0,0]] as const) {
                 if (nearestRoadPt(g.x+ox,g.y+oy,roads).d < 10 || nearestRoadPt(g.x+ox,g.y+oy,railways).d < 16) { bad=true; break; } }
               if (bad) l.splice(i,1); } }
-          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; soccerRef.current = soccers; arenaRef.current = arenas; hockeyRef.current = hockeys; ballparkRef.current = ballparks; funParkRef.current = funParks; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; casinoRef.current = casinos; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; busStopRef.current = busStops; marinaRef.current = marinas; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
+          roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; soccerRef.current = soccers; arenaRef.current = arenas; hockeyRef.current = hockeys; ballparkRef.current = ballparks; funParkRef.current = funParks; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; casinoRef.current = casinos; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; busStopRef.current = busStops; marinaRef.current = marinas; militaryRef.current = militaryBases; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
@@ -629,7 +629,7 @@ export const StreetBoard: React.FC = () => {
         for (const t of terrainRef.current) {
           const color = TERRAIN_COLORS[t.kind];
           if (!color && t.kind !== 'waterway') continue;
-          if (!t.polygon.some(([x, y]) => Math.abs(x - drawCx) < viewHalfW && Math.abs(y - drawCy) < viewHalfH)) continue;
+          if (!t.polygon.some(([x, y]) => Math.abs(x - drawCx) < viewHalfW + 3000 && Math.abs(y - drawCy) < viewHalfH + 3000)) continue;
           ctx.beginPath();
           t.polygon.forEach(([x, y], i) => {
             const [sx, sy] = toScreen(x, y);
@@ -669,7 +669,7 @@ export const StreetBoard: React.FC = () => {
                 return c;
               })());
               ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? color;
-            } else if (['wood','forest','sand','beach','water','river','lake','pond','ocean','farmland','wetland','rock','glacier','ice','scrub','heath'].includes(t.kind)) {
+            } else if (['wood','forest','sand','beach','water','river','lake','pond','ocean','farmland','wetland','rock','glacier','ice','scrub','heath','military','quarry','landfill'].includes(t.kind)) {
               const key = t.kind;
               const cache: any = ((window as any).__terrainPatterns ??= {});
               if (!cache[key]) {
@@ -699,6 +699,13 @@ export const StreetBoard: React.FC = () => {
                   g.fillStyle = '#eef4f8'; g.fillRect(0,0,64,64);
                   g.strokeStyle = 'rgba(150,195,225,0.8)'; g.lineWidth = 1.6;
                   for (let i = 0; i < 18; i++) { g.beginPath(); let x=rnd()*64,y=rnd()*64; g.moveTo(x,y); for (let s=0;s<4;s++){ x+=(rnd()-0.5)*22; y+=(rnd()-0.5)*22; g.lineTo(x,y);} g.stroke(); }
+                } else if (key === 'military') {
+                  g.fillStyle = '#e3d29b'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 900; i++) { g.fillStyle = ['#d6c186','#efe0ae','#c9b273'][i%3]; g.fillRect(rnd()*64, rnd()*64, 2, 1); }
+                  for (let i = 0; i < 7; i++) { const x = rnd()*52, y = rnd()*56; g.fillStyle = '#5c6046'; g.fillRect(x, y, 11, 6); g.fillStyle = '#454a34'; g.fillRect(x, y, 11, 2); }
+                } else if (key === 'quarry' || key === 'landfill') {
+                  g.fillStyle = key === 'quarry' ? '#a39a8c' : '#9a8f7a'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 50; i++) { g.fillStyle = ['#8d8474','#b5ac9c','#7c7466'][i%3]; g.beginPath(); g.arc(rnd()*64, rnd()*64, 3+rnd()*6, 0, 7); g.fill(); }
                 } else if (key === 'scrub' || key === 'heath') {
                   g.fillStyle = key === 'scrub' ? '#8a9a5c' : '#9a8a6a'; g.fillRect(0,0,64,64);
                   for (let i = 0; i < 500; i++) { g.strokeStyle = ['#75854c','#a3b26e','#857450'][i%3]; const x=rnd()*64,y=rnd()*64; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(rnd()-0.5)*4,y-3-rnd()*3); g.stroke(); }
@@ -2036,6 +2043,15 @@ export const StreetBoard: React.FC = () => {
           vehiclesRef.current.push({ x: px, y: py });
         } });
       }
+      const militaryImg = images.get('military-base');
+      if (militaryImg && militaryImg.complete && !undergroundRef.current) {
+        for (const g of militaryRef.current) {
+          const [sx, sy] = toScreen(g.x, g.y);
+          if (sx < -160 || sy < -160 || sx > w + 160 || sy > h + 160) continue;
+          const size = Math.max(72 * pxPerM, 90);
+          ctx.save(); ctx.translate(sx, sy); ctx.drawImage(militaryImg, -size/2, -size/2, size, size); ctx.restore();
+        }
+      }
       const hockeyImg = images.get('hockey-arena');
       if (hockeyImg && hockeyImg.complete && !undergroundRef.current) {
         for (const g of hockeyRef.current) {
@@ -2831,7 +2847,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.178
+        OpenStreetMap · BUILD v2026.12.17.182
       </div>
     </div>
   );
