@@ -611,6 +611,7 @@ export const StreetBoard: React.FC = () => {
         const sidewalkPattern =
           sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
         const drawStatic = () => {
+        { const pc = ((window as any).__concretePattern ??= (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#b8b2a4'; g.fillRect(0,0,64,64); const shades = ['#aaa294','#c4beb0','#9d9688','#cec8ba']; let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; for (let i = 0; i < 700; i++) { g.fillStyle = shades[Math.floor(rnd() * shades.length)]; g.fillRect(rnd() * 64, rnd() * 64, 2, 2); }  return c; })()); ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? '#b7ae94'; ctx.fillRect(0, 0, drawW, drawH); }
         // real terrain from the map: grass, woods, sand, fields, water, land use
         const TERRAIN_COLORS: Record<string, string> = {
           grass: '#7aa653', wood: '#3d6b35', forest: '#3d6b35', sand: '#e3d29b',
@@ -638,7 +639,80 @@ export const StreetBoard: React.FC = () => {
             ctx.lineWidth = 7 * pxPerM; ctx.strokeStyle = '#3a7bd5';
             ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
           } else {
-            ctx.closePath(); ctx.fillStyle = color; ctx.fill();
+            ctx.closePath();
+            if (['grass','park','pitch','playground','residential','school','cemetery','stadium','theme_park'].includes(t.kind)) {
+              const pc = ((window as any).__grassPattern ??= (() => {
+                const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+                const g = c.getContext('2d')!;
+                g.fillStyle = '#79a653'; g.fillRect(0, 0, 64, 64);
+                const shades = ['#6b9a48','#86b45e','#5f8c3e','#92c06a','#74a34f'];
+                let seed = 42;
+                const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+                for (let i = 0; i < 900; i++) {
+                  g.strokeStyle = shades[Math.floor(rnd() * shades.length)];
+                  g.lineWidth = 1.4;
+                  const x = rnd() * 64, y = rnd() * 64;
+                  g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 3, y - 3 - rnd() * 4); g.stroke();
+                }
+                return c;
+              })());
+              ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? color;
+            } else if (['commercial','retail','industrial','railway'].includes(t.kind)) {
+              const pc = ((window as any).__concretePattern ??= (() => {
+                const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+                const g = c.getContext('2d')!;
+                g.fillStyle = '#b8b2a4'; g.fillRect(0, 0, 64, 64);
+                const shades = ['#aaa294','#c4beb0','#9d9688','#cec8ba'];
+                let seed = 7;
+                const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+                for (let i = 0; i < 700; i++) { g.fillStyle = shades[Math.floor(rnd() * shades.length)]; g.fillRect(rnd() * 64, rnd() * 64, 2, 2); }
+                return c;
+              })());
+              ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? color;
+            } else if (['wood','forest','sand','beach','water','river','lake','pond','ocean','farmland','wetland','rock','glacier','ice','scrub','heath'].includes(t.kind)) {
+              const key = t.kind;
+              const cache: any = ((window as any).__terrainPatterns ??= {});
+              if (!cache[key]) {
+                const c = document.createElement('canvas'); c.width = 64; c.height = 64;
+                const g = c.getContext('2d')!;
+                let seed = key.length * 131 + 17;
+                const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+                if (key === 'wood' || key === 'forest') {
+                  g.fillStyle = '#3d6b35'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 46; i++) { const x = rnd()*64, y = rnd()*64, r = 5+rnd()*6; g.fillStyle = ['#2e5628','#4a7d3e','#386231'][i%3]; g.beginPath(); g.arc(x,y,r,0,7); g.fill(); g.fillStyle = '#5a3d22'; g.fillRect(x-1,y+r-2,2,4); }
+                } else if (key === 'sand' || key === 'beach') {
+                  g.fillStyle = '#e3d29b'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 900; i++) { g.fillStyle = ['#d6c186','#efe0ae','#c9b273'][i%3]; g.fillRect(rnd()*64, rnd()*64, 2, 1); }
+                } else if (key === 'farmland') {
+                  g.fillStyle = '#c9b458'; g.fillRect(0,0,64,64);
+                  g.strokeStyle = 'rgba(120,95,40,0.55)'; g.lineWidth = 3;
+                  for (let y = 4; y < 64; y += 10) { g.beginPath(); g.moveTo(0,y); g.lineTo(64,y); g.stroke(); }
+                  for (let i = 0; i < 300; i++) { g.fillStyle = '#dcc46e'; g.fillRect(rnd()*64, rnd()*64, 2, 2); }
+                } else if (key === 'wetland') {
+                  g.fillStyle = '#6f9a7d'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 26; i++) { g.fillStyle = 'rgba(70,130,180,0.55)'; g.beginPath(); g.ellipse(rnd()*64, rnd()*64, 6+rnd()*8, 3+rnd()*4, rnd(), 0, 7); g.fill(); }
+                  for (let i = 0; i < 240; i++) { g.strokeStyle = '#4e7d5a'; const x=rnd()*64,y=rnd()*64; g.beginPath(); g.moveTo(x,y); g.lineTo(x,y-4); g.stroke(); }
+                } else if (key === 'rock') {
+                  g.fillStyle = '#8a8578'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 60; i++) { g.fillStyle = ['#767165','#9c9688','#6a6558'][i%3]; g.beginPath(); const x=rnd()*64,y=rnd()*64; g.moveTo(x,y); g.lineTo(x+8+rnd()*8,y+3); g.lineTo(x+4,y+8+rnd()*6); g.closePath(); g.fill(); }
+                } else if (key === 'glacier' || key === 'ice') {
+                  g.fillStyle = '#eef4f8'; g.fillRect(0,0,64,64);
+                  g.strokeStyle = 'rgba(150,195,225,0.8)'; g.lineWidth = 1.6;
+                  for (let i = 0; i < 18; i++) { g.beginPath(); let x=rnd()*64,y=rnd()*64; g.moveTo(x,y); for (let s=0;s<4;s++){ x+=(rnd()-0.5)*22; y+=(rnd()-0.5)*22; g.lineTo(x,y);} g.stroke(); }
+                } else if (key === 'scrub' || key === 'heath') {
+                  g.fillStyle = key === 'scrub' ? '#8a9a5c' : '#9a8a6a'; g.fillRect(0,0,64,64);
+                  for (let i = 0; i < 500; i++) { g.strokeStyle = ['#75854c','#a3b26e','#857450'][i%3]; const x=rnd()*64,y=rnd()*64; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(rnd()-0.5)*4,y-3-rnd()*3); g.stroke(); }
+                } else {
+                  g.fillStyle = '#3a7bd5'; g.fillRect(0,0,64,64);
+                  g.strokeStyle = 'rgba(190,225,255,0.65)'; g.lineWidth = 2;
+                  for (let i = 0; i < 22; i++) { const y = rnd()*64; g.beginPath(); for (let x=0;x<=64;x+=8) g.lineTo(x, y + Math.sin(x/9+i)*2.5); g.stroke(); }
+                  for (let i = 0; i < 120; i++) { g.fillStyle = 'rgba(255,255,255,0.35)'; g.fillRect(rnd()*64, rnd()*64, 3, 1); }
+                }
+                cache[key] = c;
+              }
+              ctx.fillStyle = ctx.createPattern(cache[key], 'repeat') ?? color;
+            } else ctx.fillStyle = color;
+            ctx.fill();
           }
         }
         const roads = roadsRef.current.filter((line) => line.some(([x, y]) => Math.abs(x - drawCx) < viewHalfW + 90 && Math.abs(y - drawCy) < viewHalfH + 90));
@@ -2757,7 +2831,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.17.173
+        OpenStreetMap · BUILD v2026.12.17.178
       </div>
     </div>
   );
