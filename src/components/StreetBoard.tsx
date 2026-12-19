@@ -582,7 +582,7 @@ export const StreetBoard: React.FC = () => {
           // people (incl. dead bodies) and the ambulance live in the
           // same coordinates: shift them too, or a dead body is left
           // ~900m behind in the old origin and the medic walks to it
-          for (const q of peopleRef.current) { q.x -= shiftX; q.y -= shiftY; q.tx -= shiftX; q.ty -= shiftY; }
+          for (const q of peopleRef.current) { q.x -= shiftX; q.y -= shiftY; q.tx -= shiftX; q.ty -= shiftY; if (q.homeX !== undefined) { q.homeX -= shiftX; q.homeY -= shiftY; } }
           if (ambulanceRef.current) { const a = ambulanceRef.current; a.x -= shiftX; a.y -= shiftY; a.medicX -= shiftX; a.medicY -= shiftY; a.homeX -= shiftX; a.homeY -= shiftY; }
           for (const c of copCarsRef.current as any[]) { c.x -= shiftX; c.y -= shiftY; c.tx -= shiftX; c.ty -= shiftY; }
           if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
@@ -1511,7 +1511,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
           const people = peopleRef.current as Person[];
           // places people can go: sidewalks + grass/concrete/sand
           const walkPoints: number[][] = [];
@@ -1561,8 +1561,11 @@ export const StreetBoard: React.FC = () => {
               const dHero = Math.hypot(pt[0] - hero.x, pt[1] - hero.y);
               if (dHero < 18 || dHero > 160) continue;
               if (people.some((q) => Math.hypot(q.x - pt[0], q.y - pt[1]) < 16)) continue;
-              const officer = people.filter((q) => q.officer).length < 20 && people.length % 5 < 2;
-              const dealer = !officer && people.filter((q) => q.dealer).length < 6;
+              const officer = people.filter((q) => q.officer).length < 20 && people.length % 5 < 2
+                && !people.some((q) => q.officer && Math.hypot(q.x - pt[0], q.y - pt[1]) < 55);
+              // 1 dealer per 5-block radius (~400m), spread far apart
+              const dealer = !officer && people.filter((q) => q.dealer).length < 6
+                && !people.some((q) => q.dealer && Math.hypot(q.x - pt[0], q.y - pt[1]) < 400);
               const kind = officer ? 0 : dealer ? 13 + (people.filter((q) => q.dealer).length % 2) : (people.length % 12) + 1;
               const personality = officer ? 'busy' : personalities[(kind - 1 + 12) % 12];
               const speed = personality === 'busy' ? 2.1 : personality === 'shy' ? 1.8 : personality === 'lazy' ? 0.85 : personality === 'curious' ? 1.25 : 1.45;
@@ -1630,9 +1633,9 @@ export const StreetBoard: React.FC = () => {
               amb.medicX = m.x; amb.medicY = m.y;
             } else if (amb.stage === 'revive') {
               if (nowMs >= amb.until) {
-                amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = 100; amb.target.act = 'walk';
-                const target = pickPoint(amb.target.x, amb.target.y);
-                if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; }
+                amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = 100; amb.target.act = 'walk'; amb.target.fightWith = undefined;
+                if (amb.target.dealer && amb.target.homeX !== undefined) { amb.target.tx = amb.target.homeX; amb.target.ty = amb.target.homeY ?? amb.target.y; }
+                else { const target = pickPoint(amb.target.x, amb.target.y); if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; } }
                 // revive everyone dead at the scene, not just one.
                 // A body far from this scene: medic gets back in and
                 // the ambulance drives there, instead of the medic
@@ -1662,6 +1665,10 @@ export const StreetBoard: React.FC = () => {
               if (q.act === 'fight') continue;
               const nearPerson = people.find((o2) => o2 !== q && !o2.dead && !o2.officer && !o2.dealer && Math.hypot(o2.x - q.x, o2.y - q.y) < 7);
               const nearPlayer = Math.hypot(hero.x - q.x, hero.y - q.y) < 7 && !carRef.current.driving;
+              if (q.act === 'talk' && nowMs >= q.actUntil) {
+                if (nearPerson || nearPlayer) q.actUntil = nowMs + 3000;
+                else { q.act = 'walk'; q.tx = q.homeX || q.x; q.ty = q.homeY || q.y; }
+              }
               if ((nearPerson || nearPlayer) && q.act !== 'talk') {
                 q.act = 'talk'; q.actUntil = nowMs + 6000;
                 q.angle = Math.atan2((nearPlayer ? hero.y : nearPerson!.y) - q.y, (nearPlayer ? hero.x : nearPerson!.x) - q.x);
@@ -1673,12 +1680,22 @@ export const StreetBoard: React.FC = () => {
               }
             }
             if (q.officer && q.act !== 'fight') {
-              const talkingDealer = people.find((o2) => o2.dealer && !o2.dead && o2.act === 'talk' && Math.hypot(o2.x - q.x, o2.y - q.y) < 55);
+              // police viewpoint: sees in front cone, or close all around
+              const canSee = (tx2: number, ty2: number) => {
+                const dd = Math.hypot(tx2 - q.x, ty2 - q.y);
+                if (dd < 12) return true;
+                if (dd > 60) return false;
+                let da = Math.atan2(ty2 - q.y, tx2 - q.x) - q.angle;
+                while (da > Math.PI) da -= Math.PI * 2;
+                while (da < -Math.PI) da += Math.PI * 2;
+                return Math.abs(da) < Math.PI / 3;
+              };
+              const talkingDealer = people.find((o2) => o2.dealer && !o2.dead && o2.act === 'talk' && canSee(o2.x, o2.y));
               if (talkingDealer) {
                 const dd = Math.hypot(talkingDealer.x - q.x, talkingDealer.y - q.y);
                 if (dd <= 4) {
                   // caught him still talking: fight
-                  q.act = 'fight'; q.fightWith = talkingDealer; q.actUntil = nowMs + 30000;
+                  q.act = 'fight'; q.fightWith = talkingDealer; q.actUntil = nowMs + 30000; q.chasingDealer = false; q.speed = 2.1;
                   talkingDealer.act = 'fight'; talkingDealer.fightWith = q; talkingDealer.actUntil = nowMs + 30000;
                 } else {
                   q.act = 'walk'; q.tx = talkingDealer.x; q.ty = talkingDealer.y;
@@ -1687,7 +1704,9 @@ export const StreetBoard: React.FC = () => {
             }
             if (q.act === 'fight') {
               const foe = q.fightWith as Person | undefined;
-              if (!foe || foe.dead || nowMs >= q.actUntil) { q.act = 'walk'; q.fightWith = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } }
+              if (!foe || foe.dead || nowMs >= q.actUntil) { q.act = 'walk'; q.fightWith = undefined; q.chasingDealer = false; if (q.officer) q.speed = 2.1;
+                if (q.dealer && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                else { const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } } }
               else {
                 const dx = foe.x - q.x, dy = foe.y - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
@@ -1721,7 +1740,7 @@ export const StreetBoard: React.FC = () => {
                 q.x += dx / d * 5.5 * dt; q.y += dy / d * 5.5 * dt;
                 if (nowMs >= q.actUntil) { q.act = 'walk'; const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
               } else if (q.act === 'talk' || q.act === 'stand') {
-                if (nowMs >= q.actUntil) {
+                if (nowMs >= q.actUntil && !q.dealer) {
                   q.act = 'walk';
                   const target = pickPoint(q.x, q.y);
                   if (target) { q.tx = target[0]; q.ty = target[1]; }
@@ -3480,7 +3499,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.213
+        OpenStreetMap · BUILD v2026.12.19.214
       </div>
     </div>
   );
