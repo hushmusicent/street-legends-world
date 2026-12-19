@@ -73,8 +73,13 @@ export const StreetBoard: React.FC = () => {
   const policeRef = useRef<GasStation[]>([]);
   const officersRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number }>>([]);
   const officerSpawnAtRef = useRef(0);
-  const civsRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number; kind: number }>>([]);
+  const civsRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number; kind: number; personality: string; speed: number; pauseStart?: number; pausedTotal?: number }>>([]);
   const civSpawnAtRef = useRef(0);
+  const peopleRef = useRef<any[]>([]);
+  const peopleSpawnRef = useRef(0);
+  const peopleClockRef = useRef(0);
+  const ambulanceRef = useRef<any>(null);
+  const lastPunchRef = useRef(0);
   const prisonRef = useRef<GasStation[]>([]);
   const hospitalRef = useRef<GasStation[]>([]);
   const fireRef = useRef<GasStation[]>([]);
@@ -1270,161 +1275,244 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
         }
-        // police officers walk the streets everywhere: about 20 kept
-        // around the player, spread apart, recycled as the player moves
-        const officerImg = images.get('officer-sheet');
-        if (officerImg && officerImg.complete && !undergroundRef.current) {
-          const nowMs = performance.now();
-          const offSize = 4.4 * pxPerM;
-          const officerPos = (o: typeof officersRef.current[number]) => {
-            const cycle = o.segLen / 1.6;
-            const tPhase = ((nowMs / 1000 + o.phase0) % (cycle * 2)) / cycle;
-            const tt = tPhase < 1 ? tPhase : 2 - tPhase;
-            return [
-              o.x1 + (o.x2 - o.x1) * tt + (o.y2 - o.y1) / o.segLen * 9 * o.side,
-              o.y1 + (o.y2 - o.y1) * tt - (o.x2 - o.x1) / o.segLen * 9 * o.side,
-            ] as [number, number];
-          };
-          // drop officers the player has left far behind
-          officersRef.current = officersRef.current.filter((o) => {
-            const [ox, oy] = officerPos(o);
-            return Math.hypot(ox - hero.x, oy - hero.y) < 210;
-          });
-          // top back up to 20 on streets near the player, spread apart
-          if (officersRef.current.length < 20 && nowMs - officerSpawnAtRef.current > 2000) {
-            officerSpawnAtRef.current = nowMs;
-            const taken = officersRef.current.map(officerPos);
-            const nearBuildings = buildingsRef.current.filter((b) => Math.hypot(b.polygon[0][0] - hero.x, b.polygon[0][1] - hero.y) < 240);
-            const candidates: Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; side: number; ox: number; oy: number; d: number }> = [];
-            for (let li = 0; li < roadsRef.current.length; li++) {
-              const line = roadsRef.current[li];
-              for (let seg = 0; seg < line.length - 1; seg++) {
-                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
-                const segLen = Math.hypot(bx - ax, by - ay);
-                if (segLen < 24) continue;
-                const ux = (bx - ax) / segLen; const uy = (by - ay) / segLen;
-                // sample spots along the street near the player; a long
-                // street's midpoint can be blocks away from all of them
-                for (let along = 12; along < segLen; along += 24) {
-                  const mx = ax + ux * along; const my = ay + uy * along;
-                  const d = Math.hypot(mx - hero.x, my - hero.y);
-                  if (d < 16 || d > 150) continue;
-                  const half = Math.min(20, segLen / 2);
-                  const alongClamped = Math.max(half, Math.min(segLen - half, along));
-                  const cx = ax + ux * alongClamped;
-                  const cy = ay + uy * alongClamped;
-                  const side = (li + seg + Math.floor(along / 24)) % 2 === 0 ? 1 : -1;
-                  candidates.push({
-                    x1: cx - ux * half, y1: cy - uy * half,
-                    x2: cx + ux * half, y2: cy + uy * half,
-                    segLen: half * 2, side,
-                    ox: mx + uy * 9 * side, oy: my - ux * 9 * side, d,
-                  });
-                }
-              }
-            }
-            candidates.sort((a, b) => a.d - b.d);
-            for (const c of candidates) {
-              if (officersRef.current.length >= 20) break;
-              if (taken.some(([px, py]) => Math.hypot(px - c.ox, py - c.oy) < 24)) continue;
-              const inBuilding = nearBuildings.some((b) => {
-                if (Math.hypot(b.polygon[0][0] - c.ox, b.polygon[0][1] - c.oy) > 90) return false;
-                let inside = false; const poly = b.polygon;
-                for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                  const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
-                  if (yi > c.oy !== yj > c.oy && c.ox < ((xj - xi) * (c.oy - yi)) / (yj - yi) + xi) inside = !inside;
-                }
-                return inside;
-              });
-              if (inBuilding) continue;
-              const cycle = c.segLen / 1.6;
-              officersRef.current.push({ x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, segLen: c.segLen, phase0: cycle / 2 - nowMs / 1000, side: c.side });
-              taken.push([c.ox, c.oy]);
-            }
-          }
-          const officerScreen: number[][] = [];
-          for (const o of officersRef.current) {
-            const [ox, oy] = officerPos(o);
-            const [sx, sy] = toScreen(ox, oy);
-            officerScreen.push([sx, sy]);
-            if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.beginPath(); ctx.ellipse(sx, sy + offSize * 0.32, offSize * 0.3, offSize * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-            const oCycle = o.segLen / 1.6; const oPhase = ((nowMs / 1000 + o.phase0) % (oCycle * 2)) / oCycle;
-            const oDirSign = oPhase < 1 ? 1 : -1;
-            const oAng = Math.atan2((o.y2 - o.y1) * oDirSign, (o.x2 - o.x1) * oDirSign);
-            const oRow = (() => { const s = Math.PI / 8; const a = oAng;
-              if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
-              if (a > 3 * s && a <= 5 * s) return 1; if (a > 5 * s && a <= 7 * s) return 7;
-              if (a > 7 * s || a <= -7 * s) return 2; if (a > -7 * s && a <= -5 * s) return 5;
-              if (a > -5 * s && a <= -3 * s) return 0; return 4; })();
-            const oFrame = Math.floor(nowMs / 140) % 4;
-            ctx.drawImage(officerImg, oFrame * 128, oRow * 128, 128, 128, sx - offSize / 2, sy - offSize / 2, offSize, offSize);
-          }
-          (window as any).__officerScreen = officerScreen;
-        }
-        // 12 civilian types walk the streets everywhere, spread apart
+        // PEOPLE: civilians and officers live around the player.
+        // They do not walk back and forth and not in the street:
+        // each person picks places to go on sidewalks, grass,
+        // concrete and sand (no forest), walks there, does
+        // something (talk, stand and look, go to a building),
+        // then picks another place. Personalities change speed
+        // and what they do. Punching or hitting a person with
+        // the car can kill them; then an ambulance comes from
+        // the hospital, the medic revives them, and they go
+        // back to what they were doing.
         if (!undergroundRef.current) {
           const nowMs = performance.now();
-          const civSize = 4.4 * pxPerM;
-          const civPos = (o: typeof civsRef.current[number]) => {
-            const cycle = o.segLen / 1.4;
-            const tPhase = ((nowMs / 1000 + o.phase0) % (cycle * 2)) / cycle;
-            const tt = tPhase < 1 ? tPhase : 2 - tPhase;
-            return [o.x1 + (o.x2 - o.x1) * tt + (o.y2 - o.y1) / o.segLen * 9 * o.side,
-                    o.y1 + (o.y2 - o.y1) * tt - (o.x2 - o.x1) / o.segLen * 9 * o.side] as [number, number];
+          const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
+          peopleClockRef.current = nowMs;
+          const hero = heroRef.current;
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number };
+          const people = peopleRef.current as Person[];
+          // places people can go: sidewalks + grass/concrete/sand
+          const walkPoints: number[][] = [];
+          for (const line of roadsRef.current) {
+            for (let seg = 0; seg + 1 < line.length; seg++) {
+              const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+              const segLen = Math.hypot(bx - ax, by - ay);
+              if (segLen < 20) continue;
+              const ux = (bx - ax) / segLen, uy = (by - ay) / segLen;
+              for (let along = 10; along < segLen; along += 28) {
+                const mx = ax + ux * along, my = ay + uy * along;
+                if (Math.hypot(mx - hero.x, my - hero.y) > 170) continue;
+                walkPoints.push([mx + uy * 14, my - ux * 14]);
+                walkPoints.push([mx - uy * 14, my + ux * 14]);
+              }
+            }
+          }
+          const walkKinds = new Set(['grass','park','pitch','playground','residential','school','cemetery','stadium','commercial','retail','industrial','sand','beach']);
+          for (const tr of terrainRef.current) {
+            if (!walkKinds.has(tr.kind) || !tr.polygon || tr.polygon.length < 3) continue;
+            let cx2 = 0, cy2 = 0;
+            for (const [px3, py3] of tr.polygon) { cx2 += px3; cy2 += py3; }
+            cx2 /= tr.polygon.length; cy2 /= tr.polygon.length;
+            if (Math.hypot(cx2 - hero.x, cy2 - hero.y) < 170) walkPoints.push([cx2, cy2]);
+            for (const [px3, py3] of tr.polygon) {
+              if (Math.hypot(px3 - hero.x, py3 - hero.y) < 170) walkPoints.push([px3, py3]);
+            }
+          }
+          const pickPoint = (nearX: number, nearY: number) => {
+            let best: number[] | null = null; let bestScore = Infinity;
+            for (let i = 0; i < walkPoints.length; i += 1) {
+              const [px3, py3] = walkPoints[(i * 37 + Math.floor(nowMs / 1000)) % walkPoints.length];
+              const d = Math.hypot(px3 - nearX, py3 - nearY);
+              if (d < 25 || d > 150) continue;
+              const score = d + ((i * 53) % 70);
+              if (score < bestScore) { bestScore = score; best = [px3, py3]; }
+            }
+            return best;
           };
-          civsRef.current = civsRef.current.filter((o) => { const [ox, oy] = civPos(o); return Math.hypot(ox - hero.x, oy - hero.y) < 210; });
-          if (civsRef.current.length < 30 && nowMs - civSpawnAtRef.current > 2000) {
-            civSpawnAtRef.current = nowMs;
-            const taken = civsRef.current.map(civPos);
-            const candidates: Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; side: number; ox: number; oy: number; d: number }> = [];
-            for (let li = 0; li < roadsRef.current.length; li++) {
-              const line = roadsRef.current[li];
-              for (let seg = 0; seg < line.length - 1; seg++) {
-                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
-                const segLen = Math.hypot(bx - ax, by - ay);
-                if (segLen < 24) continue;
-                const ux = (bx - ax) / segLen; const uy = (by - ay) / segLen;
-                for (let along = 12; along < segLen; along += 24) {
-                  const mx = ax + ux * along; const my = ay + uy * along;
-                  const d = Math.hypot(mx - hero.x, my - hero.y);
-                  if (d < 16 || d > 150) continue;
-                  const half = Math.min(20, segLen / 2);
-                  const alongClamped = Math.max(half, Math.min(segLen - half, along));
-                  const cx = ax + ux * alongClamped; const cy = ay + uy * alongClamped;
-                  const side = (li + seg + Math.floor(along / 24)) % 2 === 0 ? 1 : -1;
-                  candidates.push({ x1: cx - ux * half, y1: cy - uy * half, x2: cx + ux * half, y2: cy + uy * half, segLen: half * 2, side, ox: mx + uy * 9 * side, oy: my - ux * 9 * side, d });
+          // spawn / recycle around the player, spread apart
+          const personalities = ['friendly','shy','busy','lazy','curious','friendly','busy','shy','lazy','friendly','curious','busy'];
+          const wantPeople = 50;
+          if (people.length < wantPeople && walkPoints.length && nowMs - peopleSpawnRef.current > 1500) {
+            peopleSpawnRef.current = nowMs;
+            for (let tries = 0; tries < 80 && people.length < wantPeople; tries++) {
+              const pt = walkPoints[(tries * 41 + Math.floor(nowMs / 700)) % walkPoints.length];
+              const dHero = Math.hypot(pt[0] - hero.x, pt[1] - hero.y);
+              if (dHero < 18 || dHero > 160) continue;
+              if (people.some((q) => Math.hypot(q.x - pt[0], q.y - pt[1]) < 16)) continue;
+              const officer = people.filter((q) => q.officer).length < 20 && people.length % 5 < 2;
+              const kind = officer ? 0 : (people.length % 12) + 1;
+              const personality = officer ? 'busy' : personalities[(kind - 1 + 12) % 12];
+              const speed = personality === 'busy' ? 2.1 : personality === 'shy' ? 1.8 : personality === 'lazy' ? 0.85 : personality === 'curious' ? 1.25 : 1.45;
+              const target = pickPoint(pt[0], pt[1]) || pt;
+              people.push({ x: pt[0], y: pt[1], tx: target[0], ty: target[1], kind, officer, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
+            }
+          }
+          for (let i = people.length - 1; i >= 0; i--) {
+            if (!people[i].dead && Math.hypot(people[i].x - hero.x, people[i].y - hero.y) > 230) people.splice(i, 1);
+          }
+          // punch damage, once per punch
+          if (inputRef.current.punchAt && inputRef.current.punchAt !== lastPunchRef.current && !carRef.current.driving) {
+            lastPunchRef.current = inputRef.current.punchAt;
+            let hit: Person | null = null; let hitD = 4.5;
+            for (const q of people) {
+              if (q.dead) continue;
+              const d = Math.hypot(q.x - hero.x, q.y - hero.y);
+              if (d < hitD) { hitD = d; hit = q; }
+            }
+            if (hit) { hit.health -= 34; if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; }
+              // danger alert: nearby civilians flee, very close cower
+              for (const q of people) {
+                if (q.dead || q.officer) continue;
+                const dd = Math.hypot(q.x - hero.x, q.y - hero.y);
+                if (dd < 9) { q.act = 'cower'; q.actUntil = nowMs + 3000; }
+                else if (dd < 45) { q.act = 'flee'; q.actUntil = nowMs + 4000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
+              }
+            }
+          }
+          // car hit kills
+          if (carRef.current.driving) {
+            for (const q of people) {
+              if (!q.dead && Math.hypot(q.x - carRef.current.x, q.y - carRef.current.y) < 3.2) { q.health = 0; q.dead = true; q.act = 'dead'; }
+            }
+          }
+          // ambulance + medic revive
+          const amb = ambulanceRef.current as null | { x: number; y: number; stage: string; target: Person; medicX: number; medicY: number; until: number; homeX: number; homeY: number };
+          if (!amb) {
+            const deadPerson = people.find((q) => q.dead);
+            if (deadPerson) {
+              let hx = deadPerson.x + 170, hy = deadPerson.y;
+              let bestD = Infinity;
+              for (const h of hospitalRef.current) {
+                const d = Math.hypot(h.x - deadPerson.x, h.y - deadPerson.y);
+                if (d < bestD) { bestD = d; hx = h.x; hy = h.y; }
+              }
+              ambulanceRef.current = { x: hx, y: hy, stage: 'come', target: deadPerson, medicX: hx, medicY: hy, until: 0, homeX: hx, homeY: hy };
+            }
+          } else {
+            const moveToward = (obj: { x: number; y: number }, tx: number, ty: number, spd: number) => {
+              const dx = tx - obj.x, dy = ty - obj.y; const d = Math.hypot(dx, dy);
+              if (d < 0.5) return true;
+              const step = Math.min(d, spd * dt);
+              obj.x += dx / d * step; obj.y += dy / d * step;
+              return d - step < 1;
+            };
+            if (amb.stage === 'come') {
+              if (moveToward(amb, amb.target.x + 7, amb.target.y, 26)) { amb.stage = 'medic-out'; amb.medicX = amb.x; amb.medicY = amb.y; }
+            } else if (amb.stage === 'medic-out') {
+              const m = { x: amb.medicX, y: amb.medicY };
+              if (moveToward(m, amb.target.x + 1.5, amb.target.y, 4.5)) { amb.stage = 'revive'; amb.until = nowMs + 2500; }
+              amb.medicX = m.x; amb.medicY = m.y;
+            } else if (amb.stage === 'revive') {
+              if (nowMs >= amb.until) {
+                amb.target.dead = false; amb.target.health = 100; amb.target.act = 'walk';
+                const target = pickPoint(amb.target.x, amb.target.y);
+                if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; }
+                amb.stage = 'medic-back';
+              }
+            } else if (amb.stage === 'medic-back') {
+              const m = { x: amb.medicX, y: amb.medicY };
+              if (moveToward(m, amb.x, amb.y, 4.5)) amb.stage = 'leave';
+              amb.medicX = m.x; amb.medicY = m.y;
+            } else if (amb.stage === 'leave') {
+              if (moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null;
+            }
+          }
+          // people live: walk to places, talk, stand, look
+          const rowFor = (a: number) => { const s = Math.PI / 8;
+            if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
+            if (a > 3 * s && a <= 5 * s) return 1; if (a > 5 * s && a <= 7 * s) return 7;
+            if (a > 7 * s || a <= -7 * s) return 2; if (a > -7 * s && a <= -5 * s) return 5;
+            if (a > -5 * s && a <= -3 * s) return 0; return 4; };
+          for (let i = 0; i < people.length; i++) {
+            const q = people[i];
+            if (!q.dead) {
+              if (q.act === 'cower') {
+                if (nowMs >= q.actUntil) { q.act = 'flee'; q.actUntil = nowMs + 3000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
+              } else if (q.act === 'flee') {
+                const dx = q.tx - q.x, dy = q.ty - q.y; const d = Math.hypot(dx, dy) || 1;
+                q.angle = Math.atan2(dy, dx);
+                q.x += dx / d * 5.5 * dt; q.y += dy / d * 5.5 * dt;
+                if (nowMs >= q.actUntil) { q.act = 'walk'; const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+              } else if (q.act === 'talk' || q.act === 'stand') {
+                if (nowMs >= q.actUntil) {
+                  q.act = 'walk';
+                  const target = pickPoint(q.x, q.y);
+                  if (target) { q.tx = target[0]; q.ty = target[1]; }
+                }
+              } else {
+                const dx = q.tx - q.x, dy = q.ty - q.y; const d = Math.hypot(dx, dy);
+                if (d < 2) {
+                  // arrived: do something
+                  const nearOther = people.find((o2, j) => j !== i && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 8);
+                  if ((q.personality === 'friendly' || q.personality === 'curious') && nearOther) {
+                    q.act = 'talk'; q.actUntil = nowMs + 4000; q.angle = Math.atan2(nearOther.y - q.y, nearOther.x - q.x);
+                    if (nearOther.act === 'walk') { nearOther.act = 'talk'; nearOther.actUntil = nowMs + 4000; nearOther.angle = Math.atan2(q.y - nearOther.y, q.x - nearOther.x); }
+                  } else if (q.personality === 'lazy' || q.personality === 'curious') {
+                    q.act = 'stand'; q.actUntil = nowMs + 3500;
+                  } else {
+                    const target = pickPoint(q.x, q.y);
+                    if (target) { q.tx = target[0]; q.ty = target[1]; }
+                  }
+                } else {
+                  q.angle = Math.atan2(dy, dx);
+                  const step = Math.min(d, q.speed * dt);
+                  q.x += dx / d * step; q.y += dy / d * step;
+                  // shy steps away from the player
+                  if (q.personality === 'shy' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6) {
+                    q.x += (q.x - hero.x) * dt * 0.8; q.y += (q.y - hero.y) * dt * 0.8;
+                  }
                 }
               }
             }
-            candidates.sort((a, b) => a.d - b.d);
-            for (const c of candidates) {
-              if (civsRef.current.length >= 30) break;
-              if (taken.some(([px, py]) => Math.hypot(px - c.ox, py - c.oy) < 18)) continue;
-              const cycle = c.segLen / 1.4;
-              civsRef.current.push({ x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, segLen: c.segLen, phase0: cycle / 2 - nowMs / 1000, side: c.side, kind: (civsRef.current.length % 12) + 1 });
-              taken.push([c.ox, c.oy]);
+            const img = images.get(q.officer ? 'officer-sheet' : `civ${q.kind}-sheet`);
+            if (!img || !img.complete) continue;
+            const [sx, sy] = toScreen(q.x, q.y);
+            const size = 4.4 * pxPerM;
+            if (sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60) continue;
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+            const row = rowFor(q.angle);
+            const frame = q.dead || (q.act !== 'walk' && q.act !== 'flee') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
+            if (q.dead) {
+              ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 2);
+              ctx.drawImage(img, 0, row * 128, 128, 128, -size / 2, -size / 2, size, size);
+              ctx.restore();
+            } else {
+              ctx.drawImage(img, frame * 128, row * 128, 128, 128, sx - size / 2, sy - size / 2, size, size);
+            }
+            if (q.act === 'talk' && !q.dead) {
+              ctx.fillStyle = 'rgba(255,255,255,0.92)';
+              ctx.beginPath(); ctx.ellipse(sx + size * 0.32, sy - size * 0.52, size * 0.30, size * 0.20, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#222'; ctx.font = `bold ${Math.max(9, size * 0.28)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('...', sx + size * 0.32, sy - size * 0.42);
             }
           }
-          for (const o of civsRef.current) {
-            const civImg = images.get(`civ${o.kind}-sheet`);
-            if (!civImg || !civImg.complete) continue;
-            const [ox, oy] = civPos(o);
-            const [sx, sy] = toScreen(ox, oy);
-            if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.beginPath(); ctx.ellipse(sx, sy + civSize * 0.32, civSize * 0.3, civSize * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-            const cCycle = o.segLen / 1.4; const cPhase = ((nowMs / 1000 + o.phase0) % (cCycle * 2)) / cCycle;
-            const cDirSign = cPhase < 1 ? 1 : -1;
-            const cAng = Math.atan2((o.y2 - o.y1) * cDirSign, (o.x2 - o.x1) * cDirSign);
-            const cRow = (() => { const s = Math.PI / 8; const a = cAng;
-              if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
-              if (a > 3 * s && a <= 5 * s) return 1; if (a > 5 * s && a <= 7 * s) return 7;
-              if (a > 7 * s || a <= -7 * s) return 2; if (a > -7 * s && a <= -5 * s) return 5;
-              if (a > -5 * s && a <= -3 * s) return 0; return 4; })();
-            const cFrame = Math.floor(nowMs / 160 + o.kind) % 4;
-            ctx.drawImage(civImg, cFrame * 128, cRow * 128, 128, 128, sx - civSize / 2, sy - civSize / 2, civSize, civSize);
+          // draw ambulance + medic
+          const amb2 = ambulanceRef.current as typeof amb;
+          if (amb2) {
+            const ambImg = images.get('ambulance');
+            if (ambImg && ambImg.complete) {
+              const [ax, ay] = toScreen(amb2.x, amb2.y);
+              const ambLen = 11 * pxPerM;
+              const ang = Math.atan2(amb2.target.y - amb2.y, amb2.target.x - amb2.x);
+              ctx.save(); ctx.translate(ax, ay); ctx.rotate(-ang + Math.PI / 2);
+              ctx.drawImage(ambImg, -ambLen / 2, -ambLen / 2, ambLen, ambLen);
+              ctx.restore();
+              // flashing lights
+              ctx.fillStyle = Math.floor(nowMs / 250) % 2 ? 'rgba(255,40,40,0.85)' : 'rgba(40,80,255,0.85)';
+              ctx.beginPath(); ctx.arc(ax, ay - ambLen * 0.28, Math.max(3, ambLen * 0.07), 0, Math.PI * 2); ctx.fill();
+            }
+            if (amb2.stage === 'medic-out' || amb2.stage === 'revive' || amb2.stage === 'medic-back') {
+              const medicImg = images.get('medic-sheet');
+              if (medicImg && medicImg.complete) {
+                const [mx2, my2] = toScreen(amb2.medicX, amb2.medicY);
+                const size = 4.4 * pxPerM;
+                const row = rowFor(Math.atan2(amb2.target.y - amb2.medicY, amb2.target.x - amb2.medicX));
+                const frame = amb2.stage === 'revive' ? 0 : Math.floor(nowMs / 150) % 4;
+                ctx.drawImage(medicImg, frame * 128, row * 128, 128, 128, mx2 - size / 2, my2 - size / 2, size, size);
+              }
+            }
           }
         }
         // designed 24/7 gas station at every solo gas station in the world
@@ -3090,7 +3178,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.199
+        OpenStreetMap · BUILD v2026.12.18.203
       </div>
     </div>
   );
