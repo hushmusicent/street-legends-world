@@ -71,6 +71,10 @@ export const StreetBoard: React.FC = () => {
   const dinerRef = useRef<GasStation[]>([]);
   const gasEatRef = useRef<GasStation[]>([]);
   const policeRef = useRef<GasStation[]>([]);
+  const officersRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number }>>([]);
+  const officerSpawnAtRef = useRef(0);
+  const civsRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number; kind: number }>>([]);
+  const civSpawnAtRef = useRef(0);
   const prisonRef = useRef<GasStation[]>([]);
   const hospitalRef = useRef<GasStation[]>([]);
   const fireRef = useRef<GasStation[]>([]);
@@ -1135,13 +1139,13 @@ export const StreetBoard: React.FC = () => {
             };
             const tryHouse = (gx: number, gy: number) => {
               if (Math.abs(gx - drawCx) > viewHalfW || Math.abs(gy - drawCy) > viewHalfH) return;
-              if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23))
-              if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12))
-              if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27)))
+              if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23)) return;
+              if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12)) return;
+              if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27))) return;
               if (inNoFill(gx, gy)) return;
               if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) return;
               if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) return;
-              if (!clearOfStreets(gx, gy))
+              if (!clearOfStreets(gx, gy)) return;
               fillPlaced.push({ x: gx, y: gy });
               const [hx, hy] = toScreen(gx, gy);
               const unit = 22 * pxPerM;
@@ -1266,34 +1270,161 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
         }
-        // police officers walk the streets everywhere
-        const officerImg = images.get('police-officer');
+        // police officers walk the streets everywhere: about 20 kept
+        // around the player, spread apart, recycled as the player moves
+        const officerImg = images.get('officer-sheet');
         if (officerImg && officerImg.complete && !undergroundRef.current) {
           const nowMs = performance.now();
           const offSize = 4.4 * pxPerM;
-          let drawnOff = 0;
-          const officerSpots: number[][] = [];
-          for (let li = 0; li < roadsRef.current.length && drawnOff < 24; li += 3) {
-            const line = roadsRef.current[li];
-            if (line.length < 2) continue;
-            const seg = Math.floor(li / 3) % (line.length - 1);
-            const [x1, y1] = line[seg]; const [x2, y2] = line[seg + 1];
-            const segLen = Math.hypot(x2 - x1, y2 - y1);
-            if (segLen < 30) continue;
-            const speed = 1.6;
-            const cycle = segLen / speed;
-            const tPhase = ((nowMs / 1000 + li * 7.3) % (cycle * 2)) / cycle;
+          const officerPos = (o: typeof officersRef.current[number]) => {
+            const cycle = o.segLen / 1.6;
+            const tPhase = ((nowMs / 1000 + o.phase0) % (cycle * 2)) / cycle;
             const tt = tPhase < 1 ? tPhase : 2 - tPhase;
-            const ox = x1 + (x2 - x1) * tt + (y2 - y1) / segLen * 9;
-            const oy = y1 + (y2 - y1) * tt - (x2 - x1) / segLen * 9;
-            if (officerSpots.some(([px, py]) => Math.hypot(px - ox, py - oy) < 90)) continue;
-            officerSpots.push([ox, oy]);
+            return [
+              o.x1 + (o.x2 - o.x1) * tt + (o.y2 - o.y1) / o.segLen * 9 * o.side,
+              o.y1 + (o.y2 - o.y1) * tt - (o.x2 - o.x1) / o.segLen * 9 * o.side,
+            ] as [number, number];
+          };
+          // drop officers the player has left far behind
+          officersRef.current = officersRef.current.filter((o) => {
+            const [ox, oy] = officerPos(o);
+            return Math.hypot(ox - hero.x, oy - hero.y) < 210;
+          });
+          // top back up to 20 on streets near the player, spread apart
+          if (officersRef.current.length < 20 && nowMs - officerSpawnAtRef.current > 2000) {
+            officerSpawnAtRef.current = nowMs;
+            const taken = officersRef.current.map(officerPos);
+            const nearBuildings = buildingsRef.current.filter((b) => Math.hypot(b.polygon[0][0] - hero.x, b.polygon[0][1] - hero.y) < 240);
+            const candidates: Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; side: number; ox: number; oy: number; d: number }> = [];
+            for (let li = 0; li < roadsRef.current.length; li++) {
+              const line = roadsRef.current[li];
+              for (let seg = 0; seg < line.length - 1; seg++) {
+                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+                const segLen = Math.hypot(bx - ax, by - ay);
+                if (segLen < 24) continue;
+                const ux = (bx - ax) / segLen; const uy = (by - ay) / segLen;
+                // sample spots along the street near the player; a long
+                // street's midpoint can be blocks away from all of them
+                for (let along = 12; along < segLen; along += 24) {
+                  const mx = ax + ux * along; const my = ay + uy * along;
+                  const d = Math.hypot(mx - hero.x, my - hero.y);
+                  if (d < 16 || d > 150) continue;
+                  const half = Math.min(20, segLen / 2);
+                  const alongClamped = Math.max(half, Math.min(segLen - half, along));
+                  const cx = ax + ux * alongClamped;
+                  const cy = ay + uy * alongClamped;
+                  const side = (li + seg + Math.floor(along / 24)) % 2 === 0 ? 1 : -1;
+                  candidates.push({
+                    x1: cx - ux * half, y1: cy - uy * half,
+                    x2: cx + ux * half, y2: cy + uy * half,
+                    segLen: half * 2, side,
+                    ox: mx + uy * 9 * side, oy: my - ux * 9 * side, d,
+                  });
+                }
+              }
+            }
+            candidates.sort((a, b) => a.d - b.d);
+            for (const c of candidates) {
+              if (officersRef.current.length >= 20) break;
+              if (taken.some(([px, py]) => Math.hypot(px - c.ox, py - c.oy) < 24)) continue;
+              const inBuilding = nearBuildings.some((b) => {
+                if (Math.hypot(b.polygon[0][0] - c.ox, b.polygon[0][1] - c.oy) > 90) return false;
+                let inside = false; const poly = b.polygon;
+                for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                  const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+                  if (yi > c.oy !== yj > c.oy && c.ox < ((xj - xi) * (c.oy - yi)) / (yj - yi) + xi) inside = !inside;
+                }
+                return inside;
+              });
+              if (inBuilding) continue;
+              const cycle = c.segLen / 1.6;
+              officersRef.current.push({ x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, segLen: c.segLen, phase0: cycle / 2 - nowMs / 1000, side: c.side });
+              taken.push([c.ox, c.oy]);
+            }
+          }
+          const officerScreen: number[][] = [];
+          for (const o of officersRef.current) {
+            const [ox, oy] = officerPos(o);
             const [sx, sy] = toScreen(ox, oy);
+            officerScreen.push([sx, sy]);
             if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
             ctx.fillStyle = 'rgba(0,0,0,0.35)';
             ctx.beginPath(); ctx.ellipse(sx, sy + offSize * 0.32, offSize * 0.3, offSize * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-            ctx.drawImage(officerImg, sx - offSize / 2, sy - offSize / 2, offSize, offSize);
-            drawnOff++;
+            const oCycle = o.segLen / 1.6; const oPhase = ((nowMs / 1000 + o.phase0) % (oCycle * 2)) / oCycle;
+            const oDirSign = oPhase < 1 ? 1 : -1;
+            const oAng = Math.atan2((o.y2 - o.y1) * oDirSign, (o.x2 - o.x1) * oDirSign);
+            const oRow = (() => { const s = Math.PI / 8; const a = oAng;
+              if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
+              if (a > 3 * s && a <= 5 * s) return 1; if (a > 5 * s && a <= 7 * s) return 7;
+              if (a > 7 * s || a <= -7 * s) return 2; if (a > -7 * s && a <= -5 * s) return 5;
+              if (a > -5 * s && a <= -3 * s) return 0; return 4; })();
+            const oFrame = Math.floor(nowMs / 140) % 4;
+            ctx.drawImage(officerImg, oFrame * 128, oRow * 128, 128, 128, sx - offSize / 2, sy - offSize / 2, offSize, offSize);
+          }
+          (window as any).__officerScreen = officerScreen;
+        }
+        // 12 civilian types walk the streets everywhere, spread apart
+        if (!undergroundRef.current) {
+          const nowMs = performance.now();
+          const civSize = 4.4 * pxPerM;
+          const civPos = (o: typeof civsRef.current[number]) => {
+            const cycle = o.segLen / 1.4;
+            const tPhase = ((nowMs / 1000 + o.phase0) % (cycle * 2)) / cycle;
+            const tt = tPhase < 1 ? tPhase : 2 - tPhase;
+            return [o.x1 + (o.x2 - o.x1) * tt + (o.y2 - o.y1) / o.segLen * 9 * o.side,
+                    o.y1 + (o.y2 - o.y1) * tt - (o.x2 - o.x1) / o.segLen * 9 * o.side] as [number, number];
+          };
+          civsRef.current = civsRef.current.filter((o) => { const [ox, oy] = civPos(o); return Math.hypot(ox - hero.x, oy - hero.y) < 210; });
+          if (civsRef.current.length < 30 && nowMs - civSpawnAtRef.current > 2000) {
+            civSpawnAtRef.current = nowMs;
+            const taken = civsRef.current.map(civPos);
+            const candidates: Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; side: number; ox: number; oy: number; d: number }> = [];
+            for (let li = 0; li < roadsRef.current.length; li++) {
+              const line = roadsRef.current[li];
+              for (let seg = 0; seg < line.length - 1; seg++) {
+                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+                const segLen = Math.hypot(bx - ax, by - ay);
+                if (segLen < 24) continue;
+                const ux = (bx - ax) / segLen; const uy = (by - ay) / segLen;
+                for (let along = 12; along < segLen; along += 24) {
+                  const mx = ax + ux * along; const my = ay + uy * along;
+                  const d = Math.hypot(mx - hero.x, my - hero.y);
+                  if (d < 16 || d > 150) continue;
+                  const half = Math.min(20, segLen / 2);
+                  const alongClamped = Math.max(half, Math.min(segLen - half, along));
+                  const cx = ax + ux * alongClamped; const cy = ay + uy * alongClamped;
+                  const side = (li + seg + Math.floor(along / 24)) % 2 === 0 ? 1 : -1;
+                  candidates.push({ x1: cx - ux * half, y1: cy - uy * half, x2: cx + ux * half, y2: cy + uy * half, segLen: half * 2, side, ox: mx + uy * 9 * side, oy: my - ux * 9 * side, d });
+                }
+              }
+            }
+            candidates.sort((a, b) => a.d - b.d);
+            for (const c of candidates) {
+              if (civsRef.current.length >= 30) break;
+              if (taken.some(([px, py]) => Math.hypot(px - c.ox, py - c.oy) < 18)) continue;
+              const cycle = c.segLen / 1.4;
+              civsRef.current.push({ x1: c.x1, y1: c.y1, x2: c.x2, y2: c.y2, segLen: c.segLen, phase0: cycle / 2 - nowMs / 1000, side: c.side, kind: (civsRef.current.length % 12) + 1 });
+              taken.push([c.ox, c.oy]);
+            }
+          }
+          for (const o of civsRef.current) {
+            const civImg = images.get(`civ${o.kind}-sheet`);
+            if (!civImg || !civImg.complete) continue;
+            const [ox, oy] = civPos(o);
+            const [sx, sy] = toScreen(ox, oy);
+            if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
+            ctx.fillStyle = 'rgba(0,0,0,0.35)';
+            ctx.beginPath(); ctx.ellipse(sx, sy + civSize * 0.32, civSize * 0.3, civSize * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+            const cCycle = o.segLen / 1.4; const cPhase = ((nowMs / 1000 + o.phase0) % (cCycle * 2)) / cCycle;
+            const cDirSign = cPhase < 1 ? 1 : -1;
+            const cAng = Math.atan2((o.y2 - o.y1) * cDirSign, (o.x2 - o.x1) * cDirSign);
+            const cRow = (() => { const s = Math.PI / 8; const a = cAng;
+              if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
+              if (a > 3 * s && a <= 5 * s) return 1; if (a > 5 * s && a <= 7 * s) return 7;
+              if (a > 7 * s || a <= -7 * s) return 2; if (a > -7 * s && a <= -5 * s) return 5;
+              if (a > -5 * s && a <= -3 * s) return 0; return 4; })();
+            const cFrame = Math.floor(nowMs / 160 + o.kind) % 4;
+            ctx.drawImage(civImg, cFrame * 128, cRow * 128, 128, 128, sx - civSize / 2, sy - civSize / 2, civSize, civSize);
           }
         }
         // designed 24/7 gas station at every solo gas station in the world
@@ -2959,7 +3090,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.195
+        OpenStreetMap · BUILD v2026.12.18.199
       </div>
     </div>
   );
