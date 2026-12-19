@@ -81,6 +81,8 @@ export const StreetBoard: React.FC = () => {
   const ambulanceRef = useRef<any>(null);
   const lastPunchRef = useRef(0);
   const copCarsRef = useRef<any[]>([]);
+  const carFireRef = useRef({ health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0 });
+  const fireTruckRef = useRef<any>(null);
   const prisonRef = useRef<GasStation[]>([]);
   const hospitalRef = useRef<GasStation[]>([]);
   const fireRef = useRef<GasStation[]>([]);
@@ -511,6 +513,12 @@ export const StreetBoard: React.FC = () => {
           const ny = car.y + Math.sin(car.angle) * car.speed * dt;
           const fx = nx + Math.cos(car.angle) * 2.4; const fy = ny + Math.sin(car.angle) * 2.4;
           const hitVehicle = (x: number, y: number) => vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 9);
+          const crashSpeed = Math.abs(car.speed);
+          const blocked = inWater(nx, ny) || inAnyBuilding(nx, ny) || inAnyBuilding(fx, fy) || hitVehicle(nx, ny) || hitVehicle(fx, fy);
+          if (blocked && crashSpeed > 12) {
+            carFireRef.current.health -= (crashSpeed - 10) * 2.2;
+            if (carFireRef.current.health <= 0 && !carFireRef.current.onFire) { carFireRef.current.onFire = true; carFireRef.current.fireAt = performance.now(); carFireRef.current.explodedAt = 0; }
+          }
           if (!inWater(nx, ny) && !inWater(fx, fy) && !inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy) && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
           else if (hitVehicle(nx, ny) || hitVehicle(fx, fy)) { car.speed = 0; }
           else if (!inWater(nx, car.y) && !inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
@@ -1250,6 +1258,109 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        // car on fire: fire truck comes from the fire station,
+        // sprays water from the spout, puts it out, leaves
+        if (!undergroundRef.current) {
+          const nowF = performance.now();
+          const carF = carRef.current;
+          if (carFireRef.current.onFire && carFireRef.current.explodedAt && nowF - carFireRef.current.explodedAt > 120000) {
+            carFireRef.current.onFire = false;
+            carFireRef.current.outAt = nowF;
+            carFireRef.current.health = 20;
+          }
+          if (carFireRef.current.onFire && !carFireRef.current.explodedAt && nowF - carFireRef.current.fireAt > 90000) {
+            // fire grew slow for 90 seconds, then blows up fast:
+            // big blast, people around die and catch on fire
+            carFireRef.current.explodedAt = nowF;
+            carFireRef.current.fireAt = nowF;
+            for (const c of copCarsRef.current as any[]) {
+              if (Math.hypot(c.x - carF.x, c.y - carF.y) < 34 && !c.onFire) { c.onFire = true; c.fireAt = nowF; }
+            }
+            for (const q of peopleRef.current as any[]) {
+              if (Math.hypot(q.x - carF.x, q.y - carF.y) < 30) {
+                q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowF; q.onFire = true; q.fireAt = nowF;
+              }
+            }
+          }
+          if (nowF - carFireRef.current.explodedAt < 900 && carFireRef.current.explodedAt > 0) {
+            const [ex, ey] = toScreen(carF.x, carF.y);
+            const boom = (nowF - carFireRef.current.explodedAt) / 900;
+            ctx.fillStyle = `rgba(255,${Math.floor(180 - boom * 120)},0,${0.9 - boom * 0.6})`;
+            ctx.beginPath(); ctx.arc(ex, ey, (4 + boom * 34) * pxPerM, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(80,80,80,0.6)';
+            ctx.beginPath(); ctx.arc(ex, ey - boom * 30, (3 + boom * 14) * pxPerM, 0, Math.PI * 2); ctx.fill();
+          }
+          if (!carFireRef.current.onFire && carFireRef.current.outAt && nowF - carFireRef.current.outAt < 6000) {
+            const [sx3, sy3] = toScreen(carF.x, carF.y);
+            const fade = 1 - (nowF - carFireRef.current.outAt) / 6000;
+            ctx.fillStyle = `rgba(70,70,70,${0.55 * fade})`;
+            ctx.beginPath(); ctx.ellipse(sx3, sy3 - 5 * pxPerM, 3.2 * pxPerM, 2 * pxPerM, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          if (carFireRef.current.onFire) {
+            const [fx2, fy2] = toScreen(carF.x, carF.y);
+            const fSize = 6.4 * pxPerM;
+            const fireGrow = Math.min(1, 0.25 + (nowF - carFireRef.current.fireAt) / 90000 * 0.75);
+            for (let i = 0; i < 7; i++) {
+              const ph = (nowF / 180 + i * 0.7) % 1;
+              ctx.fillStyle = i % 2 ? 'rgba(255,140,0,0.85)' : 'rgba(255,60,0,0.9)';
+              ctx.beginPath();
+              ctx.ellipse(fx2 + Math.sin(i * 2.4 + nowF / 300) * fSize * 0.22 * fireGrow, fy2 - ph * fSize * 0.55 * fireGrow, fSize * 0.20 * fireGrow * (1 - ph * 0.5), fSize * 0.34 * fireGrow * (1 - ph * 0.4), 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.fillStyle = 'rgba(60,60,60,0.55)';
+            ctx.beginPath(); ctx.ellipse(fx2, fy2 - fSize * 0.85, fSize * 0.34, fSize * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          let ft = fireTruckRef.current as any;
+          if (!ft && carFireRef.current.onFire) {
+            let hx = carF.x + 170, hy = carF.y; let bestD = Infinity;
+            for (const h of fireRef.current) { const d = Math.hypot(h.x - carF.x, h.y - carF.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y; } }
+            fireTruckRef.current = ft = { x: hx, y: hy, stage: 'come', until: 0, homeX: hx, homeY: hy, t: nowF, angle: 0 };
+          }
+          if (ft) {
+            const dtF = Math.min(0.05, Math.max(0, (nowF - ft.t) / 1000)); ft.t = nowF;
+            const moveTo = (tx: number, ty: number, spd: number) => {
+              const dx = tx - ft.x, dy = ty - ft.y; const d = Math.hypot(dx, dy);
+              if (d < 1) return true;
+              ft.angle = Math.atan2(dy, dx);
+              const step = Math.min(d, spd * dtF);
+              ft.x += dx / d * step; ft.y += dy / d * step;
+              return d - step < 1.5;
+            };
+            if (ft.stage === 'come') {
+              if (moveTo(carF.x + 13, carF.y, 26)) { ft.stage = 'spray'; ft.until = nowF + 4500; }
+            } else if (ft.stage === 'spray') {
+              ft.angle = Math.atan2(carF.y - ft.y, carF.x - ft.x);
+              // water spray from spout to the burning car
+              const [sx2, sy2] = toScreen(ft.x, ft.y);
+              const [tx2, ty2] = toScreen(carF.x, carF.y);
+              for (let i = 0; i < 26; i++) {
+                const ph = ((nowF / 420) + i / 26) % 1;
+                const wx = sx2 + (tx2 - sx2) * ph + Math.sin(i * 3.1) * 7 * ph;
+                const wy = sy2 + (ty2 - sy2) * ph - Math.sin(ph * Math.PI) * 34 + Math.cos(i * 2.3) * 5 * ph;
+                ctx.fillStyle = 'rgba(90,180,255,0.85)';
+                ctx.beginPath(); ctx.arc(wx, wy, Math.max(2, pxPerM * 0.55), 0, Math.PI * 2); ctx.fill();
+              }
+              if (nowF >= ft.until) {
+                carFireRef.current.onFire = false;
+                carFireRef.current.outAt = nowF;
+                carFireRef.current.health = 45;
+                ft.stage = 'leave';
+              }
+            } else if (ft.stage === 'leave') {
+              if (moveTo(ft.homeX, ft.homeY, 26) || Math.hypot(ft.x - heroRef.current.x, ft.y - heroRef.current.y) > 250) fireTruckRef.current = null;
+            }
+            const ftImg = images.get('fire-truck');
+            if (ftImg && ftImg.complete && fireTruckRef.current) {
+              const [sx2, sy2] = toScreen(ft.x, ft.y);
+              const len = 12 * pxPerM;
+              ctx.save(); ctx.translate(sx2, sy2); ctx.rotate(-ft.angle + Math.PI / 2);
+              ctx.drawImage(ftImg, -len / 2, -len / 2, len, len);
+              ctx.restore();
+              ctx.fillStyle = Math.floor(nowF / 250) % 2 ? 'rgba(255,40,40,0.9)' : 'rgba(40,80,255,0.9)';
+              ctx.beginPath(); ctx.arc(sx2, sy2 - len * 0.30, Math.max(3, len * 0.06), 0, Math.PI * 2); ctx.fill();
+            }
+          }
+        }
         // cop cars patrol the streets around the player
         if (!undergroundRef.current) {
           const nowC = performance.now();
@@ -1292,6 +1403,16 @@ export const StreetBoard: React.FC = () => {
               const step = Math.min(d, 13 * dtC);
               c.x += dx / d * step; c.y += dy / d * step;
             }
+            if (c.onFire && nowC - c.fireAt > 90000 && !c.explodedAt) {
+              c.explodedAt = nowC; c.fireAt = nowC;
+              for (const q of peopleRef.current as any[]) {
+                if (Math.hypot(q.x - c.x, q.y - c.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowC; q.onFire = true; q.fireAt = nowC; }
+              }
+              for (const c2 of copCarsRef.current as any[]) {
+                if (c2 !== c && Math.hypot(c2.x - c.x, c2.y - c.y) < 34 && !c2.onFire) { c2.onFire = true; c2.fireAt = nowC; }
+              }
+            }
+            if (c.onFire && c.explodedAt && nowC - c.explodedAt > 120000) c.onFire = false;
             if (copImg && copImg.complete) {
               const [sx, sy] = toScreen(c.x, c.y);
               const len = 8.5 * pxPerM;
@@ -1300,6 +1421,14 @@ export const StreetBoard: React.FC = () => {
               ctx.beginPath(); ctx.ellipse(4, 6, len / 2.6, len / 2, 0, 0, Math.PI * 2); ctx.fill();
               ctx.drawImage(copImg, -len / 2, -len / 2, len, len);
               ctx.restore();
+              if (c.onFire) {
+                for (let fi = 0; fi < 5; fi++) {
+                  ctx.fillStyle = fi % 2 ? 'rgba(255,140,0,0.9)' : 'rgba(255,60,0,0.92)';
+                  ctx.beginPath();
+                  ctx.ellipse(sx + Math.sin(fi * 2.2 + nowC / 200) * len * 0.2, sy - len * (0.12 + fi * 0.09), len * 0.15, len * 0.24, 0, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
             }
           }
         }
@@ -1362,7 +1491,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
           const people = peopleRef.current as Person[];
           // places people can go: sidewalks + grass/concrete/sand
           const walkPoints: number[][] = [];
@@ -1480,7 +1609,7 @@ export const StreetBoard: React.FC = () => {
               amb.medicX = m.x; amb.medicY = m.y;
             } else if (amb.stage === 'revive') {
               if (nowMs >= amb.until) {
-                amb.target.dead = false; amb.target.health = 100; amb.target.act = 'walk';
+                amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = 100; amb.target.act = 'walk';
                 const target = pickPoint(amb.target.x, amb.target.y);
                 if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; }
                 // revive everyone dead at the scene, not just one.
@@ -1555,6 +1684,7 @@ export const StreetBoard: React.FC = () => {
                 }
               }
             }
+            if (q.onFire && q.fireAt && nowMs - q.fireAt > 90000) { q.onFire = false; q.smoking = true; }
             const img = images.get(q.officer ? 'officer-sheet' : `civ${q.kind}-sheet`);
             if (!img || !img.complete) continue;
             const [sx, sy] = toScreen(q.x, q.y);
@@ -1565,6 +1695,18 @@ export const StreetBoard: React.FC = () => {
             const row = rowFor(q.angle);
             const punchingBack = q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5;
             const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
+            if (q.dead && q.onFire) {
+              for (let fi = 0; fi < 4; fi++) {
+                ctx.fillStyle = fi % 2 ? 'rgba(255,140,0,0.9)' : 'rgba(255,60,0,0.92)';
+                ctx.beginPath();
+                ctx.ellipse(sx + Math.sin(fi * 2.1 + nowMs / 220) * size * 0.18, sy - size * (0.15 + fi * 0.12), size * 0.16, size * 0.26, 0, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+            if (q.dead && q.smoking) {
+              ctx.fillStyle = 'rgba(70,70,70,0.55)';
+              ctx.beginPath(); ctx.ellipse(sx, sy - size * 0.45, size * 0.34, size * 0.22, 0, 0, Math.PI * 2); ctx.fill();
+            }
             if (q.dead) {
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 2);
               ctx.drawImage(img, 0, row * 128, 128, 128, -size / 2, -size / 2, size, size);
@@ -3269,7 +3411,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.210
+        OpenStreetMap · BUILD v2026.12.18.211
       </div>
     </div>
   );
