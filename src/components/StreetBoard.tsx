@@ -1362,8 +1362,11 @@ export const StreetBoard: React.FC = () => {
             }
             if (hit) { hit.health -= 34; if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; }
               // danger alert: nearby civilians flee, very close cower
+              if (!hit.dead && !hit.officer && (hit.personality === 'busy' || hit.personality === 'curious')) {
+                hit.act = 'hostile'; hit.actUntil = nowMs + 8000;
+              }
               for (const q of people) {
-                if (q.dead || q.officer) continue;
+                if (q.dead || q.officer || q === hit) continue;
                 const dd = Math.hypot(q.x - hero.x, q.y - hero.y);
                 if (dd < 9) { q.act = 'cower'; q.actUntil = nowMs + 3000; }
                 else if (dd < 45) { q.act = 'flee'; q.actUntil = nowMs + 4000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
@@ -1427,7 +1430,12 @@ export const StreetBoard: React.FC = () => {
           for (let i = 0; i < people.length; i++) {
             const q = people[i];
             if (!q.dead) {
-              if (q.act === 'cower') {
+              if (q.act === 'hostile') {
+                const dx = hero.x - q.x, dy = hero.y - q.y; const d = Math.hypot(dx, dy) || 1;
+                q.angle = Math.atan2(dy, dx);
+                if (d > 3) { q.x += dx / d * 4.2 * dt; q.y += dy / d * 4.2 * dt; }
+                if (nowMs >= q.actUntil) { q.act = 'walk'; const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+              } else if (q.act === 'cower') {
                 if (nowMs >= q.actUntil) { q.act = 'flee'; q.actUntil = nowMs + 3000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
               } else if (q.act === 'flee') {
                 const dx = q.tx - q.x, dy = q.ty - q.y; const d = Math.hypot(dx, dy) || 1;
@@ -1473,7 +1481,8 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = 'rgba(0,0,0,0.35)';
             ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
             const row = rowFor(q.angle);
-            const frame = q.dead || (q.act !== 'walk' && q.act !== 'flee') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
+            const punchingBack = q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5;
+            const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
             if (q.dead) {
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 2);
               ctx.drawImage(img, 0, row * 128, 128, 128, -size / 2, -size / 2, size, size);
@@ -3178,7 +3187,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.203
+        OpenStreetMap · BUILD v2026.12.18.204
       </div>
     </div>
   );
