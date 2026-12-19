@@ -80,6 +80,7 @@ export const StreetBoard: React.FC = () => {
   const peopleClockRef = useRef(0);
   const ambulanceRef = useRef<any>(null);
   const lastPunchRef = useRef(0);
+  const copCarsRef = useRef<any[]>([]);
   const prisonRef = useRef<GasStation[]>([]);
   const hospitalRef = useRef<GasStation[]>([]);
   const fireRef = useRef<GasStation[]>([]);
@@ -1245,6 +1246,59 @@ export const StreetBoard: React.FC = () => {
               const barW = Math.max(1.1 * pxPerM, 2.5);
               const barGap = Math.max(2 * pxPerM, 5);
               for (let sIdx = -1.5; sIdx <= 1.5; sIdx++) ctx.fillRect(sIdx * barGap - barW / 2, -roadW / 2, barW, roadW);
+              ctx.restore();
+            }
+          }
+        }
+        // cop cars patrol the streets around the player
+        if (!undergroundRef.current) {
+          const nowC = performance.now();
+          const dtC = Math.min(0.05, Math.max(0, (nowC - (copCarsRef.current[0]?.t || nowC)) / 1000));
+          const cops = copCarsRef.current as any[];
+          const heroC = heroRef.current;
+          if (cops.length < 3) {
+            for (const line of roadsRef.current) {
+              if (cops.length >= 3) break;
+              for (let seg = 0; seg + 1 < line.length; seg += 3) {
+                const [ax, ay] = line[seg];
+                const d = Math.hypot(ax - heroC.x, ay - heroC.y);
+                if (d > 60 && d < 180 && !cops.some((c) => Math.hypot(c.x - ax, c.y - ay) < 50)) {
+                  cops.push({ x: ax, y: ay, tx: line[seg + 1][0], ty: line[seg + 1][1], angle: 0, t: nowC });
+                  break;
+                }
+              }
+            }
+          }
+          const copImg = images.get('cop-car');
+          for (let i = cops.length - 1; i >= 0; i--) {
+            const c = cops[i]; c.t = nowC;
+            if (Math.hypot(c.x - heroC.x, c.y - heroC.y) > 260) { cops.splice(i, 1); continue; }
+            const dx = c.tx - c.x, dy = c.ty - c.y; const d = Math.hypot(dx, dy);
+            if (d < 3) {
+              // pick next street point ahead, not back the way it came
+              let best: number[] | null = null; let bestScore = Infinity;
+              for (const line of roadsRef.current) {
+                for (let seg = 0; seg < line.length; seg++) {
+                  const [px3, py3] = line[seg];
+                  const dd = Math.hypot(px3 - c.x, py3 - c.y);
+                  if (dd < 25 || dd > 120) continue;
+                  const score = dd + ((seg * 37) % 50);
+                  if (score < bestScore) { bestScore = score; best = [px3, py3]; }
+                }
+              }
+              if (best) { c.tx = best[0]; c.ty = best[1]; }
+            } else {
+              c.angle = Math.atan2(dy, dx);
+              const step = Math.min(d, 13 * dtC);
+              c.x += dx / d * step; c.y += dy / d * step;
+            }
+            if (copImg && copImg.complete) {
+              const [sx, sy] = toScreen(c.x, c.y);
+              const len = 8.5 * pxPerM;
+              ctx.save(); ctx.translate(sx, sy); ctx.rotate(-c.angle + Math.PI / 2);
+              ctx.fillStyle = 'rgba(0,0,0,0.35)';
+              ctx.beginPath(); ctx.ellipse(4, 6, len / 2.6, len / 2, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.drawImage(copImg, -len / 2, -len / 2, len, len);
               ctx.restore();
             }
           }
@@ -3215,7 +3269,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.209
+        OpenStreetMap · BUILD v2026.12.18.210
       </div>
     </div>
   );
