@@ -1411,7 +1411,10 @@ export const StreetBoard: React.FC = () => {
                 amb.target.dead = false; amb.target.health = 100; amb.target.act = 'walk';
                 const target = pickPoint(amb.target.x, amb.target.y);
                 if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; }
-                amb.stage = 'medic-back';
+                // revive everyone dead at the scene, not just one
+                const nextDead = people.find((q) => q.dead);
+                if (nextDead) { amb.target = nextDead; amb.stage = 'medic-out'; }
+                else amb.stage = 'medic-back';
               }
             } else if (amb.stage === 'medic-back') {
               const m = { x: amb.medicX, y: amb.medicY };
@@ -3183,11 +3186,11 @@ export const StreetBoard: React.FC = () => {
           onPointerLeave={() => { inputRef.current.run = false; }}
         >□</button>
       </div>
-      <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ PLAYER</button>
+      <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ BACK TO PLAYER</button>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.204
+        OpenStreetMap · BUILD v2026.12.18.206
       </div>
     </div>
   );
