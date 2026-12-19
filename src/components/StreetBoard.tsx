@@ -1290,7 +1290,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number };
           const people = peopleRef.current as Person[];
           // places people can go: sidewalks + grass/concrete/sand
           const walkPoints: number[][] = [];
@@ -1360,7 +1360,7 @@ export const StreetBoard: React.FC = () => {
               const d = Math.hypot(q.x - hero.x, q.y - hero.y);
               if (d < hitD) { hitD = d; hit = q; }
             }
-            if (hit) { hit.health -= 34; if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; }
+            if (hit) { hit.health -= 34; if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; }
               // danger alert: nearby civilians flee, very close cower
               if (!hit.dead && !hit.officer && (hit.personality === 'busy' || hit.personality === 'curious')) {
                 hit.act = 'hostile'; hit.actUntil = nowMs + 8000;
@@ -1376,7 +1376,7 @@ export const StreetBoard: React.FC = () => {
           // car hit kills
           if (carRef.current.driving) {
             for (const q of people) {
-              if (!q.dead && Math.hypot(q.x - carRef.current.x, q.y - carRef.current.y) < 3.2) { q.health = 0; q.dead = true; q.act = 'dead'; }
+              if (!q.dead && Math.hypot(q.x - carRef.current.x, q.y - carRef.current.y) < 3.2) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; }
             }
           }
           // ambulance + medic revive
@@ -1487,6 +1487,11 @@ export const StreetBoard: React.FC = () => {
             const punchingBack = q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5;
             const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
             if (q.dead) {
+              const grow = Math.min(1, (nowMs - (q.deadAt || nowMs)) / 6000);
+              ctx.fillStyle = 'rgba(150,10,15,0.85)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.18, size * (0.25 + 0.75 * grow), size * (0.12 + 0.38 * grow), 0, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(110,5,10,0.9)';
+              ctx.beginPath(); ctx.ellipse(sx - size * 0.2 * grow, sy + size * 0.24, size * 0.45 * grow, size * 0.22 * grow, 0.4, 0, Math.PI * 2); ctx.fill();
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 2);
               ctx.drawImage(img, 0, row * 128, 128, 128, -size / 2, -size / 2, size, size);
               ctx.restore();
@@ -3190,7 +3195,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.206
+        OpenStreetMap · BUILD v2026.12.18.207
       </div>
     </div>
   );
