@@ -1566,14 +1566,18 @@ export const StreetBoard: React.FC = () => {
               // 1 dealer per 5-block radius (~400m), spread far apart
               const dealer = !officer && people.filter((q) => q.dealer).length < 6
                 && !people.some((q) => q.dealer && Math.hypot(q.x - pt[0], q.y - pt[1]) < 400);
-              const bum = !officer && !dealer && people.filter((q) => q.bum).length < 6;
               const nearClubBar = [...barRef.current, ...clubRef.current].some((b) => Math.hypot(b.x - pt[0], b.y - pt[1]) < 70);
-              const pro = !officer && !dealer && !bum && nearClubBar && people.filter((q) => q.pro).length < 4;
+              // near a club/bar the prostitute gets the slot before a bum,
+              // so bums filling up first don't block her from spawning there
+              const pro = !officer && !dealer && nearClubBar && people.filter((q) => q.pro).length < 4;
+              const bum = !officer && !dealer && !pro && people.filter((q) => q.bum).length < 6;
               const kind = officer ? 0 : dealer ? 13 + (people.filter((q) => q.dealer).length % 2) : bum ? 15 + (people.filter((q) => q.bum).length % 4) : pro ? 19 + (people.filter((q) => q.pro).length % 4) : (people.length % 12) + 1;
               const personality = officer ? 'busy' : personalities[(kind - 1 + 12) % 12];
               const speed = bum ? 0.7 : personality === 'busy' ? 2.1 : personality === 'shy' ? 1.8 : personality === 'lazy' ? 0.85 : personality === 'curious' ? 1.25 : 1.45;
               const target = pickPoint(pt[0], pt[1]) || pt;
-              people.push({ x: pt[0], y: pt[1], tx: dealer ? pt[0] : target[0], ty: dealer ? pt[1] : target[1], kind, officer, dealer, bum, pro, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
+              // prostitute's home is her club/bar corner: she stays around
+              // there instead of wandering off across town like a civilian
+              people.push({ x: pt[0], y: pt[1], tx: dealer || pro ? pt[0] : target[0], ty: dealer || pro ? pt[1] : target[1], kind, officer, dealer, bum, pro, homeX: pro ? pt[0] : undefined, homeY: pro ? pt[1] : undefined, paceDir: 1, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
             }
           }
           for (let i = people.length - 1; i >= 0; i--) {
@@ -1637,7 +1641,7 @@ export const StreetBoard: React.FC = () => {
             } else if (amb.stage === 'revive') {
               if (nowMs >= amb.until) {
                 amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = 100; amb.target.act = 'walk'; amb.target.fightWith = undefined;
-                if (amb.target.dealer && amb.target.homeX !== undefined) { amb.target.tx = amb.target.homeX; amb.target.ty = amb.target.homeY ?? amb.target.y; }
+                if ((amb.target.dealer || amb.target.pro) && amb.target.homeX !== undefined) { amb.target.tx = amb.target.homeX; amb.target.ty = amb.target.homeY ?? amb.target.y; }
                 else { const target = pickPoint(amb.target.x, amb.target.y); if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; } }
                 // revive everyone dead at the scene, not just one.
                 // A body far from this scene: medic gets back in and
@@ -1676,7 +1680,10 @@ export const StreetBoard: React.FC = () => {
                 q.angle = Math.atan2((nearPlayer ? hero.y : nearPerson!.y) - q.y, (nearPlayer ? hero.x : nearPerson!.x) - q.x);
               }
             } else if (q.act === 'solicit' && nowMs >= q.actUntil) {
-              q.act = 'walk'; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; }
+              const stillNear = people.some((o2) => o2 !== q && !o2.dead && !o2.officer && Math.hypot(o2.x - q.x, o2.y - q.y) < 9)
+                || (Math.hypot(hero.x - q.x, hero.y - q.y) < 9 && !carRef.current.driving);
+              if (stillNear) q.actUntil = nowMs + 3000;
+              else { q.act = 'walk'; q.tx = q.homeX ?? q.x; q.ty = q.homeY ?? q.y; }
             }
           }
           // bums wander slow, sit/panhandle near people; police see panhandling,
@@ -1807,13 +1814,16 @@ export const StreetBoard: React.FC = () => {
                 q.angle = Math.atan2(dy, dx);
                 const fleeSpd = q.bum ? 6.0 : 5.5;
                 q.x += dx / d * fleeSpd * dt; q.y += dy / d * fleeSpd * dt;
-                if (q.bum && q.fleeFromCop && people.some((o2) => o2.officer && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 26)) q.actUntil = nowMs + 2000;
-                if (nowMs >= q.actUntil) { q.act = 'walk'; q.fleeFromCop = false; const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+                if ((q.bum || q.pro) && q.fleeFromCop && people.some((o2) => o2.officer && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 26)) q.actUntil = nowMs + 2000;
+                if (nowMs >= q.actUntil) { q.act = 'walk'; q.fleeFromCop = false;
+                  // chased off, she comes back to her club/bar corner
+                  if (q.pro && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                  else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } } }
               } else if (q.act === 'talk' || q.act === 'stand' || q.act === 'chase') {
                 if (q.act !== 'chase' && nowMs >= q.actUntil && !q.dealer) {
                   q.act = 'walk';
-                  const target = pickPoint(q.x, q.y);
-                  if (target) { q.tx = target[0]; q.ty = target[1]; }
+                  if (q.pro && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                  else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
                 }
               } else {
                 const dx = q.tx - q.x, dy = q.ty - q.y; const d = Math.hypot(dx, dy);
@@ -1825,6 +1835,10 @@ export const StreetBoard: React.FC = () => {
                     if (nearOther.act === 'walk') { nearOther.act = 'talk'; nearOther.actUntil = nowMs + 4000; nearOther.angle = Math.atan2(q.y - nearOther.y, q.x - nearOther.x); }
                   } else if (q.dealer) {
                     q.act = 'stand'; q.actUntil = nowMs + 60000;
+                  } else if (q.pro && q.homeX !== undefined) {
+                    // pace her corner by the club/bar, back and forth
+                    q.paceDir = -(q.paceDir || 1);
+                    q.tx = q.homeX + q.paceDir * 9; q.ty = q.homeY ?? q.y;
                   } else if (q.personality === 'lazy' || q.personality === 'curious') {
                     q.act = 'stand'; q.actUntil = nowMs + 3500;
                   } else {
@@ -3569,7 +3583,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.19.218
+        OpenStreetMap · BUILD v2026.12.19.219
       </div>
     </div>
   );
