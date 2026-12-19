@@ -584,6 +584,8 @@ export const StreetBoard: React.FC = () => {
           // ~900m behind in the old origin and the medic walks to it
           for (const q of peopleRef.current) { q.x -= shiftX; q.y -= shiftY; q.tx -= shiftX; q.ty -= shiftY; }
           if (ambulanceRef.current) { const a = ambulanceRef.current; a.x -= shiftX; a.y -= shiftY; a.medicX -= shiftX; a.medicY -= shiftY; a.homeX -= shiftX; a.homeY -= shiftY; }
+          for (const c of copCarsRef.current as any[]) { c.x -= shiftX; c.y -= shiftY; c.tx -= shiftX; c.ty -= shiftY; }
+          if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
           viewRef.current.cx = 0; viewRef.current.cy = 0;
           // clear old-area data so car doesn't get stuck in old buildings
           roadsRef.current = []; buildingsRef.current = [];
@@ -1311,10 +1313,12 @@ export const StreetBoard: React.FC = () => {
             ctx.beginPath(); ctx.ellipse(fx2, fy2 - fSize * 0.85, fSize * 0.34, fSize * 0.22, 0, 0, Math.PI * 2); ctx.fill();
           }
           let ft = fireTruckRef.current as any;
-          if (!ft && carFireRef.current.onFire) {
-            let hx = carF.x + 170, hy = carF.y; let bestD = Infinity;
-            for (const h of fireRef.current) { const d = Math.hypot(h.x - carF.x, h.y - carF.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y; } }
-            fireTruckRef.current = ft = { x: hx, y: hy, stage: 'come', until: 0, homeX: hx, homeY: hy, t: nowF, angle: 0 };
+          const burningCop = () => (copCarsRef.current as any[]).find((c) => c.onFire);
+          if (!ft && (carFireRef.current.onFire || burningCop())) {
+            const tgt0 = carFireRef.current.onFire ? carF : burningCop();
+            let hx = tgt0.x + 170, hy = tgt0.y; let bestD = Infinity;
+            for (const h of fireRef.current) { const d = Math.hypot(h.x - tgt0.x, h.y - tgt0.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y; } }
+            fireTruckRef.current = ft = { x: hx, y: hy, stage: 'come', until: 0, homeX: hx, homeY: hy, t: nowF, angle: 0, target: carFireRef.current.onFire ? 'car' : tgt0 };
           }
           if (ft) {
             const dtF = Math.min(0.05, Math.max(0, (nowF - ft.t) / 1000)); ft.t = nowF;
@@ -1326,13 +1330,21 @@ export const StreetBoard: React.FC = () => {
               ft.x += dx / d * step; ft.y += dy / d * step;
               return d - step < 1.5;
             };
-            if (ft.stage === 'come') {
-              if (moveTo(carF.x + 13, carF.y, 26)) { ft.stage = 'spray'; ft.until = nowF + 4500; }
-            } else if (ft.stage === 'spray') {
-              ft.angle = Math.atan2(carF.y - ft.y, carF.x - ft.x);
+            // chain fires count too: if another car is burning while the
+            // truck is leaving, it turns back instead of going home first
+            if (ft.stage === 'leave' && (carFireRef.current.onFire || burningCop())) ft.stage = 'come';
+            const tgt = ft.target === 'car'
+              ? (carFireRef.current.onFire ? carF : burningCop())
+              : (ft.target?.onFire ? ft.target : (carFireRef.current.onFire ? carF : burningCop()));
+            if (tgt) ft.target = tgt === carF ? 'car' : tgt;
+            if (!tgt && ft.stage !== 'leave') ft.stage = 'leave';
+            if (ft.stage === 'come' && tgt) {
+              if (moveTo(tgt.x + 13, tgt.y, 26)) { ft.stage = 'spray'; ft.until = nowF + 4500; }
+            } else if (ft.stage === 'spray' && tgt) {
+              ft.angle = Math.atan2(tgt.y - ft.y, tgt.x - ft.x);
               // water spray from spout to the burning car
               const [sx2, sy2] = toScreen(ft.x, ft.y);
-              const [tx2, ty2] = toScreen(carF.x, carF.y);
+              const [tx2, ty2] = toScreen(tgt.x, tgt.y);
               for (let i = 0; i < 26; i++) {
                 const ph = ((nowF / 420) + i / 26) % 1;
                 const wx = sx2 + (tx2 - sx2) * ph + Math.sin(i * 3.1) * 7 * ph;
@@ -1341,10 +1353,16 @@ export const StreetBoard: React.FC = () => {
                 ctx.beginPath(); ctx.arc(wx, wy, Math.max(2, pxPerM * 0.55), 0, Math.PI * 2); ctx.fill();
               }
               if (nowF >= ft.until) {
-                carFireRef.current.onFire = false;
-                carFireRef.current.outAt = nowF;
-                carFireRef.current.health = 45;
-                ft.stage = 'leave';
+                if (tgt === carF) {
+                  carFireRef.current.onFire = false;
+                  carFireRef.current.outAt = nowF;
+                  carFireRef.current.health = 45;
+                } else {
+                  tgt.onFire = false;
+                  tgt.outAt = nowF;
+                }
+                // another car still burning: go spray that one next
+                ft.stage = (carFireRef.current.onFire || burningCop()) ? 'come' : 'leave';
               }
             } else if (ft.stage === 'leave') {
               if (moveTo(ft.homeX, ft.homeY, 26) || Math.hypot(ft.x - heroRef.current.x, ft.y - heroRef.current.y) > 250) fireTruckRef.current = null;
@@ -1383,9 +1401,11 @@ export const StreetBoard: React.FC = () => {
           const copImg = images.get('cop-car');
           for (let i = cops.length - 1; i >= 0; i--) {
             const c = cops[i]; c.t = nowC;
-            if (Math.hypot(c.x - heroC.x, c.y - heroC.y) > 260) { cops.splice(i, 1); continue; }
+            if (!c.onFire && Math.hypot(c.x - heroC.x, c.y - heroC.y) > 260) { cops.splice(i, 1); continue; }
             const dx = c.tx - c.x, dy = c.ty - c.y; const d = Math.hypot(dx, dy);
-            if (d < 3) {
+            if (c.onFire) {
+              // burning / blown-up cop car stays put, it don't keep patrolling
+            } else if (d < 3) {
               // pick next street point ahead, not back the way it came
               let best: number[] | null = null; let bestScore = Infinity;
               for (const line of roadsRef.current) {
@@ -1491,7 +1511,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
           const people = peopleRef.current as Person[];
           // places people can go: sidewalks + grass/concrete/sand
           const walkPoints: number[][] = [];
@@ -1542,11 +1562,12 @@ export const StreetBoard: React.FC = () => {
               if (dHero < 18 || dHero > 160) continue;
               if (people.some((q) => Math.hypot(q.x - pt[0], q.y - pt[1]) < 16)) continue;
               const officer = people.filter((q) => q.officer).length < 20 && people.length % 5 < 2;
-              const kind = officer ? 0 : (people.length % 12) + 1;
+              const dealer = !officer && people.filter((q) => q.dealer).length < 6;
+              const kind = officer ? 0 : dealer ? 13 + (people.filter((q) => q.dealer).length % 2) : (people.length % 12) + 1;
               const personality = officer ? 'busy' : personalities[(kind - 1 + 12) % 12];
               const speed = personality === 'busy' ? 2.1 : personality === 'shy' ? 1.8 : personality === 'lazy' ? 0.85 : personality === 'curious' ? 1.25 : 1.45;
               const target = pickPoint(pt[0], pt[1]) || pt;
-              people.push({ x: pt[0], y: pt[1], tx: target[0], ty: target[1], kind, officer, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
+              people.push({ x: pt[0], y: pt[1], tx: dealer ? pt[0] : target[0], ty: dealer ? pt[1] : target[1], kind, officer, dealer, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
             }
           }
           for (let i = people.length - 1; i >= 0; i--) {
@@ -1632,6 +1653,52 @@ export const StreetBoard: React.FC = () => {
               else if (moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null;
             }
           }
+          // dealers pace their corner, talk to passersby/player;
+          // police who see a dealer talking come closer; still talking = fight
+          for (const q of people) {
+            if (q.dead) continue;
+            if (q.dealer) {
+              if (q.homeX === undefined) { q.homeX = q.x; q.homeY = q.y; q.paceDir = 1; }
+              if (q.act === 'fight') continue;
+              const nearPerson = people.find((o2) => o2 !== q && !o2.dead && !o2.officer && !o2.dealer && Math.hypot(o2.x - q.x, o2.y - q.y) < 7);
+              const nearPlayer = Math.hypot(hero.x - q.x, hero.y - q.y) < 7 && !carRef.current.driving;
+              if ((nearPerson || nearPlayer) && q.act !== 'talk') {
+                q.act = 'talk'; q.actUntil = nowMs + 6000;
+                q.angle = Math.atan2((nearPlayer ? hero.y : nearPerson!.y) - q.y, (nearPlayer ? hero.x : nearPerson!.x) - q.x);
+                if (nearPerson && nearPerson.act === 'walk') { nearPerson.act = 'talk'; nearPerson.actUntil = nowMs + 6000; nearPerson.angle = Math.atan2(q.y - nearPerson.y, q.x - nearPerson.x); }
+              } else if (q.act === 'stand' || (q.act === 'walk' && Math.hypot(q.tx - q.x, q.ty - q.y) < 2)) {
+                // pace back and forth on the corner
+                q.paceDir = -(q.paceDir || 1);
+                q.act = 'walk'; q.tx = (q.homeX || q.x) + q.paceDir * 9; q.ty = q.homeY || q.y;
+              }
+            }
+            if (q.officer && q.act !== 'fight') {
+              const talkingDealer = people.find((o2) => o2.dealer && !o2.dead && o2.act === 'talk' && Math.hypot(o2.x - q.x, o2.y - q.y) < 55);
+              if (talkingDealer) {
+                const dd = Math.hypot(talkingDealer.x - q.x, talkingDealer.y - q.y);
+                if (dd <= 4) {
+                  // caught him still talking: fight
+                  q.act = 'fight'; q.fightWith = talkingDealer; q.actUntil = nowMs + 30000;
+                  talkingDealer.act = 'fight'; talkingDealer.fightWith = q; talkingDealer.actUntil = nowMs + 30000;
+                } else {
+                  q.act = 'walk'; q.tx = talkingDealer.x; q.ty = talkingDealer.y;
+                }
+              }
+            }
+            if (q.act === 'fight') {
+              const foe = q.fightWith as Person | undefined;
+              if (!foe || foe.dead || nowMs >= q.actUntil) { q.act = 'walk'; q.fightWith = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } }
+              else {
+                const dx = foe.x - q.x, dy = foe.y - q.y; const d = Math.hypot(dx, dy) || 1;
+                q.angle = Math.atan2(dy, dx);
+                if (d > 2.6) { q.x += dx / d * 3.6 * dt; q.y += dy / d * 3.6 * dt; }
+                else if (!q.lastHit || nowMs - q.lastHit > 700) {
+                  q.lastHit = nowMs; foe.health -= foe.officer ? 10 : foe.dealer ? 12.5 : 12;
+                  if (foe.health <= 0) { foe.dead = true; foe.act = 'dead'; foe.deadAt = nowMs; }
+                }
+              }
+            }
+          }
           // people live: walk to places, talk, stand, look
           const rowFor = (a: number) => { const s = Math.PI / 8;
             if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
@@ -1667,6 +1734,8 @@ export const StreetBoard: React.FC = () => {
                   if ((q.personality === 'friendly' || q.personality === 'curious') && nearOther) {
                     q.act = 'talk'; q.actUntil = nowMs + 4000; q.angle = Math.atan2(nearOther.y - q.y, nearOther.x - q.x);
                     if (nearOther.act === 'walk') { nearOther.act = 'talk'; nearOther.actUntil = nowMs + 4000; nearOther.angle = Math.atan2(q.y - nearOther.y, q.x - nearOther.x); }
+                  } else if (q.dealer) {
+                    q.act = 'stand'; q.actUntil = nowMs + 60000;
                   } else if (q.personality === 'lazy' || q.personality === 'curious') {
                     q.act = 'stand'; q.actUntil = nowMs + 3500;
                   } else {
@@ -1685,7 +1754,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             if (q.onFire && q.fireAt && nowMs - q.fireAt > 90000) { q.onFire = false; q.smoking = true; }
-            const img = images.get(q.officer ? 'officer-sheet' : `civ${q.kind}-sheet`);
+            const img = images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : `civ${q.kind}-sheet`);
             if (!img || !img.complete) continue;
             const [sx, sy] = toScreen(q.x, q.y);
             const size = 4.4 * pxPerM;
@@ -1693,7 +1762,7 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = 'rgba(0,0,0,0.35)';
             ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
             const row = rowFor(q.angle);
-            const punchingBack = q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5;
+            const punchingBack = (q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5) || q.act === 'fight';
             const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
             if (q.dead && q.onFire) {
               for (let fi = 0; fi < 4; fi++) {
@@ -3411,7 +3480,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.211
+        OpenStreetMap · BUILD v2026.12.18.213
       </div>
     </div>
   );
