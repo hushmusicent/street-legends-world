@@ -570,6 +570,11 @@ export const StreetBoard: React.FC = () => {
           const shiftY = hero.y;
           hero.x = 0; hero.y = 0;
           car.x -= shiftX; car.y -= shiftY;
+          // people (incl. dead bodies) and the ambulance live in the
+          // same coordinates: shift them too, or a dead body is left
+          // ~900m behind in the old origin and the medic walks to it
+          for (const q of peopleRef.current) { q.x -= shiftX; q.y -= shiftY; q.tx -= shiftX; q.ty -= shiftY; }
+          if (ambulanceRef.current) { const a = ambulanceRef.current; a.x -= shiftX; a.y -= shiftY; a.medicX -= shiftX; a.medicY -= shiftY; a.homeX -= shiftX; a.homeY -= shiftY; }
           viewRef.current.cx = 0; viewRef.current.cy = 0;
           // clear old-area data so car doesn't get stuck in old buildings
           roadsRef.current = []; buildingsRef.current = [];
@@ -1244,6 +1249,19 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        // blood pools: over the street layer, under people and vehicles
+        if (!undergroundRef.current) {
+          for (const q of peopleRef.current as any[]) {
+            if (!q.dead) continue;
+            const [bx, by] = toScreen(q.x, q.y);
+            const size = 4.4 * pxPerM;
+            const grow = Math.min(1, (performance.now() - (q.deadAt || performance.now())) / 6000);
+            ctx.fillStyle = 'rgba(150,10,15,0.85)';
+            ctx.beginPath(); ctx.ellipse(bx, by + size * 0.18, size * (0.25 + 0.75 * grow), size * (0.12 + 0.38 * grow), 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(110,5,10,0.9)';
+            ctx.beginPath(); ctx.ellipse(bx - size * 0.2 * grow, by + size * 0.24, size * 0.45 * grow, size * 0.22 * grow, 0.4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
         // the car, on the street at the reticle, lined up with Madison Ave
         const carImg = images.get('car-red');
         if (carImg && carImg.complete) {
@@ -1411,17 +1429,24 @@ export const StreetBoard: React.FC = () => {
                 amb.target.dead = false; amb.target.health = 100; amb.target.act = 'walk';
                 const target = pickPoint(amb.target.x, amb.target.y);
                 if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; }
-                // revive everyone dead at the scene, not just one
-                const nextDead = people.find((q) => q.dead);
-                if (nextDead) { amb.target = nextDead; amb.stage = 'medic-out'; }
+                // revive everyone dead at the scene, not just one.
+                // A body far from this scene: medic gets back in and
+                // the ambulance drives there, instead of the medic
+                // walking across town at walking speed.
+                let nextDead: Person | null = null; let nextD = Infinity;
+                for (const q of people) { if (!q.dead) continue; const d = Math.hypot(q.x - amb.x, q.y - amb.y); if (d < nextD) { nextD = d; nextDead = q; } }
+                if (nextDead && nextD <= 60) { amb.target = nextDead; amb.stage = 'medic-out'; }
+                else if (nextDead) { amb.target = nextDead; amb.stage = 'medic-back'; }
                 else amb.stage = 'medic-back';
               }
             } else if (amb.stage === 'medic-back') {
               const m = { x: amb.medicX, y: amb.medicY };
-              if (moveToward(m, amb.x, amb.y, 4.5)) amb.stage = 'leave';
+              if (moveToward(m, amb.x, amb.y, 4.5)) amb.stage = amb.target.dead ? 'come' : 'leave';
               amb.medicX = m.x; amb.medicY = m.y;
             } else if (amb.stage === 'leave') {
-              if (moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null;
+              const newDead = people.find((q) => q.dead);
+              if (newDead) { amb.target = newDead; amb.stage = 'come'; }
+              else if (moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null;
             }
           }
           // people live: walk to places, talk, stand, look
@@ -1487,11 +1512,6 @@ export const StreetBoard: React.FC = () => {
             const punchingBack = q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5;
             const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
             if (q.dead) {
-              const grow = Math.min(1, (nowMs - (q.deadAt || nowMs)) / 6000);
-              ctx.fillStyle = 'rgba(150,10,15,0.85)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.18, size * (0.25 + 0.75 * grow), size * (0.12 + 0.38 * grow), 0, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = 'rgba(110,5,10,0.9)';
-              ctx.beginPath(); ctx.ellipse(sx - size * 0.2 * grow, sy + size * 0.24, size * 0.45 * grow, size * 0.22 * grow, 0.4, 0, Math.PI * 2); ctx.fill();
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(Math.PI / 2);
               ctx.drawImage(img, 0, row * 128, 128, 128, -size / 2, -size / 2, size, size);
               ctx.restore();
@@ -3195,7 +3215,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.18.207
+        OpenStreetMap · BUILD v2026.12.18.209
       </div>
     </div>
   );
