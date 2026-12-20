@@ -1521,7 +1521,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
           const people = peopleRef.current as Person[];
           // places people can go: sidewalks + grass/concrete/sand
           const walkPoints: number[][] = [];
@@ -1604,15 +1604,13 @@ export const StreetBoard: React.FC = () => {
               // so bums filling up first don't block her from spawning there
               const pro = !officer && !dealer && nearClubBar && people.filter((q) => q.pro).length < 4;
               const bum = !officer && !dealer && !pro && people.filter((q) => q.bum).length < 6;
-              const nearRichPlace = [...hotelRef.current, ...bankRef.current, ...casinoRef.current, ...mallRef.current].some((b) => Math.hypot(b.x - pt[0], b.y - pt[1]) < 100);
-              const rich = !officer && !dealer && !bum && !pro && nearRichPlace && people.filter((q) => q.rich).length < 4;
-              const kind = officer ? 0 : dealer ? 13 + (people.filter((q) => q.dealer).length % 2) : bum ? 15 + (people.filter((q) => q.bum).length % 4) : pro ? 19 + (people.filter((q) => q.pro).length % 4) : rich ? 7 + (people.filter((q) => q.rich).length % 2) : (people.length % 12) + 1;
+              const kind = officer ? 0 : dealer ? 13 + (people.filter((q) => q.dealer).length % 2) : bum ? 15 + (people.filter((q) => q.bum).length % 4) : pro ? 19 + (people.filter((q) => q.pro).length % 4) : (people.length % 12) + 1;
               const personality = officer ? 'busy' : personalities[(kind - 1 + 12) % 12];
               const speed = bum ? 0.7 : personality === 'busy' ? 2.1 : personality === 'shy' ? 1.8 : personality === 'lazy' ? 0.85 : personality === 'curious' ? 1.25 : 1.45;
               const target = pickPoint(pt[0], pt[1]) || pt;
               // prostitute's home is her club/bar corner: she stays around
               // there instead of wandering off across town like a civilian
-              people.push({ x: pt[0], y: pt[1], tx: dealer || pro ? pt[0] : target[0], ty: dealer || pro ? pt[1] : target[1], kind, officer, dealer, bum, pro, rich: rich || ((kind === 7 || kind === 8) && nearRichPlace), homeX: pro ? pt[0] : undefined, homeY: pro ? pt[1] : undefined, paceDir: 1, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
+              people.push({ x: pt[0], y: pt[1], tx: dealer || pro ? pt[0] : target[0], ty: dealer || pro ? pt[1] : target[1], kind, officer, dealer, bum, pro, homeX: pro ? pt[0] : undefined, homeY: pro ? pt[1] : undefined, paceDir: 1, personality, speed, health: 100, dead: false, act: 'walk', actUntil: 0, angle: 0 });
             }
           }
 
@@ -1824,9 +1822,9 @@ export const StreetBoard: React.FC = () => {
             }
           }
 
-          // CRIMINALS mug business/rich people and steal cars.
-          // Business = civ7/civ8 kinds; rich uses business for now
-          // (no separate rich type yet). Police viewpoint: an officer
+          // CRIMINALS mug business people only for now (rich later,
+          // user designs them) and steal cars. No $ marker.
+          // Business = civ7/civ8 kinds. Police viewpoint: an officer
           // who sees mugging/stealing chases; caught = fight.
           for (const q of people) {
             if (q.dead || !q.criminal) continue;
@@ -1841,7 +1839,7 @@ export const StreetBoard: React.FC = () => {
                   q.stealCar = opts[0]; q.act = 'stealChase'; q.actUntil = nowMs + 45000;
                 } else { q.crimeMode = 'mug'; q.nextCrime = nowMs + 10000; }
               } else {
-                const target = people.filter((o2) => !o2.dead && !o2.officer && !o2.criminal && (o2.kind === 7 || o2.kind === 8 || o2.rich))
+                const target = people.filter((o2) => !o2.dead && !o2.officer && !o2.criminal && (o2.kind === 7 || o2.kind === 8))
                   .sort((a, b) => Math.hypot(a.x - q.x, a.y - q.y) - Math.hypot(b.x - q.x, b.y - q.y))[0];
                 if (target && Math.hypot(target.x - q.x, target.y - q.y) < 180) {
                   q.mugTarget = target; q.act = 'mugChase'; q.actUntil = nowMs + 45000;
@@ -2061,10 +2059,6 @@ export const StreetBoard: React.FC = () => {
               ctx.beginPath(); ctx.ellipse(sx + size * 0.32, sy - size * 0.52, size * 0.30, size * 0.20, 0, 0, Math.PI * 2); ctx.fill();
               ctx.fillStyle = '#222'; ctx.font = `bold ${Math.max(9, size * 0.28)}px sans-serif`; ctx.textAlign = 'center';
               ctx.fillText(q.act === 'panhandle' || q.act === 'mugging' ? '$' : '...', sx + size * 0.32, sy - size * 0.42);
-            }
-            if (q.rich && !q.dead) {
-              ctx.fillStyle = '#d9a441'; ctx.font = `bold ${Math.max(9, size * 0.30)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.fillText('$', sx + size * 0.34, sy - size * 0.38);
             }
           }
           // draw ambulance + medic
@@ -3757,7 +3751,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.19.221
+        OpenStreetMap · BUILD v2026.12.20.222
       </div>
     </div>
   );
