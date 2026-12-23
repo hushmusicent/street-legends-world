@@ -76,6 +76,8 @@ export const StreetBoard: React.FC = () => {
   const civsRef = useRef<Array<{ x1: number; y1: number; x2: number; y2: number; segLen: number; phase0: number; side: number; kind: number; personality: string; speed: number; pauseStart?: number; pausedTotal?: number }>>([]);
   const civSpawnAtRef = useRef(0);
   const peopleRef = useRef<any[]>([]);
+  const gangAggroRef = useRef<Record<string, number>>({}); // gang -> hostile-until ms (1-min cooldown after player gets away)
+  const pedGraphRef = useRef<any>(null); // sidewalk/crosswalk routing graph cache
   const peopleSpawnRef = useRef(0);
   const peopleClockRef = useRef(0);
   const ambulanceRef = useRef<any>(null);
@@ -1521,10 +1523,110 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; gang?: string; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; onFire?: boolean; fireAt?: number; smoking?: boolean };
           const people = peopleRef.current as Person[];
+          // Player attacks a gang member: ALL members of that SAME
+          // gang attack the player (rival gang does not join in).
+          // If the player gets away (no same-gang member within
+          // 70m), a 1-minute cooldown runs: come back inside that
+          // minute and they attack again; after it they stop and
+          // go peaceful, so the player can walk around them again.
+          const GANG_SEE_PLAYER_M = 70;
+          const GANG_COOLDOWN_MS = 60000;
+          const aggroGang = (gang?: string) => {
+            if (!gang) return;
+            gangAggroRef.current[gang] = nowMs + GANG_COOLDOWN_MS;
+            for (const q of people) {
+              if (q.gang !== gang || q.dead) continue;
+              q.act = 'hostile'; q.fightWith = undefined;
+              q.gangLastSeen = nowMs;
+              q.gangAggroUntil = nowMs + GANG_COOLDOWN_MS;
+              q.actUntil = q.gangAggroUntil;
+            }
+          };
+          // EVERYONE ON FOOT: sidewalks + crosswalks, wait for the
+          // light, no walking in the middle of the street -- unless
+          // running/chasing/fleeing/fighting (those acts stay direct).
+          // Asphalt is 20m wide (10m from centerline), sidewalk bed
+          // runs to 17m, walk points sit 14m out on the sidewalk.
+          const roadSampleGrid = new Map<string, number[][]>();
+          for (const line of roadsRef.current) {
+            for (let seg = 0; seg + 1 < line.length; seg++) {
+              const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+              const segLen = Math.hypot(bx - ax, by - ay); if (!segLen) continue;
+              if (Math.hypot((ax + bx) / 2 - hero.x, (ay + by) / 2 - hero.y) > 420 + segLen / 2) continue;
+              for (let d = 0; d <= segLen; d += 7) {
+                const x = ax + (bx - ax) * d / segLen, y = ay + (by - ay) * d / segLen;
+                if (Math.hypot(x - hero.x, y - hero.y) > 420) continue;
+                const k = Math.floor(x / 14) + ',' + Math.floor(y / 14);
+                if (!roadSampleGrid.has(k)) roadSampleGrid.set(k, []);
+                roadSampleGrid.get(k)!.push([x, y]);
+              }
+            }
+          }
+          const pointRoadDist = (x: number, y: number) => {
+            let best = 99;
+            const cx = Math.floor(x / 14), cy = Math.floor(y / 14);
+            for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+              const cell = roadSampleGrid.get((cx + a) + ',' + (cy + b)); if (!cell) continue;
+              for (const [px3, py3] of cell) { const d = Math.hypot(px3 - x, py3 - y); if (d < best) best = d; }
+            }
+            return best;
+          };
+          const inAsphalt = (x: number, y: number) => pointRoadDist(x, y) < 10.8;
+          // intersections + crosswalks: same real intersections the
+          // traffic lights use (shared node, 3+ arms), computed here
+          // so people can route before the lights draw
+          if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
+            const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
+            roadsRef.current.forEach((line, li) => {
+              for (let i = 0; i < line.length; i++) {
+                const [x, y] = line[i];
+                const key = Math.round(x / 2) + ':' + Math.round(y / 2);
+                let node = nodes.get(key);
+                if (!node) { node = { x, y, lines: new Set(), arms: new Map() }; nodes.set(key, node); }
+                node.lines.add(li);
+                for (const j of [i - 1, i + 1]) {
+                  if (j < 0 || j >= line.length) continue;
+                  const dx = line[j][0] - x; const dy = line[j][1] - y;
+                  const len = Math.hypot(dx, dy); if (len < 4) continue;
+                  const bucket = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) % 24) + 24) % 24;
+                  if (!node.arms.has(bucket)) node.arms.set(bucket, { dx: dx / len, dy: dy / len });
+                }
+              }
+            });
+            const list: { x: number; y: number; arms: { dx: number; dy: number }[] }[] = [];
+            for (const node of nodes.values()) {
+              if (node.lines.size < 2 || node.arms.size < 3) continue;
+              if (list.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
+              list.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
+            }
+            intersectionsRef.current = { roads: roadsRef.current, list };
+          }
+          const pedIntersections = intersectionsRef.current.list;
+          // pedestrian light: crossing a north-south street you walk
+          // east-west with EW traffic green (NS traffic stopped), and
+          // crossing an east-west street you walk with NS green.
+          // Same 22s cycle as the traffic lights.
+          const pedLightGreen = (axis: string) => {
+            const phase = (Date.now() / 1000) % 22;
+            return axis === 'ns' ? phase < 8 : phase >= 11 && phase < 19;
+          };
+          // direction of the street beside a sidewalk point, so
+          // pacing (gang/dealer/pro) goes along the sidewalk
+          const sidewalkDir = (x: number, y: number): [number, number] => {
+            let best = Infinity; let dir: [number, number] = [1, 0];
+            for (const line of roadsRef.current) for (let seg = 0; seg + 1 < line.length; seg++) {
+              const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+              const vx = bx - ax, vy = by - ay; const vv = vx * vx + vy * vy || 1;
+              const tt = Math.max(0, Math.min(1, ((x - ax) * vx + (y - ay) * vy) / vv));
+              const d = Math.hypot(ax + vx * tt - x, ay + vy * tt - y);
+              if (d < best) { best = d; const L = Math.sqrt(vv); dir = [vx / L, vy / L]; }
+            }
+            return dir;
+          };
           // places people can go: sidewalks + grass/concrete/sand
-          const walkPoints: number[][] = [];
+          let walkPoints: number[][] = [];
           for (const line of roadsRef.current) {
             for (let seg = 0; seg + 1 < line.length; seg++) {
               const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
@@ -1550,6 +1652,7 @@ export const StreetBoard: React.FC = () => {
               if (Math.hypot(px3 - hero.x, py3 - hero.y) < 170) walkPoints.push([px3, py3]);
             }
           }
+          walkPoints = walkPoints.filter(([px3, py3]) => pointRoadDist(px3, py3) > 11);
           const pickPoint = (nearX: number, nearY: number) => {
             let best: number[] | null = null; let bestScore = Infinity;
             for (let i = 0; i < walkPoints.length; i += 1) {
@@ -1583,6 +1686,181 @@ export const StreetBoard: React.FC = () => {
               if (score > bestScore) { bestScore = score; best = [px3, py3]; }
             }
             return best;
+          };
+          // Sidewalk graph: nodes on both sidewalks of every street
+          // near the player + crosswalk endpoints at intersections.
+          // An edge that enters asphalt is only allowed at a real
+          // crosswalk (and carries that crosswalk's light); every
+          // other street-crossing edge is rejected, so normal
+          // walking can never cut through the middle of a street.
+          const classifyPedEdge = (ax: number, ay: number, bx: number, by: number): { ok: boolean; cross?: string } => {
+            const len = Math.hypot(bx - ax, by - ay);
+            const steps = Math.max(2, Math.ceil(len / 4));
+            const asphaltPts: number[][] = [];
+            for (let i = 0; i <= steps; i++) {
+              const x = ax + (bx - ax) * i / steps, y = ay + (by - ay) * i / steps;
+              if (inAsphalt(x, y)) asphaltPts.push([x, y]);
+            }
+            if (!asphaltPts.length) return { ok: true };
+            if (!len) return { ok: false };
+            const ux = (bx - ax) / len, uy = (by - ay) / len;
+            for (const jn of pedIntersections) {
+              if (Math.hypot(jn.x - (ax + bx) / 2, jn.y - (ay + by) / 2) > 50) continue;
+              for (const arm of jn.arms) {
+                if (Math.abs(ux * arm.dx + uy * arm.dy) > 0.45) continue; // must cross the arm, not run along it
+                const cxw = jn.x + arm.dx * 15, cyw = jn.y + arm.dy * 15; // crosswalk center, as drawn
+                const proj = (cxw - ax) * ux + (cyw - ay) * uy;
+                if (proj < len * 0.1 || proj > len * 0.9) continue;
+                const lineDist = Math.abs((cxw - ax) * uy - (cyw - ay) * ux);
+                if (lineDist > 4.5) continue;
+                if (asphaltPts.some(([px3, py3]) => Math.hypot(px3 - cxw, py3 - cyw) > 20)) continue;
+                return { ok: true, cross: Math.abs(arm.dy) > Math.abs(arm.dx) ? 'ew' : 'ns' };
+              }
+            }
+            return { ok: false };
+          };
+          const buildPedGraph = () => {
+            const cache = pedGraphRef.current;
+            if (cache && cache.roads === roadsRef.current && Math.hypot(cache.cx - hero.x, cache.cy - hero.y) < 60) return cache;
+            const nodes: { x: number; y: number }[] = [];
+            const adj: { to: number; cross?: string }[][] = [];
+            const nodeKey = new Map<string, number>();
+            const addNode = (x: number, y: number) => {
+              const k = Math.round(x / 3) + ':' + Math.round(y / 3);
+              const old = nodeKey.get(k); if (old !== undefined) return old;
+              nodeKey.set(k, nodes.length); nodes.push({ x, y }); adj.push([]);
+              return nodes.length - 1;
+            };
+            const addEdge = (a: number, b: number, cross?: string) => {
+              if (a === b) return;
+              const ex = adj[a].find((e) => e.to === b);
+              if (ex) { if (ex.cross && !cross) { ex.cross = undefined; const back = adj[b].find((e) => e.to === a); if (back) back.cross = undefined; } return; }
+              adj[a].push({ to: b, cross }); adj[b].push({ to: a, cross });
+            };
+            for (const line of roadsRef.current) {
+              for (let seg = 0; seg + 1 < line.length; seg++) {
+                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+                const segLen = Math.hypot(bx - ax, by - ay); if (segLen < 8) continue;
+                const ux = (bx - ax) / segLen, uy = (by - ay) / segLen;
+                let prev: number[] = [-1, -1];
+                for (let d = 0; ; d += 14) {
+                  const along = Math.min(d, segLen);
+                  const mx = ax + ux * along, my = ay + uy * along;
+                  if (Math.hypot(mx - hero.x, my - hero.y) > 330) { prev = [-1, -1]; }
+                  else {
+                    for (let side = 0; side < 2; side++) {
+                      const sgn = side ? -1 : 1;
+                      const idx = addNode(mx + uy * 14 * sgn, my - ux * 14 * sgn);
+                      if (prev[side] >= 0 && prev[side] !== idx) {
+                        const c = classifyPedEdge(nodes[prev[side]].x, nodes[prev[side]].y, nodes[idx].x, nodes[idx].y);
+                        if (c.ok) addEdge(prev[side], idx, c.cross);
+                      }
+                      prev[side] = idx;
+                    }
+                  }
+                  if (along >= segLen) break;
+                }
+              }
+            }
+            for (const jn of pedIntersections) {
+              if (Math.hypot(jn.x - hero.x, jn.y - hero.y) > 330) continue;
+              for (const arm of jn.arms) {
+                const cxw = jn.x + arm.dx * 15, cyw = jn.y + arm.dy * 15;
+                const a = addNode(cxw - arm.dy * 14, cyw + arm.dx * 14);
+                const b = addNode(cxw + arm.dy * 14, cyw - arm.dx * 14);
+                addEdge(a, b, Math.abs(arm.dy) > Math.abs(arm.dx) ? 'ew' : 'ns');
+              }
+            }
+            const grid = new Map<string, number[]>();
+            nodes.forEach((nd, i) => {
+              const k = Math.floor(nd.x / 20) + ',' + Math.floor(nd.y / 20);
+              if (!grid.has(k)) grid.set(k, []); grid.get(k)!.push(i);
+            });
+            nodes.forEach((nd, i) => {
+              const gx = Math.floor(nd.x / 20), gy = Math.floor(nd.y / 20);
+              for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+                for (const j of grid.get((gx + a) + ',' + (gy + b)) || []) {
+                  if (j <= i) continue;
+                  const d = Math.hypot(nodes[j].x - nd.x, nodes[j].y - nd.y);
+                  if (d < 3 || d > 20) continue;
+                  const c = classifyPedEdge(nd.x, nd.y, nodes[j].x, nodes[j].y);
+                  if (c.ok) addEdge(i, j, c.cross);
+                }
+              }
+            });
+            const graph = { roads: roadsRef.current, cx: hero.x, cy: hero.y, nodes, adj };
+            pedGraphRef.current = graph;
+            return graph;
+          };
+          const planRoute = (q: Person) => {
+            q.route = undefined; q.routeIdx = 0; q.routeTx = q.tx; q.routeTy = q.ty;
+            q.routeFrom = { x: q.x, y: q.y }; q.routeFallback = false; q.waitingLight = false;
+            const direct = classifyPedEdge(q.x, q.y, q.tx, q.ty);
+            if (direct.ok) { q.route = [{ x: q.tx, y: q.ty, cross: direct.cross }]; return; }
+            const graph = buildPedGraph();
+            const nodes: { x: number; y: number }[] = graph.nodes;
+            const adj: { to: number; cross?: string }[][] = graph.adj;
+            if (!nodes.length) { q.route = [{ x: q.tx, y: q.ty }]; q.routeFallback = true; return; }
+            const startInStreet = inAsphalt(q.x, q.y);
+            let nearestNode = -1; let nearestD = Infinity;
+            const dist = new Array(nodes.length).fill(Infinity);
+            const prev = new Array(nodes.length).fill(null);
+            const heap: [number, number][] = [];
+            const pushHeap = (f: number, v: number) => { heap.push([f, v]); let i = heap.length - 1; while (i > 0) { const par = (i - 1) >> 1; if (heap[par][0] <= heap[i][0]) break; [heap[par], heap[i]] = [heap[i], heap[par]]; i = par; } };
+            nodes.forEach((nd, i) => {
+              const d = Math.hypot(nd.x - q.x, nd.y - q.y);
+              if (d < nearestD) { nearestD = d; nearestNode = i; }
+              if (d > 75) return;
+              const c = classifyPedEdge(q.x, q.y, nd.x, nd.y);
+              if (c.ok && d < dist[i]) { dist[i] = d; prev[i] = { from: -1, cross: c.cross }; pushHeap(d, i); }
+            });
+            if (startInStreet && nearestNode >= 0 && dist[nearestNode] === Infinity) {
+              // caught in the street after a chase/fight: shortest
+              // way OUT to the sidewalk, then normal routing
+              dist[nearestNode] = nearestD; prev[nearestNode] = { from: -1 }; pushHeap(nearestD, nearestNode);
+            }
+            if (!heap.length && nearestNode >= 0) {
+              q.route = [{ x: nodes[nearestNode].x, y: nodes[nearestNode].y }];
+              q.routeFallback = false; q.routeTx = q.tx + 9999; // force replan on arrival at the sidewalk
+              return;
+            }
+            while (heap.length) {
+              const [f, v] = heap[0]; const last = heap.pop()!;
+              if (heap.length) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } }
+              if (f > dist[v]) continue;
+              for (const e of adj[v]) {
+                const nd2 = dist[v] + Math.hypot(nodes[e.to].x - nodes[v].x, nodes[e.to].y - nodes[v].y);
+                if (nd2 < dist[e.to]) { dist[e.to] = nd2; prev[e.to] = { from: v, cross: e.cross }; pushHeap(nd2, e.to); }
+              }
+            }
+            let bestNode = -1; let bestTotal = Infinity; let bestCross: string | undefined;
+            nodes.forEach((nd, i) => {
+              if (dist[i] === Infinity) return;
+              const d = Math.hypot(nd.x - q.tx, nd.y - q.ty);
+              if (d > 75) return;
+              const c = classifyPedEdge(nd.x, nd.y, q.tx, q.ty);
+              if (c.ok && dist[i] + d < bestTotal) { bestTotal = dist[i] + d; bestNode = i; bestCross = c.cross; }
+            });
+            if (bestNode < 0) {
+              // destination not reachable by sidewalk/crosswalk from
+              // here: walk to the closest reachable sidewalk point
+              let score = Infinity;
+              nodes.forEach((nd, i) => {
+                if (dist[i] === Infinity) return;
+                const sc = dist[i] + Math.hypot(nd.x - q.tx, nd.y - q.ty) * 1.6;
+                if (sc < score) { score = sc; bestNode = i; }
+              });
+              q.routeFallback = true;
+            }
+            if (bestNode < 0) { q.route = [{ x: q.tx, y: q.ty }]; q.routeFallback = true; return; }
+            const waypoints: any[] = [];
+            let cur = bestNode;
+            while (cur >= 0) {
+              waypoints.unshift({ x: nodes[cur].x, y: nodes[cur].y, cross: prev[cur]?.cross });
+              cur = prev[cur] ? prev[cur].from : -1;
+            }
+            if (!q.routeFallback) waypoints.push({ x: q.tx, y: q.ty, cross: bestCross });
+            q.route = waypoints;
           };
           // spawn / recycle around the player, spread apart
           const personalities = ['friendly','shy','busy','lazy','curious','friendly','busy','shy','lazy','friendly','curious','busy'];
@@ -1659,8 +1937,44 @@ export const StreetBoard: React.FC = () => {
             // Wrong neighborhood: check again in 1 min.
             criminalSpawnRef.current.next = nowMs + (placed && alive.length === 0 ? 20000 : placed || alive.length >= 2 ? 30 * 60 * 1000 : 60000);
           }
+          // GANGS v223: Bloods (kinds 25-27) + Crips (28-30), his 3+3
+          // modular designs. ONE gang per neighborhood territory --
+          // never Bloods and Crips in the same neighborhood. Bee Hive
+          // is BLOODS (his correction). Group of 6 paces its home turf.
+          const GANG_TERRITORIES = [
+            { name: 'Bee Hive', gang: 'blood', lat: 41.67398, lng: -83.55053 },
+            { name: 'Moody Manor', gang: 'blood', lat: 41.66540, lng: -83.54186 },
+            { name: 'Lawrence/Hollywood', gang: 'blood', lat: 41.66823, lng: -83.56569 },
+            { name: 'Orchard/Thayer', gang: 'blood', lat: 41.62795, lng: -83.56267 },
+            { name: 'Cherrywood', gang: 'crip', lat: 41.65942, lng: -83.53197 },
+            { name: 'Woodstock', gang: 'crip', lat: 41.65108, lng: -83.59225 },
+            { name: 'Inglewood', gang: 'blood', lat: 33.96178, lng: -118.35653 },
+            { name: 'South Los Angeles', gang: 'blood', lat: 33.97458, lng: -118.30042 },
+            { name: 'Compton', gang: 'crip', lat: 33.89569, lng: -118.22436 },
+            { name: 'Watts', gang: 'crip', lat: 33.94128, lng: -118.23903 },
+            { name: 'Long Beach', gang: 'crip', lat: 33.76672, lng: -118.19240 },
+          ];
+          for (const terr of GANG_TERRITORIES) {
+            const cx = (terr.lng - originRef.current.lng) * 111320 * Math.cos(originRef.current.lat * Math.PI / 180);
+            const cy = (terr.lat - originRef.current.lat) * 110540;
+            if (Math.hypot(cx - hero.x, cy - hero.y) > 330) continue;
+            const mine = people.filter((q) => q.gang === terr.gang && q.territory === terr.name && !q.dead);
+            if (mine.length >= 6 || !walkPoints.length) continue;
+            // rival gang already here = do not spawn (never same hood)
+            if (people.some((q) => q.gang && q.gang !== terr.gang && Math.hypot(q.x - cx, q.y - cy) < 500)) continue;
+            for (let slot = mine.length; slot < 6; slot++) {
+              const pts = walkPoints.filter(([px3, py3]) => Math.hypot(px3 - cx, py3 - cy) < 70
+                && !people.some((q) => Math.hypot(q.x - px3, q.y - py3) < 9));
+              if (!pts.length) break;
+              const pt = pts[(slot * 17 + Math.floor(nowMs / 1000)) % pts.length];
+              const kind = (terr.gang === 'blood' ? 25 : 28) + (slot % 3);
+              const aggroUntil = gangAggroRef.current[terr.gang] || 0;
+              const stillAggro = aggroUntil > nowMs;
+              people.push({ x: pt[0], y: pt[1], tx: pt[0], ty: pt[1], kind, officer: false, gang: terr.gang, territory: terr.name, gangAggroUntil: stillAggro ? aggroUntil : undefined, gangLastSeen: stillAggro ? nowMs : undefined, homeX: pt[0], homeY: pt[1], paceDir: slot % 2 ? 1 : -1, personality: 'busy', speed: 1.5, health: 6, dead: false, act: stillAggro ? 'hostile' : 'walk', actUntil: stillAggro ? aggroUntil : 0, angle: 0 });
+            }
+          }
           for (let i = people.length - 1; i >= 0; i--) {
-            if (!people[i].dead && Math.hypot(people[i].x - hero.x, people[i].y - hero.y) > (people[i].criminal ? 420 : 260)) {
+            if (!people[i].dead && Math.hypot(people[i].x - hero.x, people[i].y - hero.y) > (people[i].criminal || people[i].gang ? 460 : 260)) {
               const gone = people[i] as Person;
               if (gone.criminal && gone.act === 'drive' && gone.stealCar && gone.stealCar !== carRef.current) {
                 const ci = copCarsRef.current.indexOf(gone.stealCar);
@@ -1678,24 +1992,30 @@ export const StreetBoard: React.FC = () => {
               const d = Math.hypot(q.x - hero.x, q.y - hero.y);
               if (d < hitD) { hitD = d; hit = q; }
             }
-            if (hit) { hit.health -= 34; if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; }
-              // danger alert: nearby civilians flee, very close cower
-              if (!hit.dead && !hit.officer && (hit.criminal || hit.personality === 'busy' || hit.personality === 'curious')) {
+            if (hit) { hit.health -= hit.gang ? 1 : 34; // gang members have 6 hit points if (hit.health <= 0) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; }
+              // danger alert: nearby civilians flee, very close cower.
+              // Gang hit (even a killing blow): his whole gang --
+              // same gang only -- jumps the player.
+              if (hit.gang) aggroGang(hit.gang);
+              else if (!hit.dead && !hit.officer && (hit.criminal || hit.personality === 'busy' || hit.personality === 'curious')) {
                 hit.act = 'hostile'; hit.actUntil = nowMs + 8000;
               }
               for (const q of people) {
                 if (q.dead || q.officer || q === hit) continue;
+                if (q.gang) continue; // same gang already aggro; rival gang stays out of it
                 const dd = Math.hypot(q.x - hero.x, q.y - hero.y);
                 if (dd < 9) { q.act = 'cower'; q.actUntil = nowMs + 3000; }
                 else if (dd < 45) { q.act = 'flee'; q.actUntil = nowMs + 4000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
               }
             }
           }
-          // car hit kills
+          // car hit kills; running over a gang member aggros his gang
           if (carRef.current.driving) {
+            const gangsHit = new Set<string>();
             for (const q of people) {
-              if (!q.dead && Math.hypot(q.x - carRef.current.x, q.y - carRef.current.y) < 3.2) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; }
+              if (!q.dead && Math.hypot(q.x - carRef.current.x, q.y - carRef.current.y) < 3.2) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; if (q.gang) gangsHit.add(q.gang); }
             }
+            for (const g of gangsHit) aggroGang(g);
           }
           // ambulance + medic revive
           const amb = ambulanceRef.current as null | { x: number; y: number; stage: string; target: Person; medicX: number; medicY: number; until: number; homeX: number; homeY: number };
@@ -1726,9 +2046,14 @@ export const StreetBoard: React.FC = () => {
               amb.medicX = m.x; amb.medicY = m.y;
             } else if (amb.stage === 'revive') {
               if (nowMs >= amb.until) {
-                amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = 100; amb.target.act = amb.target.criminal ? 'flee' : 'walk'; amb.target.actUntil = nowMs + (amb.target.criminal ? 12000 : 120000); amb.target.nextCrime = nowMs + 60000; amb.target.fightWith = undefined;
+                amb.target.dead = false; amb.target.onFire = false; amb.target.smoking = false; amb.target.health = amb.target.gang ? 6 : 100; amb.target.act = amb.target.criminal ? 'flee' : 'walk'; amb.target.actUntil = nowMs + (amb.target.criminal ? 12000 : 120000); amb.target.nextCrime = nowMs + 60000; amb.target.fightWith = undefined;
+                if (amb.target.gang) {
+                  const until = gangAggroRef.current[amb.target.gang] || 0;
+                  if (until > nowMs) { amb.target.act = 'hostile'; amb.target.gangAggroUntil = until; amb.target.gangLastSeen = nowMs; amb.target.actUntil = until; }
+                  else { amb.target.gangAggroUntil = undefined; amb.target.gangLastSeen = undefined; }
+                }
                 if (amb.target.criminal) { const fp = fleePoint(amb.target, hero.x, hero.y); if (fp) { amb.target.tx = fp[0]; amb.target.ty = fp[1]; } }
-                if ((amb.target.dealer || amb.target.pro) && amb.target.homeX !== undefined) { amb.target.tx = amb.target.homeX; amb.target.ty = amb.target.homeY ?? amb.target.y; }
+                if ((amb.target.dealer || amb.target.pro || amb.target.gang) && amb.target.homeX !== undefined) { amb.target.tx = amb.target.homeX; amb.target.ty = amb.target.homeY ?? amb.target.y; }
                 else { const target = pickPoint(amb.target.x, amb.target.y); if (target) { amb.target.tx = target[0]; amb.target.ty = target[1]; } }
                 // revive everyone dead at the scene, not just one.
                 // A body far from this scene: medic gets back in and
@@ -1800,13 +2125,13 @@ export const StreetBoard: React.FC = () => {
               if (q.act === 'chase' && q.chaseTarget) {
                 const tgt = q.chaseTarget as Person;
                 const dd = Math.hypot(tgt.x - q.x, tgt.y - q.y);
-                if (tgt.criminal && dd <= 4 && !tgt.dead) {
+                if ((tgt.criminal || tgt.gang) && dd <= 4 && !tgt.dead) {
                   q.act = 'fight'; q.fightWith = tgt; q.actUntil = nowMs + 30000; q.chaseTarget = undefined;
                   tgt.act = 'fight'; tgt.fightWith = q; tgt.actUntil = nowMs + 30000;
-                } else if (tgt.dead || dd > (tgt.criminal ? 70 : 32) || (tgt.pro && nowMs > (q.chaseUntil || 0))) { q.act = 'walk'; q.chaseTarget = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } }
+                } else if (tgt.dead || dd > (tgt.criminal || tgt.gang ? 70 : 32) || (tgt.pro && nowMs > (q.chaseUntil || 0))) { q.act = 'walk'; q.chaseTarget = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } }
                 else if (dd <= 3 && !tgt.pro) {
                   // try to hit them once
-                  tgt.health -= 15; if (tgt.health <= 0) { tgt.dead = true; tgt.act = 'dead'; tgt.deadAt = nowMs; }
+                  tgt.health -= tgt.gang ? 1 : 15; if (tgt.health <= 0) { tgt.dead = true; tgt.act = 'dead'; tgt.deadAt = nowMs; }
                   q.act = 'walk'; q.chaseTarget = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; }
                 } else { q.tx = tgt.x; q.ty = tgt.y; }
               } else {
@@ -1847,6 +2172,40 @@ export const StreetBoard: React.FC = () => {
               }
             }
           }
+          // GANGS pace their turf as a group; rival gang close = fight
+          // (territories are separate, so this is border/lured only)
+          for (const q of people) {
+            if (q.dead || !q.gang || q.act === 'fight' || q.act === 'hostile') continue;
+            if (q.gangAggroUntil) {
+              if (nowMs >= q.gangAggroUntil) {
+                // cooldown over: peaceful again, player can go
+                // back around them; only a new attack re-aggros
+                q.gangAggroUntil = undefined; q.gangLastSeen = undefined;
+                if ((gangAggroRef.current[q.gang] || 0) <= nowMs) delete gangAggroRef.current[q.gang];
+              } else if (people.some((o2) => o2.gang === q.gang && !o2.dead && Math.hypot(o2.x - hero.x, o2.y - hero.y) <= GANG_SEE_PLAYER_M)) {
+                aggroGang(q.gang); // player came back inside the minute
+                continue;
+              }
+            }
+            const rival = people.find((o2) => o2.gang && o2.gang !== q.gang && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 60);
+            if (rival) {
+              // rival gangs fight TO THE DEATH: no timeout, no walk-off
+              q.act = 'fight'; q.fightWith = rival; q.actUntil = nowMs + 999999999;
+              rival.act = 'fight'; rival.fightWith = q; rival.actUntil = nowMs + 999999999;
+              continue;
+            }
+            if (q.homeX === undefined) { q.homeX = q.x; q.homeY = q.y; }
+            // leash: never wander into another neighborhood
+            if (Math.hypot(q.x - q.homeX, q.y - (q.homeY ?? q.y)) > 85 && q.act !== 'fight') { q.act = 'walk'; q.tx = q.homeX; q.ty = q.homeY ?? q.y; continue; }
+            if (q.act === 'stand' && nowMs >= q.actUntil) {
+              q.paceDir = -(q.paceDir || 1);
+              const gd = sidewalkDir(q.homeX, q.homeY ?? q.y);
+              q.act = 'walk'; q.tx = q.homeX + gd[0] * q.paceDir * 14; q.ty = (q.homeY ?? q.y) + gd[1] * q.paceDir * 14;
+            } else if (q.act === 'walk' && Math.hypot(q.tx - q.x, q.ty - q.y) < 2) {
+              q.act = 'stand'; q.actUntil = nowMs + 2500 + (Math.abs(q.homeX * 7) % 3000);
+              q.angle = Math.atan2(hero.y - q.y, hero.x - q.x);
+            }
+          }
           // dealers pace their corner, talk to passersby/player;
           // police who see a dealer talking come closer; still talking = fight
           for (const q of people) {
@@ -1867,7 +2226,8 @@ export const StreetBoard: React.FC = () => {
               } else if (q.act === 'stand' || (q.act === 'walk' && Math.hypot(q.tx - q.x, q.ty - q.y) < 2)) {
                 // pace back and forth on the corner
                 q.paceDir = -(q.paceDir || 1);
-                q.act = 'walk'; q.tx = (q.homeX || q.x) + q.paceDir * 9; q.ty = q.homeY || q.y;
+                const dd2 = sidewalkDir(q.homeX || q.x, q.homeY || q.y);
+                q.act = 'walk'; q.tx = (q.homeX || q.x) + dd2[0] * q.paceDir * 9; q.ty = (q.homeY || q.y) + dd2[1] * q.paceDir * 9;
               }
             }
             if (q.officer && q.act !== 'fight' && q.act !== 'chase') {
@@ -1882,7 +2242,7 @@ export const StreetBoard: React.FC = () => {
                 return Math.abs(da) < Math.PI / 3;
               };
               const talkingDealer = people.find((o2) => o2.dealer && !o2.dead && o2.act === 'talk' && canSee(o2.x, o2.y));
-              const seenCriminal = people.find((o2) => o2.criminal && !o2.dead && ['mugChase','mugging','stealChase','drive'].includes(o2.act) && canSee(o2.x, o2.y)
+              const seenCriminal = people.find((o2) => ((o2.criminal && ['mugChase','mugging','stealChase','drive'].includes(o2.act)) || (o2.gang && o2.act === 'fight')) && !o2.dead && canSee(o2.x, o2.y)
                 && !people.some((o3) => o3 !== q && o3.officer && o3.act === 'chase' && o3.chaseTarget === o2));
               if (seenCriminal && !talkingDealer) { q.act = 'chase'; q.chaseUntil = nowMs + 30000; q.chaseTarget = seenCriminal; q.tx = seenCriminal.x; q.ty = seenCriminal.y; }
               if (talkingDealer) {
@@ -1898,15 +2258,15 @@ export const StreetBoard: React.FC = () => {
             }
             if (q.act === 'fight') {
               const foe = q.fightWith as Person | undefined;
-              if (!foe || foe.dead || nowMs >= q.actUntil) { q.act = 'walk'; q.fightWith = undefined; q.chasingDealer = false; if (q.officer) q.speed = 2.1;
-                if (q.dealer && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+              if (!foe || foe.dead || (nowMs >= q.actUntil && !(q.gang && foe.gang && q.gang !== foe.gang))) { q.act = 'walk'; q.fightWith = undefined; q.chasingDealer = false; if (q.officer) q.speed = 2.1;
+                if ((q.dealer || q.gang) && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
                 else { const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } } }
               else {
                 const dx = foe.x - q.x, dy = foe.y - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
                 if (d > 2.6) { q.x += dx / d * 3.6 * dt; q.y += dy / d * 3.6 * dt; }
                 else if (!q.lastHit || nowMs - q.lastHit > 700) {
-                  q.lastHit = nowMs; foe.health -= foe.officer ? 10 : (foe.dealer || foe.criminal) ? 12.5 : 12;
+                  q.lastHit = nowMs; foe.health -= foe.gang ? 1 : foe.officer ? 10 : (foe.dealer || foe.criminal) ? 12.5 : 12;
                   if (foe.health <= 0) { foe.dead = true; foe.act = 'dead'; foe.deadAt = nowMs; }
                 }
               }
@@ -1921,6 +2281,7 @@ export const StreetBoard: React.FC = () => {
           for (let i = 0; i < people.length; i++) {
             const q = people[i];
             if (!q.dead) {
+              if (q.act !== 'walk' && q.act !== 'stand' && q.act !== 'talk') { q.route = undefined; q.waitingLight = false; }
 
               if (q.act === 'mugChase' || q.act === 'stealChase') {
                 const tgt: any = q.act === 'mugChase' ? q.mugTarget : q.stealCar;
@@ -1968,6 +2329,37 @@ export const StreetBoard: React.FC = () => {
                   q.stealCar = undefined; q.act = 'flee'; q.actUntil = nowMs + 12000; q.crimeMode = 'mug'; q.nextCrime = nowMs + 30000;
                   const fp = fleePoint(q, hero.x, hero.y); if (fp) { q.tx = fp[0]; q.ty = fp[1]; }
                 }
+              } else if (q.act === 'hostile' && q.gang) {
+                // Whole set sees the player if ANY same-gang member
+                // is within 70m, so far members still come running.
+                const gangSeesPlayer = people.some((o2) => o2.gang === q.gang && !o2.dead && Math.hypot(o2.x - hero.x, o2.y - hero.y) <= GANG_SEE_PLAYER_M);
+                if (gangSeesPlayer) {
+                  // player still here: attack, cooldown clock reset
+                  q.gangLastSeen = nowMs;
+                  q.gangAggroUntil = nowMs + GANG_COOLDOWN_MS;
+                  q.actUntil = q.gangAggroUntil;
+                  gangAggroRef.current[q.gang] = q.gangAggroUntil;
+                  const dx = hero.x - q.x, dy = hero.y - q.y; const d = Math.hypot(dx, dy) || 1;
+                  q.angle = Math.atan2(dy, dx);
+                  if (d > 3) { q.x += dx / d * 4.2 * dt; q.y += dy / d * 4.2 * dt; }
+                } else if (nowMs >= (q.gangAggroUntil ?? q.actUntil)) {
+                  // 1 minute gone since the player got away: gang
+                  // stops, back to peaceful turf pacing. Player can
+                  // come back around them; only a new attack re-aggros.
+                  q.gangAggroUntil = undefined; q.gangLastSeen = undefined;
+                  if ((gangAggroRef.current[q.gang] || 0) <= nowMs) delete gangAggroRef.current[q.gang];
+                  q.act = 'walk';
+                  if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                  else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+                } else {
+                  // player got away, cooldown running: stop chasing,
+                  // WALK back home on sidewalks/crosswalks like
+                  // everyone else. Still hostile if the player comes
+                  // back before the minute is up (gang loop re-aggros).
+                  q.act = 'walk'; q.route = undefined;
+                  if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                  else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+                }
               } else if (q.act === 'hostile') {
                 const dx = hero.x - q.x, dy = hero.y - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
@@ -1984,7 +2376,7 @@ export const StreetBoard: React.FC = () => {
                 if (q.criminal && Math.hypot(q.tx - q.x, q.ty - q.y) < 3) q.actUntil = Math.min(q.actUntil, nowMs);
                 if (nowMs >= q.actUntil) { q.act = 'walk'; q.fleeFromCop = false;
                   // chased off, she comes back to her club/bar corner
-                  if (q.pro && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
+                  if ((q.pro || q.gang) && q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; }
                   else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } } }
               } else if (q.act === 'talk' || q.act === 'stand' || q.act === 'chase') {
                 if (q.act !== 'chase' && nowMs >= q.actUntil && !q.dealer) {
@@ -1994,37 +2386,70 @@ export const StreetBoard: React.FC = () => {
                 }
               } else {
                 const dx = q.tx - q.x, dy = q.ty - q.y; const d = Math.hypot(dx, dy);
-                if (d < 2) {
+                // normal walking follows the sidewalk/crosswalk
+                // route; running/chasing/fleeing/fighting acts above
+                // stay direct and may cross anywhere
+                let moveX = q.tx, moveY = q.ty, moveSpeed = q.speed, arrived = d < 2;
+                if (q.act === 'walk' && !arrived) {
+                  if (!q.route || Math.hypot(q.tx - (q.routeTx ?? q.tx), q.ty - (q.routeTy ?? q.ty)) > 15) planRoute(q);
+                  while (q.route && (q.routeIdx ?? 0) < q.route.length && Math.hypot(q.route[q.routeIdx ?? 0].x - q.x, q.route[q.routeIdx ?? 0].y - q.y) < 2.2) {
+                    q.routeFrom = q.route[q.routeIdx ?? 0]; q.routeIdx = (q.routeIdx ?? 0) + 1;
+                  }
+                  if (!q.route || (q.routeIdx ?? 0) >= q.route.length) {
+                    if (q.routeFallback) arrived = true;
+                    else q.route = undefined; // replan next frame from here
+                  } else {
+                    const wp = q.route[q.routeIdx ?? 0];
+                    moveX = wp.x; moveY = wp.y;
+                    if (wp.cross) {
+                      moveSpeed = Math.max(q.speed, 3.0); // brisk across, clear the street
+                      const entry = q.routeFrom || { x: q.x, y: q.y };
+                      if (!pedLightGreen(wp.cross) && Math.hypot(q.x - entry.x, q.y - entry.y) < 3.5) {
+                        // wait at the curb for the light to change;
+                        // already in the crosswalk = keep going, clear it
+                        q.waitingLight = true;
+                        q.angle = Math.atan2(wp.y - q.y, wp.x - q.x);
+                        moveSpeed = 0;
+                      } else q.waitingLight = false;
+                    } else q.waitingLight = false;
+                  }
+                }
+                if (arrived) {
                   // arrived: do something
                   const nearOther = people.find((o2, j) => j !== i && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 8);
                   if ((q.personality === 'friendly' || q.personality === 'curious') && nearOther) {
                     q.act = 'talk'; q.actUntil = nowMs + 4000; q.angle = Math.atan2(nearOther.y - q.y, nearOther.x - q.x);
                     if (nearOther.act === 'walk') { nearOther.act = 'talk'; nearOther.actUntil = nowMs + 4000; nearOther.angle = Math.atan2(q.y - nearOther.y, q.x - nearOther.x); }
+                  } else if (q.gang) {
+                    q.act = 'stand'; q.actUntil = nowMs + 2500;
                   } else if (q.dealer) {
                     q.act = 'stand'; q.actUntil = nowMs + 1200000;
                   } else if (q.pro && q.homeX !== undefined) {
                     // pace her corner by the club/bar, back and forth
                     q.paceDir = -(q.paceDir || 1);
-                    q.tx = q.homeX + q.paceDir * 9; q.ty = q.homeY ?? q.y;
+                    const pd = sidewalkDir(q.homeX, q.homeY ?? q.y);
+                    q.tx = q.homeX + pd[0] * q.paceDir * 9; q.ty = (q.homeY ?? q.y) + pd[1] * q.paceDir * 9;
                   } else if (q.personality === 'lazy' || q.personality === 'curious') {
                     q.act = 'stand'; q.actUntil = nowMs + 3500;
                   } else {
                     const target = pickPoint(q.x, q.y);
                     if (target) { q.tx = target[0]; q.ty = target[1]; }
                   }
-                } else {
-                  q.angle = Math.atan2(dy, dx);
-                  const step = Math.min(d, q.speed * dt);
-                  q.x += dx / d * step; q.y += dy / d * step;
-                  // shy steps away from the player
+                } else if (moveSpeed > 0) {
+                  const mdx = moveX - q.x, mdy = moveY - q.y; const md = Math.hypot(mdx, mdy) || 1;
+                  q.angle = Math.atan2(mdy, mdx);
+                  const step = Math.min(md, moveSpeed * dt);
+                  q.x += mdx / md * step; q.y += mdy / md * step;
+                  // shy steps away from the player, never into the street
                   if (q.personality === 'shy' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6) {
-                    q.x += (q.x - hero.x) * dt * 0.8; q.y += (q.y - hero.y) * dt * 0.8;
+                    const nx2 = q.x + (q.x - hero.x) * dt * 0.8, ny2 = q.y + (q.y - hero.y) * dt * 0.8;
+                    if (!inAsphalt(nx2, ny2)) { q.x = nx2; q.y = ny2; }
                   }
                 }
               }
             }
             if (q.onFire && q.fireAt && nowMs - q.fireAt > 90000) { q.onFire = false; q.smoking = true; }
-            const img = images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : q.kind === 23 ? 'crim1-sheet' : q.kind === 24 ? 'crim2-sheet' : q.kind >= 19 ? `pro${q.kind - 18}-sheet` : q.kind >= 15 ? `bum${q.kind - 14}-sheet` : `civ${q.kind}-sheet`);
+            const img = images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : q.kind === 23 ? 'crim1-sheet' : q.kind === 24 ? 'crim2-sheet' : q.kind >= 25 && q.kind <= 27 ? `blood-${q.kind - 24}-sheet` : q.kind >= 28 && q.kind <= 30 ? `crip-${q.kind - 27}-sheet` : q.kind >= 19 ? `pro${q.kind - 18}-sheet` : q.kind >= 15 ? `bum${q.kind - 14}-sheet` : `civ${q.kind}-sheet`);
             if (!img || !img.complete) continue;
             if (q.act === 'drive') continue; // inside the stolen car
             const [sx, sy] = toScreen(q.x, q.y);
@@ -2034,7 +2459,7 @@ export const StreetBoard: React.FC = () => {
             ctx.beginPath(); ctx.ellipse(sx, sy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
             const row = rowFor(q.angle);
             const punchingBack = (q.act === 'hostile' && Math.hypot(q.x - hero.x, q.y - hero.y) <= 3.5) || q.act === 'fight' || q.act === 'mugging';
-            const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile' && q.act !== 'mugChase' && q.act !== 'stealChase') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
+            const frame = punchingBack ? 4 + (Math.floor(nowMs / 180) % 4) : q.waitingLight ? 0 : q.dead || (q.act !== 'walk' && q.act !== 'flee' && q.act !== 'hostile' && q.act !== 'mugChase' && q.act !== 'stealChase') ? 0 : Math.floor(nowMs / 150 + i * 2) % 4;
             if (q.dead && q.onFire) {
               for (let fi = 0; fi < 4; fi++) {
                 ctx.fillStyle = fi % 2 ? 'rgba(255,140,0,0.9)' : 'rgba(255,60,0,0.92)';
@@ -3751,7 +4176,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.20.222
+        OpenStreetMap · BUILD v2026.12.22.223
       </div>
     </div>
   );
