@@ -1953,6 +1953,38 @@ export const StreetBoard: React.FC = () => {
             { name: 'Compton', gang: 'crip', lat: 33.89569, lng: -118.22436 },
             { name: 'Watts', gang: 'crip', lat: 33.94128, lng: -118.23903 },
             { name: 'Long Beach', gang: 'crip', lat: 33.76672, lng: -118.19240 },
+            // Folk/GD v224 (kinds 31-33, his black designs): Chicago
+            // South/West + Toledo Southside. Separate neighborhoods
+            // from every rival territory above (>500m guard below).
+            // Vice Lords v225 (kinds 34-36, his yellow designs):
+            // Chicago West + South. P Stones v225 reuse his Blood
+            // sheets (kinds 25-27) under their own gang id, Chicago
+            // South. Every new center is >2.2km from the closest
+            // rival center, so no two gangs share a neighborhood.
+            // Latin Kings v226 reuse his Folk sheets (kinds 31-33)
+            // under their own gang id 'latinking' (his word: "use
+            // the folks for latin kings"). They are Folks too --
+            // allied with GD/Folk, never fight them (gangAllied
+            // below). Humboldt Park reassigned Vice -> Latin Kings
+            // so no two gangs share a neighborhood.
+            { name: 'Auburn Gresham', gang: 'folk', lat: 41.74100, lng: -87.66200 },
+            { name: 'Englewood', gang: 'folk', lat: 41.77900, lng: -87.64400 },
+            { name: 'Greater Grand Crossing', gang: 'folk', lat: 41.76200, lng: -87.61200 },
+            { name: 'Austin', gang: 'folk', lat: 41.89900, lng: -87.76500 },
+            { name: 'Southside Folkz', gang: 'folk', lat: 41.64450, lng: -83.56350 },
+            { name: 'Warren-Sherman', gang: 'folk', lat: 41.67800, lng: -83.56800 },
+            { name: 'North Lawndale', gang: 'vice', lat: 41.86200, lng: -87.71000 },
+            { name: 'West Garfield Park', gang: 'vice', lat: 41.87800, lng: -87.73200 },
+            { name: 'Humboldt Park', gang: 'latinking', lat: 41.90350, lng: -87.71800 },
+            { name: 'Logan Square', gang: 'latinking', lat: 41.92300, lng: -87.70900 },
+            { name: 'Pilsen', gang: 'latinking', lat: 41.85650, lng: -87.65650 },
+            { name: 'Albany Park', gang: 'latinking', lat: 41.97100, lng: -87.72700 },
+            { name: 'South Shore', gang: 'vice', lat: 41.76100, lng: -87.57500 },
+            { name: 'Calumet Heights', gang: 'vice', lat: 41.73500, lng: -87.57500 },
+            { name: 'Woodlawn', gang: 'pstone', lat: 41.78300, lng: -87.59600 },
+            { name: 'Bronzeville', gang: 'pstone', lat: 41.83100, lng: -87.61700 },
+            { name: 'Chatham', gang: 'pstone', lat: 41.74200, lng: -87.61200 },
+            { name: 'Roseland', gang: 'pstone', lat: 41.71200, lng: -87.62600 },
           ];
           for (const terr of GANG_TERRITORIES) {
             const cx = (terr.lng - originRef.current.lng) * 111320 * Math.cos(originRef.current.lat * Math.PI / 180);
@@ -1967,7 +1999,7 @@ export const StreetBoard: React.FC = () => {
                 && !people.some((q) => Math.hypot(q.x - px3, q.y - py3) < 9));
               if (!pts.length) break;
               const pt = pts[(slot * 17 + Math.floor(nowMs / 1000)) % pts.length];
-              const kind = (terr.gang === 'blood' ? 25 : 28) + (slot % 3);
+              const kind = (terr.gang === 'blood' || terr.gang === 'pstone' ? 25 : terr.gang === 'crip' ? 28 : terr.gang === 'vice' ? 34 : 31 /* folk + latinking reuse Folk sheets */) + (slot % 3);
               const aggroUntil = gangAggroRef.current[terr.gang] || 0;
               const stillAggro = aggroUntil > nowMs;
               people.push({ x: pt[0], y: pt[1], tx: pt[0], ty: pt[1], kind, officer: false, gang: terr.gang, territory: terr.name, gangAggroUntil: stillAggro ? aggroUntil : undefined, gangLastSeen: stillAggro ? nowMs : undefined, homeX: pt[0], homeY: pt[1], paceDir: slot % 2 ? 1 : -1, personality: 'busy', speed: 1.5, health: 6, dead: false, act: stillAggro ? 'hostile' : 'walk', actUntil: stillAggro ? aggroUntil : 0, angle: 0 });
@@ -2173,7 +2205,11 @@ export const StreetBoard: React.FC = () => {
             }
           }
           // GANGS pace their turf as a group; rival gang close = fight
-          // (territories are separate, so this is border/lured only)
+          // (territories are separate, so this is border/lured only).
+          // Alliances: Latin Kings are Folks too, allied with GD/Folk
+          // -- allied gangs never fight each other.
+          const gangAllied = (a?: string, b?: string) =>
+            (a === 'folk' && b === 'latinking') || (a === 'latinking' && b === 'folk');
           for (const q of people) {
             if (q.dead || !q.gang || q.act === 'fight' || q.act === 'hostile') continue;
             if (q.gangAggroUntil) {
@@ -2187,7 +2223,7 @@ export const StreetBoard: React.FC = () => {
                 continue;
               }
             }
-            const rival = people.find((o2) => o2.gang && o2.gang !== q.gang && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 60);
+            const rival = people.find((o2) => o2.gang && o2.gang !== q.gang && !gangAllied(q.gang, o2.gang) && !o2.dead && Math.hypot(o2.x - q.x, o2.y - q.y) < 60);
             if (rival) {
               // rival gangs fight TO THE DEATH: no timeout, no walk-off
               q.act = 'fight'; q.fightWith = rival; q.actUntil = nowMs + 999999999;
@@ -2449,7 +2485,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             if (q.onFire && q.fireAt && nowMs - q.fireAt > 90000) { q.onFire = false; q.smoking = true; }
-            const img = images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : q.kind === 23 ? 'crim1-sheet' : q.kind === 24 ? 'crim2-sheet' : q.kind >= 25 && q.kind <= 27 ? `blood-${q.kind - 24}-sheet` : q.kind >= 28 && q.kind <= 30 ? `crip-${q.kind - 27}-sheet` : q.kind >= 19 ? `pro${q.kind - 18}-sheet` : q.kind >= 15 ? `bum${q.kind - 14}-sheet` : `civ${q.kind}-sheet`);
+            const img = images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : q.kind === 23 ? 'crim1-sheet' : q.kind === 24 ? 'crim2-sheet' : q.kind >= 25 && q.kind <= 27 ? `blood-${q.kind - 24}-sheet` : q.kind >= 28 && q.kind <= 30 ? `crip-${q.kind - 27}-sheet` : q.kind >= 31 && q.kind <= 33 ? `folk-${q.kind - 30}-sheet` : q.kind >= 34 && q.kind <= 36 ? `vice-${q.kind - 33}-sheet` : q.kind >= 19 ? `pro${q.kind - 18}-sheet` : q.kind >= 15 ? `bum${q.kind - 14}-sheet` : `civ${q.kind}-sheet`);
             if (!img || !img.complete) continue;
             if (q.act === 'drive') continue; // inside the stolen car
             const [sx, sy] = toScreen(q.x, q.y);
@@ -4176,7 +4212,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.22.223
+        OpenStreetMap · BUILD v2026.12.23.226
       </div>
     </div>
   );
