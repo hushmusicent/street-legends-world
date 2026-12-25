@@ -278,7 +278,12 @@ export const StreetBoard: React.FC = () => {
   const lastFrameRef = useRef(0);
   const silCacheRef = useRef<Map<HTMLImageElement, HTMLCanvasElement>>(new Map()); // v309 building 3D silhouettes
   const lampCacheRef = useRef<{ key: string; lamps: Array<{ x: number; y: number; dx: number; dy: number }> } | null>(null); // v309 street lights
-  const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number; funParks: number; trailers: number; labels: number } | null>(null);
+  const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number; funParks: number; trailers: number; labels: number; at?: number } | null>(null);
+  const pedCacheRef = useRef<any>(null); // v339 cached road-sample grid + walk points
+  const building3dCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map()); // v339 extruded building composites
+  const hubAtRef = useRef(0); // v339 minimap throttle
+  const gangCheckRef = useRef(0); const harassCheckRef = useRef(0); // v339 throttled assignment checks
+  const routeGeomRef = useRef(new WeakMap<object, any>()); // v339 cached route geometry
   const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
   // v280: REGULAR CAB SHORT BED pickup trucks parked on streets
@@ -317,12 +322,25 @@ export const StreetBoard: React.FC = () => {
     if (!canvas) return;
     let ctx = canvas.getContext('2d') as CanvasRenderingContext2D;
     if (!ctx) return;
+    // v339 LAZY SPRITES: 502 sprites used to all decode up front
+    // (31MB bundle) and every finished decode re-baked the world.
+    // Now a sprite only decodes the first time something actually
+    // asks for it -- off-screen vehicle colors, other-region gang
+    // sheets and far building types never decode at all.
     const images = new Map<string, HTMLImageElement>();
-    for (const [name, src] of Object.entries(STREET_SPRITES)) {
-      const img = new Image();
-      img.src = src;
-      images.set(name, img);
-    }
+    const imagesGet = images.get.bind(images);
+    (images as any).get = (name: string) => {
+      let img = imagesGet(name);
+      if (!img) {
+        const src = (STREET_SPRITES as Record<string, string>)[name];
+        if (!src) return undefined;
+        img = new Image();
+        img.decoding = 'async';
+        img.src = src;
+        images.set(name, img);
+      }
+      return img;
+    };
     viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; // street fills the screen either way the phone/tablet turns
     // sideways (landscape) support: keep the same street size when rotated
     let lastMin = Math.min(window.innerWidth, window.innerHeight);
@@ -644,10 +662,21 @@ export const StreetBoard: React.FC = () => {
       const draw = () => {
         const w = window.innerWidth;
         const h = window.innerHeight;
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
+        // v339 RENDER SCALE: big computer windows were rasterizing
+        // 2-3x the pixels of his phone every frame. Cap the backing
+        // store near 1.1MP (phone untouched, 1080p renders ~0.73x
+        // and upscales -- same view, same layout, slight softness).
+        const renderScale = Math.min(1, Math.sqrt(1100000 / Math.max(1, w * h)));
+        const bw = Math.max(1, Math.round(w * renderScale));
+        const bh = Math.max(1, Math.round(h * renderScale));
+        if (canvas.width !== bw || canvas.height !== bh) {
+          canvas.width = bw;
+          canvas.height = bh;
         }
+        ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        const perfOn = (window as any).__slwPerfOn ??= new URLSearchParams(window.location.search).has('perf');
+        const perfMark = (name: string) => { if (!perfOn) return; const P = ((window as any).__slwPerf ??= { last: performance.now(), frames: 0 }); const t = performance.now(); P[name] = (P[name] || 0) + (t - P.last); P.last = t; if (name === 'rest') P.frames++; };
+        if (perfOn) ((window as any).__slwPerf ??= { last: performance.now(), frames: 0 }).last = performance.now();
         // character movement: joystick / WASD / game controller
         const now = performance.now();
         const dt = Math.min(0.1, (now - ((draw as any)._last ?? now)) / 1000);
@@ -1714,7 +1743,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.25.337', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.25.339', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2079,22 +2108,33 @@ export const StreetBoard: React.FC = () => {
           return sil;
         };
         const drawBuilding3D = (img: HTMLImageElement, sx: number, sy: number, size: number, liftFrac = 0.12) => {
-          const lift = size * liftFrac;
-          if (img.complete && img.naturalWidth) {
+          // v339: the extruded look was 8 big drawImages per building
+          // per frame. Pre-render shadow+walls+sprite once per sprite
+          // into one composite, then 1 drawImage. Same look.
+          if (!img.complete || !img.naturalWidth) { ctx.drawImage(img, sx - size / 2, sy - size / 2 - size * liftFrac, size, size); return; }
+          const key = (img.src.length + ':' + img.src.slice(-24)) + '|' + liftFrac;
+          let comp = building3dCacheRef.current.get(key);
+          if (!comp) {
+            const S = 512, PAD = 96;
+            comp = document.createElement('canvas'); comp.width = S + PAD * 2; comp.height = S + PAD * 2;
+            const g = comp.getContext('2d')!;
             const sil = buildingSilhouette(img);
-            ctx.save();
-            ctx.globalAlpha = 0.10;
-            ctx.drawImage(sil, sx - size / 2 + lift * 1.35, sy - size / 2 + lift * 0.55, size, size);
-            ctx.globalAlpha = 0.16;
-            ctx.drawImage(sil, sx - size / 2 + lift * 0.95, sy - size / 2 + lift * 0.30, size, size);
-            // extruded wall faces, stepped down from the lifted sprite
-            ctx.globalAlpha = 0.94;
+            const lift = S * liftFrac;
+            const ox = PAD + S / 2, oy = PAD + S / 2;
+            g.globalAlpha = 0.10;
+            g.drawImage(sil, ox - S / 2 + lift * 1.35, oy - S / 2 + lift * 0.55, S, S);
+            g.globalAlpha = 0.16;
+            g.drawImage(sil, ox - S / 2 + lift * 0.95, oy - S / 2 + lift * 0.30, S, S);
+            g.globalAlpha = 0.94;
             for (let i = 5; i >= 1; i--) {
-              ctx.drawImage(sil, sx - size / 2 + lift * 0.32 * (i / 5), sy - size / 2 - lift + lift * (i / 5), size, size);
+              g.drawImage(sil, ox - S / 2 + lift * 0.32 * (i / 5), oy - S / 2 - lift + lift * (i / 5), S, S);
             }
-            ctx.restore();
+            g.globalAlpha = 1;
+            g.drawImage(img, ox - S / 2, oy - S / 2 - lift, S, S);
+            building3dCacheRef.current.set(key, comp);
           }
-          ctx.drawImage(img, sx - size / 2, sy - size / 2 - lift, size, size);
+          const scale = size / 512;
+          ctx.drawImage(comp, sx - (512 / 2 + 96) * scale, sy - (512 / 2 + 96) * scale, comp.width * scale, comp.height * scale);
         };
         const sidewalkImg = images.get('sidewalk');
         const asphaltImg = images.get('straight-h');
@@ -2792,29 +2832,58 @@ export const StreetBoard: React.FC = () => {
         const bake = bakeRef.current;
         let imgsReady = 0;
         images.forEach((im) => { if (im.complete && im.naturalWidth > 0) imgsReady++; });
-        const bakeValid = bake && bake.pxPerM === pxPerM && bake.imgs === imgsReady &&
-          bake.roads === roadsRef.current.length && bake.terrain === terrainRef.current.length &&
-          bake.buildings === buildingsRef.current.length && bake.funParks === funParkRef.current.length && bake.trailers === trailerRef.current.length && bake.labels === labelsRef.current.length &&
-          Math.abs(cx - bake.cx) * pxPerM < BAKE_M - 60 && Math.abs(cy - bake.cy) * pxPerM < BAKE_M - 60;
-        if (!bakeValid) {
+        // v339: sprite/data-driven re-bakes batched to at most one
+        // per 12s (was a full 8MP re-bake per decoded sprite / tile
+        // batch while walking = the lag spikes). Camera-edge moves
+        // reuse the old bake shifted, redrawing only the exposed
+        // strip instead of the whole picture.
+        const dataStale = !!bake && (bake.imgs !== imgsReady ||
+          bake.roads !== roadsRef.current.length || bake.terrain !== terrainRef.current.length ||
+          bake.buildings !== buildingsRef.current.length || bake.funParks !== funParkRef.current.length ||
+          bake.trailers !== trailerRef.current.length || bake.labels !== labelsRef.current.length);
+        const softStale = dataStale && performance.now() - (bake?.at || 0) > 12000; // v339: full re-bake at most every 12s; edge moves shift-reuse meanwhile
+        const edgeOut = !!bake && (Math.abs(cx - bake.cx) * pxPerM >= BAKE_M - 60 || Math.abs(cy - bake.cy) * pxPerM >= BAKE_M - 60);
+        const hardInvalid = !bake || bake.pxPerM !== pxPerM || (bake as any).scale !== renderScale;
+        if (hardInvalid || softStale || edgeOut) {
+          const bw2 = Math.round((w + BAKE_M * 2) * renderScale), bh2 = Math.round((h + BAKE_M * 2) * renderScale);
           const bc = document.createElement('canvas');
-          bc.width = w + BAKE_M * 2; bc.height = h + BAKE_M * 2;
+          bc.width = bw2; bc.height = bh2;
           const bctx = bc.getContext('2d');
           if (bctx) {
             const mainCtx = ctx;
-            ctx = bctx; drawCx = cx; drawCy = cy; drawW = bc.width; drawH = bc.height;
-            ctx.fillStyle = '#bfb9a8'; ctx.fillRect(0, 0, bc.width, bc.height);
-            drawStatic();
+            ctx = bctx; drawCx = cx; drawCy = cy; drawW = w + BAKE_M * 2; drawH = h + BAKE_M * 2;
+            ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+            const shiftX = bake && !hardInvalid && !softStale ? -(cx - bake.cx) * pxPerM : 0;
+            const shiftY = bake && !hardInvalid && !softStale ? (cy - bake.cy) * pxPerM : 0;
+            const canShift = !!bake && !hardInvalid && !softStale && Math.abs(shiftX) < w + BAKE_M * 2 && Math.abs(shiftY) < h + BAKE_M * 2;
+            if (canShift && bake) {
+              ctx.drawImage(bake.canvas, shiftX, shiftY, w + BAKE_M * 2, h + BAKE_M * 2);
+              // redraw only the exposed L-shaped strip
+              ctx.beginPath();
+              if (shiftX > 0) ctx.rect(0, 0, shiftX, h + BAKE_M * 2);
+              if (shiftX < 0) ctx.rect(w + BAKE_M * 2 + shiftX, 0, -shiftX, h + BAKE_M * 2);
+              if (shiftY > 0) ctx.rect(0, 0, w + BAKE_M * 2, shiftY);
+              if (shiftY < 0) ctx.rect(0, h + BAKE_M * 2 + shiftY, w + BAKE_M * 2, -shiftY);
+              ctx.clip();
+              ctx.fillStyle = '#bfb9a8'; ctx.fillRect(0, 0, w + BAKE_M * 2, h + BAKE_M * 2);
+              drawStatic();
+            } else {
+              ctx.fillStyle = '#bfb9a8'; ctx.fillRect(0, 0, w + BAKE_M * 2, h + BAKE_M * 2);
+              drawStatic();
+            }
             ctx = mainCtx; drawCx = cx; drawCy = cy; drawW = w; drawH = h;
-            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length };
+            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length, at: canShift ? (bake?.at || performance.now()) : performance.now(), scale: renderScale } as any;
           }
         }
         if (bakeRef.current) {
           const b = bakeRef.current;
-          ctx.drawImage(b.canvas, -BAKE_M - (cx - b.cx) * pxPerM, -BAKE_M + (cy - b.cy) * pxPerM);
+          const srcX = (BAKE_M + (cx - b.cx) * pxPerM) * renderScale;
+          const srcY = (BAKE_M - (cy - b.cy) * pxPerM) * renderScale;
+          ctx.drawImage(b.canvas, srcX, srcY, w * renderScale, h * renderScale, 0, 0, w, h);
         } else {
           drawStatic();
         }
+        perfMark('bake');
         // Crosswalk lines ON the street, under vehicles (vehicles go over them)
         if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
           for (const jn of intersectionsRef.current.list) {
@@ -3181,6 +3250,7 @@ export const StreetBoard: React.FC = () => {
             ctx.beginPath(); ctx.ellipse(bx - size * 0.2 * grow, by + size * 0.24, size * 0.45 * grow, size * 0.22 * grow, 0.4, 0, Math.PI * 2); ctx.fill();
           }
         }
+        perfMark('preVehicles');
         // v280-v282 PICKUP TRUCKS: regular cab short bed + long bed +
         // dually (wide rear fenders, dual rear wheels), parked along
         // street edges around the player (blue/red/white/black),
@@ -3251,6 +3321,7 @@ export const StreetBoard: React.FC = () => {
         }
         // the vehicles: sedan + pickups, same fire/wreck drawing
         for (const veh of allVehicles()) {
+          { const [vx0, vy0] = toScreen(veh.x, veh.y); const cull0 = 16 * pxPerM; if (vx0 < -cull0 || vx0 > w + cull0 || vy0 < -cull0 || vy0 > h + cull0) continue; } // v339 cull before sprite decode/draw
           const carImg = images.get(veh.kind === 'convertible' ? `convertible-${veh.color}` : veh.kind === 'wagon' ? `wagon-${veh.color}` : veh.kind === 'hatchback' ? `hatchback-${veh.color}` : veh.kind === 'electricsedan' ? `electricsedan-${veh.color}` : veh.kind === 'sportsedan' ? `sportsedan-${veh.color}` : veh.kind === 'luxurysedan' ? `luxurysedan-${veh.color}` : veh.kind === 'fullsizesedan' ? `fullsizesedan-${veh.color}` : veh.kind === 'compactsedan' ? `compactsedan-${veh.color}` : veh.kind === 'militarytruck' ? `militarytruck-${veh.color}` : veh.kind === 'newsvan' ? `newsvan-${veh.color}` : veh.kind === 'foodtruck' ? `foodtruck-${veh.color}` : veh.kind === 'citybus' ? `citybus-${veh.color}` : veh.kind === 'schoolbus' ? `schoolbus-${veh.color}` : veh.kind === 'deliverytruck' ? `deliverytruck-${veh.color}` : veh.kind === 'mailtruck' ? `mailtruck-${veh.color}` : veh.kind === 'taxi' ? `taxi-${veh.color}` : veh.kind === 'threerowsuv' ? `threerowsuv-${veh.color}` : veh.kind === 'electricsuv' ? `electricsuv-${veh.color}` : veh.kind === 'crossover' ? `crossover-${veh.color}` : veh.kind === 'policesuv' ? `policesuv-${veh.color}` : veh.kind === 'offroadsuv' ? `offroadsuv-${veh.color}` : veh.kind === 'luxurysuv' ? `luxurysuv-${veh.color}` : veh.kind === 'fullsizesuv' ? `fullsizesuv-${veh.color}` : veh.kind === 'midsizesuv' ? `midsizesuv-${veh.color}` : veh.kind === 'compactsuv' ? `compactsuv-${veh.color}` : veh.kind === 'forklift' ? `forklift-${veh.color}` : veh.kind === 'golfcart' ? `golfcart-${veh.color}` : veh.kind === 'limousine' ? `limousine-${veh.color}` : veh.kind === 'hearse' ? `hearse-${veh.color}` : veh.kind === 'armoredtruck' ? `armoredtruck-${veh.color}` : veh.kind === 'buckettruck' ? `buckettruck-${veh.color}` : veh.kind === 'streetsweeper' ? `streetsweeper-${veh.color}` : veh.kind === 'garbagetruck' ? `garbagetruck-${veh.color}` : veh.kind === 'rv' ? `rv-${veh.color}` : veh.kind === 'icecream' ? `icecream-${veh.color}` : veh.kind === 'conversionvan' ? `conversionvan-${veh.color}` : veh.kind === 'minivan' ? `minivan-${veh.color}` : veh.kind === 'passengervan' ? `passengervan-${veh.color}` : veh.kind === 'cargovan' ? `cargovan-${veh.color}` : veh.kind === 'semi' ? `semitractor-${veh.color}` : veh.kind === 'boxtruck' ? `boxtruck-${veh.color}` : veh.kind === 'dumptruck' ? `dumptruck-${veh.color}` : veh.kind === 'towtruck' ? `towtruck-${veh.color}` : veh.kind === 'flatbed' ? `flatbed-${veh.color}` : veh.kind === 'pickupdually' ? `pickupdually-${veh.color}` : veh.kind === 'pickuplong' ? `pickuplong-${veh.color}` : veh.kind === 'pickup' ? `pickup-${veh.color}` : 'car-red');
           if (!carImg || !carImg.complete) continue;
           const carLen = (veh.kind === 'convertible' ? 6.4 : veh.kind === 'wagon' ? 6.4 : veh.kind === 'hatchback' ? 5.5 : veh.kind === 'electricsedan' ? 6.5 : veh.kind === 'sportsedan' ? 6.5 : veh.kind === 'luxurysedan' ? 6.6 : veh.kind === 'fullsizesedan' ? 6.8 : veh.kind === 'compactsedan' ? 5.6 : veh.kind === 'foodtruck' ? 9.6 : veh.kind === 'citybus' ? 13.1 : veh.kind === 'schoolbus' ? 12.8 : veh.kind === 'deliverytruck' ? 8.6 : veh.kind === 'mailtruck' ? 7.6 : veh.kind === 'taxi' ? 6.4 : veh.kind === 'threerowsuv' ? 7.2 : veh.kind === 'electricsuv' ? 6.8 : veh.kind === 'crossover' ? 6.8 : veh.kind === 'policesuv' ? 7.3 : veh.kind === 'offroadsuv' ? 6.7 : veh.kind === 'luxurysuv' ? 7.0 : veh.kind === 'fullsizesuv' ? 7.3 : veh.kind === 'midsizesuv' ? 6.8 : veh.kind === 'compactsuv' ? 6.9 : veh.kind === 'forklift' ? 5.7 : veh.kind === 'golfcart' ? 9.4 : (veh.kind === 'cargovan' || veh.kind === 'passengervan' || veh.kind === 'minivan' || veh.kind === 'conversionvan' || veh.kind === 'icecream' || veh.kind === 'newsvan') ? 10.6 : veh.kind === 'semi' ? 10.6 : veh.kind === 'limousine' || veh.kind === 'hearse' || veh.kind === 'armoredtruck' || veh.kind === 'buckettruck' || veh.kind === 'streetsweeper' || veh.kind === 'garbagetruck' || veh.kind === 'militarytruck' || veh.kind === 'rv' || veh.kind === 'flatbed' || veh.kind === 'towtruck' || veh.kind === 'dumptruck' || veh.kind === 'boxtruck' ? 10.6 : veh.kind === 'pickuplong' || veh.kind === 'pickupdually' ? 10.1 : veh.kind === 'pickup' ? 7.8 : 6.4) * pxPerM; // v307 golf cart scaled up: canvas 9.4m, visible ~4.4m (240/512), close to sedan 5.1m but clearly smaller; v306 design unchanged // v283 flatbed 9.8m visible (474/512), v284 tow 8.3m (400/512), v285 dump 8.5m (410/512), v286 box 8.6m (414/512), v288 cargo van 7.2m visible (348/512) same scale, long/dually 8.9m (451/512)
@@ -3436,9 +3507,9 @@ export const StreetBoard: React.FC = () => {
             if (carRef.current.doorMode === 'in') { heroDrawX = dp[0] + (carRef.current.x - dp[0]) * se; heroDrawY = dp[1] + (carRef.current.y - dp[1]) * se; }
             else { heroDrawX = carRef.current.x + (dp[0] - carRef.current.x) * se; heroDrawY = carRef.current.y + (dp[1] - carRef.current.y) * se; }
           }
-          if (drivingConvertible && !aimingCar && !heroDoorStep) { // seated in the left front seat, open top
-            heroDrawX = carRef.current.x + Math.cos(carRef.current.angle) * 0.25 + Math.sin(carRef.current.angle) * 0.5;
-            heroDrawY = carRef.current.y + Math.sin(carRef.current.angle) * 0.25 - Math.cos(carRef.current.angle) * 0.5;
+          if (drivingConvertible && !heroDoorStep) { // v338 LEFT front seat (US driver side), also Square aim pop-up
+            heroDrawX = carRef.current.x + Math.cos(carRef.current.angle) * 0.25 - Math.sin(carRef.current.angle) * 0.5;
+            heroDrawY = carRef.current.y + Math.sin(carRef.current.angle) * 0.25 + Math.cos(carRef.current.angle) * 0.5;
           }
           const [hx, hy] = toScreen(heroDrawX, heroDrawY);
           const size = (drivingConvertible && !aimingCar && !heroDoorStep ? 2.9 : 4.4) * pxPerM;
@@ -3546,6 +3617,7 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        perfMark('vehiclesHero');
         // PEOPLE: civilians and officers live around the player.
         // They do not walk back and forth and not in the street:
         // each person picks places to go on sidewalks, grass,
@@ -3631,21 +3703,31 @@ export const StreetBoard: React.FC = () => {
           // running/chasing/fleeing/fighting (those acts stay direct).
           // Asphalt is 20m wide (10m from centerline), sidewalk bed
           // runs to 17m, walk points sit 14m out on the sidewalk.
-          const roadSampleGrid = new Map<string, number[][]>();
-          for (const line of roadsRef.current) {
-            for (let seg = 0; seg + 1 < line.length; seg++) {
-              const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
-              const segLen = Math.hypot(bx - ax, by - ay); if (!segLen) continue;
-              if (Math.hypot((ax + bx) / 2 - hero.x, (ay + by) / 2 - hero.y) > 420 + segLen / 2) continue;
-              for (let d = 0; d <= segLen; d += 7) {
-                const x = ax + (bx - ax) * d / segLen, y = ay + (by - ay) * d / segLen;
-                if (Math.hypot(x - hero.x, y - hero.y) > 420) continue;
-                const k = Math.floor(x / 14) + ',' + Math.floor(y / 14);
-                if (!roadSampleGrid.has(k)) roadSampleGrid.set(k, []);
-                roadSampleGrid.get(k)!.push([x, y]);
+          // v339: this grid + walk points used to rebuild EVERY
+          // frame over every road near the player (biggest moving
+          // lag). Cache per 20m cell; buffers keep coverage exact.
+          const pedKey = roadsRef.current.length + '|' + terrainRef.current.length + '|' + houseRectsSigRef.current + '|' + Math.floor(hero.x / 20) + ',' + Math.floor(hero.y / 20);
+          let pedCache = pedCacheRef.current;
+          if (!pedCache || pedCache.key !== pedKey) {
+            const grid = new Map<string, number[][]>();
+            for (const line of roadsRef.current) {
+              for (let seg = 0; seg + 1 < line.length; seg++) {
+                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
+                const segLen = Math.hypot(bx - ax, by - ay); if (!segLen) continue;
+                if (Math.hypot((ax + bx) / 2 - hero.x, (ay + by) / 2 - hero.y) > 450 + segLen / 2) continue;
+                for (let d = 0; d <= segLen; d += 7) {
+                  const x = ax + (bx - ax) * d / segLen, y = ay + (by - ay) * d / segLen;
+                  if (Math.hypot(x - hero.x, y - hero.y) > 450) continue;
+                  const k = Math.floor(x / 14) + ',' + Math.floor(y / 14);
+                  if (!grid.has(k)) grid.set(k, []);
+                  grid.get(k)!.push([x, y]);
+                }
               }
             }
+            pedCache = { key: pedKey, grid, walkPoints: null as number[][] | null };
+            pedCacheRef.current = pedCache;
           }
+          const roadSampleGrid = pedCache.grid as Map<string, number[][]>;
           const pointRoadDist = (x: number, y: number) => {
             let best = 99;
             const cx = Math.floor(x / 14), cy = Math.floor(y / 14);
@@ -3708,7 +3790,8 @@ export const StreetBoard: React.FC = () => {
             return dir;
           };
           // places people can go: sidewalks + grass/concrete/sand
-          let walkPoints: number[][] = [];
+          let walkPoints: number[][] = pedCache.walkPoints ?? [];
+          if (!pedCache.walkPoints) {
           for (const line of roadsRef.current) {
             for (let seg = 0; seg + 1 < line.length; seg++) {
               const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
@@ -3717,8 +3800,8 @@ export const StreetBoard: React.FC = () => {
               const ux = (bx - ax) / segLen, uy = (by - ay) / segLen;
               for (let along = 10; along < segLen; along += 28) {
                 const mx = ax + ux * along, my = ay + uy * along;
-                if (Math.hypot(mx - hero.x, my - hero.y) > 170) continue;
-                walkPoints.push([mx + uy * 12, my - ux * 12]); // 12m: on the sidewalk, clear of house edge (13.5m)
+                if (Math.hypot(mx - hero.x, my - hero.y) > 190) continue;
+                walkPoints.push([mx + uy * 12, my - ux * 12]);
                 walkPoints.push([mx - uy * 12, my + ux * 12]);
               }
             }
@@ -3729,12 +3812,14 @@ export const StreetBoard: React.FC = () => {
             let cx2 = 0, cy2 = 0;
             for (const [px3, py3] of tr.polygon) { cx2 += px3; cy2 += py3; }
             cx2 /= tr.polygon.length; cy2 /= tr.polygon.length;
-            if (Math.hypot(cx2 - hero.x, cy2 - hero.y) < 170) walkPoints.push([cx2, cy2]);
+            if (Math.hypot(cx2 - hero.x, cy2 - hero.y) < 190) walkPoints.push([cx2, cy2]);
             for (const [px3, py3] of tr.polygon) {
-              if (Math.hypot(px3 - hero.x, py3 - hero.y) < 170) walkPoints.push([px3, py3]);
+              if (Math.hypot(px3 - hero.x, py3 - hero.y) < 190) walkPoints.push([px3, py3]);
             }
           }
-          walkPoints = walkPoints.filter(([px3, py3]) => pointRoadDist(px3, py3) > 11 && !inHouse(px3, py3, 0.8)); // v270: no spawn/target on a house
+          walkPoints = walkPoints.filter(([px3, py3]) => pointRoadDist(px3, py3) > 11 && !inHouse(px3, py3, 0.8));
+          pedCache.walkPoints = walkPoints;
+          }
           const pickPoint = (nearX: number, nearY: number) => {
             let best: number[] | null = null; let bestScore = Infinity;
             for (let i = 0; i < walkPoints.length; i += 1) {
@@ -3947,6 +4032,7 @@ export const StreetBoard: React.FC = () => {
             if (!q.routeFallback) waypoints.push({ x: q.tx, y: q.ty, cross: bestCross });
             q.route = waypoints;
           };
+          perfMark('p_pedgraph');
           // RICH AREAS v252 (his word: rich people in downtowns
           // and rich neighborhoods): the map does not label either,
           // so both are read off what is actually there.
@@ -4504,6 +4590,7 @@ export const StreetBoard: React.FC = () => {
           ];
           const GANG_SET_SIZE = 8; // members per set around the player (his 5-8)
           const GANG_AROUND_M = 52; // "around the player" radius
+          if (nowMs - gangCheckRef.current > 400) { gangCheckRef.current = nowMs; // v339 spawn/recycle check 2.5x/sec, not every frame
           for (const terr of GANG_TERRITORIES) {
             const cx = (terr.lng - originRef.current.lng) * 111320 * Math.cos(originRef.current.lat * Math.PI / 180);
             const cy = (terr.lat - originRef.current.lat) * 110540;
@@ -4566,6 +4653,7 @@ export const StreetBoard: React.FC = () => {
               nearby.push(member);
             }
           }
+          }
           for (let i = people.length - 1; i >= 0; i--) {
             if (!people[i].dead && people[i].act !== 'copChase' && people[i].act !== 'copReturn' && Math.hypot(people[i].x - hero.x, people[i].y - hero.y) > (people[i].criminal || people[i].gang ? 460 : 260)) {
               const gone = people[i] as Person;
@@ -4605,6 +4693,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
           }
+          perfMark('p_spawn');
           // WEAPONS v259: Flamethrower Slot 3 added (hold R2,
           // continuous flame cone, short range ~14m, sets people
           // and cars on fire, back-alley pickups). Pistol Slot 1 (weakest, slow single
@@ -4621,13 +4710,25 @@ export const StreetBoard: React.FC = () => {
             const wp = weaponRef.current;
             // pickups outside the front (south side) of every
             // police station and hospital; back after 60 seconds
-            const pickupPts: Array<{ x: number; y: number; key: string }> = [];
-            const cratePts: Array<{ x: number; y: number; key: string }> = [];
-            const flamePts: Array<{ x: number; y: number; key: string }> = [];
-            const rocketPts: Array<{ x: number; y: number; key: string }> = [];
-            const shotgunPts: Array<{ x: number; y: number; key: string }> = [];
-            const grenadePts: Array<{ x: number; y: number; key: string }> = [];
-            const carBombPts: Array<{ x: number; y: number; key: string }> = [];
+            // v339: pickup placement cached per 20m hero cell (was
+            // recomputed every frame: inAnyBuilding full scans +
+            // nearestRoadPt full road scan per nearby building)
+            type PickupPt = { x: number; y: number; key: string };
+            let pickupPts: PickupPt[] = []; let cratePts: PickupPt[] = []; let flamePts: PickupPt[] = [];
+            let rocketPts: PickupPt[] = []; let shotgunPts: PickupPt[] = []; let grenadePts: PickupPt[] = []; let carBombPts: PickupPt[] = [];
+            const pkKey = Math.floor(hero.x / 20) + ',' + Math.floor(hero.y / 20) + '|' + originRef.current.lat + ',' + originRef.current.lng + '|' + [policeRef, hospitalRef, gasRef, groceryRef, mallRef, barRef, clubRef, autoRef, wareRef, dollarRef, motelRef, militaryRef, prisonRef, farmRef, trailerRef, carLotRef].map((r) => r.current.length).join('.') + '|' + pedIntersections.length + '|' + buildingsRef.current.length;
+            const pkCache = (wp as any)._pkCache;
+            if (pkCache && pkCache.key === pkKey) {
+              pickupPts = pkCache.pickupPts; cratePts = pkCache.cratePts; flamePts = pkCache.flamePts;
+              rocketPts = pkCache.rocketPts; shotgunPts = pkCache.shotgunPts; grenadePts = pkCache.grenadePts; carBombPts = pkCache.carBombPts;
+            } else {
+            pickupPts = [];
+            cratePts = [];
+            flamePts = [];
+            rocketPts = [];
+            shotgunPts = [];
+            grenadePts = [];
+            carBombPts = [];
             const addPickups = (list: GasStation[], frontM: number, tag: string, target: Array<{ x: number; y: number; key: string }> = pickupPts, mod = 1) => {
               for (const g of list) {
                 if (Math.hypot(g.x - hero.x, g.y - hero.y) > 220) continue;
@@ -4646,7 +4747,6 @@ export const StreetBoard: React.FC = () => {
                 }
                 const o = originRef.current;
                 const key = `${tag}:${(o.lat + g.y / 110540).toFixed(4)},${(o.lng + g.x / (111320 * Math.cos((o.lat * Math.PI) / 180))).toFixed(4)}`;
-                if ((wp.takenPickups[key] || 0) > nowMs) continue;
                 if (mod > 1) { let hh = 0; for (let ci = 0; ci < key.length; ci++) hh = (Math.imul(hh, 31) + key.charCodeAt(ci)) | 0; hh ^= hh >>> 13; hh = Math.imul(hh, 1274126177); hh ^= hh >>> 16; if ((hh >>> 0) % mod !== 0) continue; }
                 target.push({ x: px3, y: py3, key });
               }
@@ -4678,7 +4778,6 @@ export const StreetBoard: React.FC = () => {
               hsh ^= hsh >>> 13; hsh = Math.imul(hsh, 1274126177); hsh ^= hsh >>> 16; hsh = hsh >>> 0;
               if (hsh % 4 !== 0) continue;
               const key = `mgcrate:${clat.toFixed(4)},${clng.toFixed(4)}`;
-              if ((wp.takenPickups[key] || 0) > nowMs) continue;
               let placed: { x: number; y: number; key: string } | null = null;
               for (let q = 0; q < 4 && !placed; q++) {
                 const sxn = ((hsh >> q) & 1) ? 1 : -1, syn = ((hsh >> (q + 2)) & 1) ? 1 : -1;
@@ -4701,7 +4800,6 @@ export const StreetBoard: React.FC = () => {
                 if (inAnyBuilding(px3, py3)) continue;
                 const o = originRef.current;
                 const key = `${tag}:${(o.lat + g.y / 110540).toFixed(4)},${(o.lng + g.x / (111320 * Math.cos((o.lat * Math.PI) / 180))).toFixed(4)}`;
-                if ((wp.takenPickups[key] || 0) > nowMs) continue;
                 flamePts.push({ x: px3, y: py3, key });
               }
             };
@@ -4731,6 +4829,14 @@ export const StreetBoard: React.FC = () => {
             addPickups(carLotRef.current, 27, 'carbomb-lot', carBombPts);
             addPickups(autoRef.current, 33, 'carbomb-auto', carBombPts, 2);
             (wp as any).carBombPts = carBombPts;
+              (wp as any)._pkCache = { key: pkKey, pickupPts, cratePts, flamePts, rocketPts, shotgunPts, grenadePts, carBombPts };
+            }
+            // taken pickups hide until their 60s respawn (cheap filter)
+            const notTaken = (arr: PickupPt[]) => arr.filter((pk) => (wp.takenPickups[pk.key] || 0) <= nowMs);
+            pickupPts = notTaken(pickupPts); cratePts = notTaken(cratePts); flamePts = notTaken(flamePts);
+            rocketPts = notTaken(rocketPts); shotgunPts = notTaken(shotgunPts); grenadePts = notTaken(grenadePts); carBombPts = notTaken(carBombPts);
+            (wp as any).pickupPts = pickupPts; (wp as any).cratePts = cratePts; (wp as any).flamePts = flamePts;
+            (wp as any).rocketPts = rocketPts; (wp as any).shotgunPts = shotgunPts; (wp as any).grenadePts = grenadePts; (wp as any).carBombPts = carBombPts;
             if (!carRef.current.driving) {
               for (const pk of pickupPts) {
                 if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.2) {
@@ -5226,6 +5332,7 @@ export const StreetBoard: React.FC = () => {
               if (weaponHudRef.current.textContent !== label) weaponHudRef.current.textContent = label;
             }
           }
+          perfMark('p_weapons');
           // car hit kills; running over a gang member aggros his gang
           if (carRef.current.driving && Math.abs(carRef.current.speed || 0) > 6) {
             const gangsHit = new Set<string>();
@@ -5512,6 +5619,7 @@ export const StreetBoard: React.FC = () => {
           // on/near their turf; rich cowers then flees, no damage,
           // no kill. Rich then left alone a minute; each member
           // cools down before doing it again.
+          if (nowMs - harassCheckRef.current > 400) { harassCheckRef.current = nowMs; // v339 assignment check throttled
           {
             const pairs: { g: Person; r: Person; d: number }[] = [];
             for (const g of people) {
@@ -5535,11 +5643,13 @@ export const StreetBoard: React.FC = () => {
               g.act = 'harassRich'; g.harassTarget = r; g.actUntil = nowMs + 20000; g.route = undefined;
             }
           }
+          }
           // Cop -> gang: an officer who SEES a peaceful gang member
           // (view cone / close, same as other police seeing) runs up
           // and shoves him; the member runs off, no damage. 1 cop
           // per member, max 2 cops harassing one gang at a time,
           // member left alone 90s, officer cools down 45s.
+          if (nowMs - harassCheckRef.current > 400) { harassCheckRef.current = nowMs;
           {
             const pairs: { c: Person; g: Person; d: number }[] = [];
             for (const c of people) {
@@ -5568,6 +5678,7 @@ export const StreetBoard: React.FC = () => {
               c.act = 'harassGang'; c.harassTarget = g; c.actUntil = nowMs + 20000; c.route = undefined;
             }
           }
+          }
           // v316 LAW scan: anybody violating -- criminal mugging/
           // stealing/driving stolen, gang fighting, dealer dealing
           // (talking a sale) -- dispatches the nearest cop car.
@@ -5580,6 +5691,7 @@ export const StreetBoard: React.FC = () => {
               .sort((a, b) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y));
             if (violators.length) reportCrime(violators[0], violators[0].x, violators[0].y, violators[0].criminal ? 'criminal' : violators[0].gang ? 'gang-fight' : 'dealing');
           }
+          perfMark('p_premain');
           // people live: walk to places, talk, stand, look
           const rowFor = (a: number) => { const s = Math.PI / 8;
             if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
@@ -5596,9 +5708,10 @@ export const StreetBoard: React.FC = () => {
                 const v = q.stealCar;
                 if (!v || v.explodedAt || v.driving || v.stolen) { if (v && v.driver === q) v.driver = undefined; q.act = 'flee'; q.actUntil = nowMs + 6000; q.tx = q.x + 40; q.ty = q.y + 25; }
                 else {
-                  const side = q.doorSide || -1;
-                  q.x = v.x + Math.cos(v.angle) * 1.05 - Math.sin(v.angle) * side * 0.95;
-                  q.y = v.y + Math.sin(v.angle) * 1.05 + Math.cos(v.angle) * side * 0.95;
+                  const side = q.doorSide || -1; // v338 -1 = LEFT/driver side, same side as his door
+                  const seatF = v.kind === 'convertible' ? 0.25 : 1.05, seatL = v.kind === 'convertible' ? 0.5 : 0.95;
+                  q.x = v.x + Math.cos(v.angle) * seatF + Math.sin(v.angle) * side * seatL;
+                  q.y = v.y + Math.sin(v.angle) * seatF - Math.cos(v.angle) * side * seatL;
                   q.angle = v.angle;
                 }
               } else if (q.act === 'pulledOut') {
@@ -5607,10 +5720,11 @@ export const StreetBoard: React.FC = () => {
                 if (v) {
                   const dp = doorPosFor(v, q.doorSide || 1);
                   const st = Math.max(0, Math.min(1, (1400 - (q.actUntil - nowMs)) / 900));
-                  const sx0 = v.x + Math.cos(v.angle) * 1.05 - Math.sin(v.angle) * (q.doorSide || 1) * 0.95;
-                  const sy0 = v.y + Math.sin(v.angle) * 1.05 + Math.cos(v.angle) * (q.doorSide || 1) * 0.95;
-                  q.x = sx0 + (dp[0] - Math.sin(v.angle) * (q.doorSide || 1) * 1.6 - sx0) * st;
-                  q.y = sy0 + (dp[1] + Math.cos(v.angle) * (q.doorSide || 1) * 1.6 - sy0) * st;
+                  const seatF = v.kind === 'convertible' ? 0.25 : 1.05, seatL = v.kind === 'convertible' ? 0.5 : 0.95;
+                  const sx0 = v.x + Math.cos(v.angle) * seatF + Math.sin(v.angle) * (q.doorSide || -1) * seatL;
+                  const sy0 = v.y + Math.sin(v.angle) * seatF - Math.cos(v.angle) * (q.doorSide || -1) * seatL;
+                  q.x = sx0 + (dp[0] + Math.sin(v.angle) * (q.doorSide || -1) * 1.6 - sx0) * st;
+                  q.y = sy0 + (dp[1] - Math.cos(v.angle) * (q.doorSide || -1) * 1.6 - sy0) * st;
                   q.angle = v.angle + (q.doorSide || 1) * 1.2;
                 }
                 if (nowMs >= q.actUntil) { q.act = 'knocked'; q.actUntil = nowMs + 2200; }
@@ -6424,6 +6538,7 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        perfMark('p_mainloop');
         // designed 24/7 gas station at every solo gas station in the world
         const gasImg = images.get('gas-station-247');
         if (gasImg && gasImg.complete) {
@@ -6431,10 +6546,12 @@ export const StreetBoard: React.FC = () => {
             const [sx, sy] = toScreen(g.x, g.y);
             const size = 32 * pxPerM;
             if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
-            // face the nearest street
+            // face the nearest street (v339: cached on the station,
+            // was a full road scan per visible station per frame)
             let bestD = Infinity;
             let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-            for (const line of roadsRef.current) {
+            if ((g as any)._nearX !== undefined) { nearX = (g as any)._nearX; nearY = (g as any)._nearY; }
+            for (const line of [] as number[][][]) { // v339 dead scan removed
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i];
                 const [x2, y2] = line[i + 1];
@@ -6445,6 +6562,7 @@ export const StreetBoard: React.FC = () => {
                 if (d < bestD) { bestD = d; roadAngle = Math.atan2(dy, dx); nearX = x1 + dx * tt; nearY = y1 + dy * tt; }
               }
           }
+          (g as any)._nearX = nearX; (g as any)._nearY = nearY;
           ctx.save();
           ctx.translate(sx, sy);
           const ux = nearX - g.x; const uy = -(nearY - g.y); const ul = Math.hypot(ux, uy) || 1; ctx.rotate(0); // face south, front down
@@ -6462,7 +6580,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6491,7 +6609,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6520,7 +6638,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6549,7 +6667,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6578,7 +6696,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6607,7 +6725,7 @@ export const StreetBoard: React.FC = () => {
           let nearX = g.x; let nearY = g.y - 1;
           if ((g as any)._rot === undefined) {
   let bestD = Infinity; let roadAngle = 0;
-            for (const line of roadsRef.current) {
+            for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
               for (let i = 0; i < line.length - 1; i++) {
                 const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
                 const dx = x2 - x1; const dy = y2 - y1;
@@ -6632,7 +6750,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of dinerRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6659,7 +6777,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of gasEatRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6686,7 +6804,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of policeRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6713,7 +6831,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of prisonRef.current) {
           const size = Math.max(42 * pxPerM, 48);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6740,7 +6858,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of hospitalRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6767,7 +6885,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of fireRef.current) {
           const size = 36 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6794,7 +6912,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of groceryRef.current) {
           const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6821,7 +6939,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of pharmacyRef.current) {
           const size = 36 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6848,7 +6966,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of carLotRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6875,7 +6993,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of mallRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6902,7 +7020,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of motelRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6929,7 +7047,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of hotelRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6956,7 +7074,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of barRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -6983,7 +7101,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of clubRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7010,7 +7128,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of airportRef.current) {
           const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7037,7 +7155,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of schoolRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7064,7 +7182,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of collegeRef.current) {
           const size = Math.max(80 * pxPerM, 90);
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7125,9 +7243,15 @@ export const StreetBoard: React.FC = () => {
           }
           const routes = cache.get(key) ?? [];
           routes.forEach((coords, ri) => {
-            const pts = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
-            let total = 0; const cum = [0];
-            for (let s = 1; s < pts.length; s++) { total += Math.hypot(pts[s][0] - pts[s-1][0], pts[s][1] - pts[s-1][1]); cum.push(total); }
+            let geom = routeGeomRef.current.get(coords);
+            if (!geom || geom.oLat !== o.lat || geom.oLng !== o.lng) {
+              const pts0 = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
+              let total0 = 0; const cum0 = [0];
+              for (let s = 1; s < pts0.length; s++) { total0 += Math.hypot(pts0[s][0] - pts0[s-1][0], pts0[s][1] - pts0[s-1][1]); cum0.push(total0); }
+              geom = { oLat: o.lat, oLng: o.lng, pts: pts0, cum: cum0, total: total0 };
+              routeGeomRef.current.set(coords, geom);
+            }
+            const pts = geom.pts; const cum = geom.cum; const total = geom.total;
             if (total < 50) return;
             const speed = 18;
             const dist = ((Date.now() / 1000) * speed + ri * 700) % total;
@@ -7414,7 +7538,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of stadiumRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7441,7 +7565,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of libraryRef.current) {
           const size = 46 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7468,7 +7592,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of dollarRef.current) {
           const size = 32 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7507,7 +7631,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of bankRef.current) {
           const size = 34 * pxPerM;
           let bestD = Infinity; let roadAngle = 0; let nearX = g.x; let nearY = g.y - 1;
-          for (const line of roadsRef.current) {
+          for (const line of [] as number[][][]) { // v339: was a full road scan per building per frame; result unused (buildings face south, rotate(0))
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1;
@@ -7609,9 +7733,17 @@ export const StreetBoard: React.FC = () => {
       if (!undergroundRef.current && routeBusImg && routeBusImg.complete && greyRoutesRef.current.length) {
         const o = originRef.current;
         greyRoutesRef.current.forEach((coords, ri) => { for (let busN = 0; busN < 4; busN++) {
-          const pts = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
-          let total = 0; const segs: number[] = [];
-          for (let i = 0; i < pts.length - 1; i++) { const L = Math.hypot(pts[i+1][0]-pts[i][0], pts[i+1][1]-pts[i][1]); segs.push(L); total += L; }
+          // v339: route geometry cached (was remapping thousands of
+          // coords x4 buses x~100 routes every frame = GC lag)
+          let geom = routeGeomRef.current.get(coords);
+          if (!geom || geom.oLat !== o.lat || geom.oLng !== o.lng) {
+            const pts0 = coords.map(([lng, lat]) => [(lng - o.lng) * 111320 * Math.cos((o.lat * Math.PI) / 180), (lat - o.lat) * 110540] as [number, number]);
+            let total0 = 0; const segs0: number[] = [];
+            for (let i = 0; i < pts0.length - 1; i++) { const L = Math.hypot(pts0[i+1][0]-pts0[i][0], pts0[i+1][1]-pts0[i][1]); segs0.push(L); total0 += L; }
+            geom = { oLat: o.lat, oLng: o.lng, pts: pts0, segs: segs0, total: total0 };
+            routeGeomRef.current.set(coords, geom);
+          }
+          const pts = geom.pts; const segs = geom.segs; const total = geom.total;
           if (total < 1000) return;
           const speed = 90; const dwell = 20;
           const cycle = (total / speed + dwell) * 2;
@@ -7826,6 +7958,7 @@ export const StreetBoard: React.FC = () => {
         for (const g of trailerRef.current) {
           for (let row = -4; row <= 4; row++) for (let col = -5; col <= 5; col++) {
             const mx = g.x + col * 25; const my = g.y + row * 28;
+            { const [msx, msy] = toScreen(mx, my); const msz = 24 * pxPerM; if (msx < -msz || msy < -msz || msx > w + msz || msy > h + msz) continue; } // v339 cull before road scan
             if (nearestRoadPt(mx, my, roadsRef.current).d < 22) continue;
             if (terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (()=>{let ins=false;const poly=tt.polygon;for(let a=0,b=poly.length-1;a<poly.length;b=a++){const [xi,yi]=poly[a];const [xj,yj]=poly[b];if(((yi>my)!==(yj>my))&&(mx<(xj-xi)*(my-yi)/(yj-yi)+xi))ins=!ins;}return ins;})())) continue;
             const [sx, sy] = toScreen(mx, my);
@@ -7975,6 +8108,7 @@ export const StreetBoard: React.FC = () => {
           }
           // headlights: cone + lamps in front of every vehicle
           const headlight = (vx: number, vy: number, ang: number, frontD: number) => {
+            { const [hvx, hvy] = toScreen(vx, vy); const hm = 26 * pxPerM; if (hvx < -hm || hvx > w + hm || hvy < -hm || hvy > h + hm) return; } // v339 no off-screen headlight gradients
             const dx = Math.cos(ang), dy = Math.sin(ang);
             const fx2 = vx + dx * frontD, fy2 = vy + dy * frontD;
             const ex = vx + dx * (frontD + 17), ey = vy + dy * (frontD + 17);
@@ -8059,9 +8193,11 @@ export const StreetBoard: React.FC = () => {
         ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `bold ${Math.max(10, R * 0.085)}px sans-serif`;
         ctx.fillText(owned[wpW.wheelSel] ? 'release L2' : 'not picked up', cxw2, cyw2 + R * (selName.length > 1 ? 0.26 : 0.20));
       }
+        perfMark('buildingsTransport');
       // map hub (corner minimap): real streets + viewport box
       const hub = hubRef.current;
-      if (hub) {
+      if (hub && performance.now() - hubAtRef.current > 150) { // v339 minimap ~7fps is plenty, was full road redraw every frame
+        hubAtRef.current = performance.now();
         const hctx = hub.getContext('2d');
         if (hctx) {
           const S = hub.width;
@@ -8107,6 +8243,7 @@ export const StreetBoard: React.FC = () => {
           hctx.fill();
         }
       }
+      perfMark('rest');
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
@@ -8339,7 +8476,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.25.337
+        OpenStreetMap · BUILD v2026.12.25.339
       </div>
     </div>
   );
