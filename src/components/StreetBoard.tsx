@@ -45,6 +45,32 @@ function wreckSprite(img: HTMLImageElement): HTMLCanvasElement {
   return cv;
 }
 
+// v450: house-square / house-long3 sprites have a dark grey drop
+// shadow baked in as a rectangle under/right of the house. Strip
+// that one shadow color so the wall/base sits clean on the ground.
+// Only those two house sprites -- the same grey is parking-lot
+// ground in business sprites and must stay there.
+const cleanHouseCache = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
+function cleanHouseSprite(img: HTMLImageElement): HTMLCanvasElement {
+  const hit = cleanHouseCache.get(img);
+  if (hit) return hit;
+  const cv = document.createElement('canvas');
+  cv.width = img.naturalWidth || img.width; cv.height = img.naturalHeight || img.height;
+  const c2 = cv.getContext('2d')!;
+  c2.drawImage(img, 0, 0);
+  try {
+    const id = c2.getImageData(0, 0, cv.width, cv.height);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      if (Math.abs(d[i] - 80) < 16 && Math.abs(d[i + 1] - 83) < 16 && Math.abs(d[i + 2] - 79) < 16) d[i + 3] = 0;
+    }
+    c2.putImageData(id, 0, 0);
+  } catch { /* tainted canvas: keep sprite as-is */ }
+  cleanHouseCache.set(img, cv);
+  return cv;
+}
+
 function segRect(x1:number,y1:number,x2:number,y2:number,rx1:number,ry1:number,rx2:number,ry2:number):boolean{
   const dx=x2-x1,dy=y2-y1;let t0=0,t1=1;
   const p=[-dx,dx,-dy,dy],q=[x1-rx1,rx2-x1,y1-ry1,ry2-y1];
@@ -313,16 +339,14 @@ export const StreetBoard: React.FC = () => {
   const intersectionsRef = useRef<{ roads: number[][][]; list: { x: number; y: number; arms: { dx: number; dy: number }[] }[] } | null>(null);
   const busStateRef = useRef(new Map<string, { pos: number; dir: number; dwell: number }>());
   const lastFrameRef = useRef(0);
-  const silCacheRef = useRef<Map<HTMLImageElement, HTMLCanvasElement>>(new Map()); // v309 building 3D silhouettes
   const lampCacheRef = useRef<{ key: string; lamps: Array<{ x: number; y: number; dx: number; dy: number }> } | null>(null); // v309 street lights
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number; funParks: number; trailers: number; labels: number; at?: number } | null>(null);
   const pedCacheRef = useRef<any>(null); // v339 cached road-sample grid + walk points
-  const building3dCacheRef = useRef<Map<string, HTMLCanvasElement>>(new Map()); // v339 extruded building composites
   const hubAtRef = useRef(0); // v339 minimap throttle
   const gangCheckRef = useRef(0); const harassCheckRef = useRef(0); // v339 throttled assignment checks
   const routeGeomRef = useRef(new WeakMap<object, any>()); // v339 cached route geometry
-  const heroRef = useRef({ x: 0, y: 30, angle: 0, moving: false });
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
+  const heroRef = useRef<any>({ x: 0, y: 30, angle: 0, moving: false, alt: 0, vs: 0, supportAlt: 0 });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
   // v280: REGULAR CAB SHORT BED pickup trucks parked on streets
   // around the player (blue/red/white/black). carRef = the vehicle
   // he is in / last used (sedan or a pickup); each vehicle carries
@@ -338,9 +362,9 @@ export const StreetBoard: React.FC = () => {
   // person steps in/out, door closes. 1400ms: open 0-500, step
   // 350-900, close 900-1400. side +1 = local +y side of sprite.
   const doorSideFor = (v: any, px: number, py: number) => ((px - v.x) * Math.sin(v.angle) - (py - v.y) * Math.cos(v.angle)) >= 0 ? 1 : -1;
-  const doorPosFor = (v: any, side: number): [number, number] => (v.kind === 'militarymotorcycle' || v.kind === 'policemotorcycle' || v.kind === 'cruisermotorcycle' || v.kind === 'chopper' || v.kind === 'sportbike' || v.kind === 'dirtbike' || v.kind === 'scooter' || v.kind === 'moped' || v.kind === 'touringbicycle' || v.kind === 'bicycle' || v.kind === 'atv' || v.kind === 'rowboat' || v.kind === 'fishingboat' || v.kind === 'speedboat') ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 1.25, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 1.25] : v.kind === 'cargoship' ? [v.x + Math.cos(v.angle) * -6.0 + Math.sin(v.angle) * side * 3.4, v.y + Math.sin(v.angle) * -6.0 - Math.cos(v.angle) * side * 3.4] : (v.kind === 'yacht' || v.kind === 'sailboat' || v.kind === 'tugboat') ? [v.x + Math.cos(v.angle) * -2.6 + Math.sin(v.angle) * side * 2.55, v.y + Math.sin(v.angle) * -2.6 - Math.cos(v.angle) * side * 2.55] : v.kind === 'pontoon' ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 1.95, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 1.95] : (v.kind === 'monstertruck' || v.kind === 'mudtruck') ? [v.x + Math.cos(v.angle) * 0.6 + Math.sin(v.angle) * side * 3.6, v.y + Math.sin(v.angle) * 0.6 - Math.cos(v.angle) * side * 3.6] : (v.kind === 'sidebyside' || v.kind === 'dunebuggy' || v.kind === 'rockcrawler') ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 2.35, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 2.35] : v.kind === 'militaryjeep' ? [v.x + Math.cos(v.angle) * 0.3 + Math.sin(v.angle) * side * 1.8, v.y + Math.sin(v.angle) * 0.3 - Math.cos(v.angle) * side * 1.8] : (v.kind === 'golfcart' || v.kind === 'forklift') ? [v.x + Math.cos(v.angle) * 0.28 + Math.sin(v.angle) * side * 2.4, v.y + Math.sin(v.angle) * 0.28 - Math.cos(v.angle) * side * 2.4] : [v.x + Math.cos(v.angle) * 1.1 + Math.sin(v.angle) * side * 2.7, v.y + Math.sin(v.angle) * 1.1 - Math.cos(v.angle) * side * 2.7]; // v304 golf cart open step-in, close to body; v307 offsets scaled with bigger cart
+  const doorPosFor = (v: any, side: number): [number, number] => (v.kind === 'policehelicopter' || v.kind === 'newshelicopter' || v.kind === 'medicalhelicopter' || v.kind === 'militaryhelicopter' || v.kind === 'tourhelicopter' || v.kind === 'cargohelicopter') ? [v.x + Math.cos(v.angle) * 1.6 + Math.sin(v.angle) * side * 3.1, v.y + Math.sin(v.angle) * 1.6 - Math.cos(v.angle) * side * 3.1] : (v.kind === 'militarymotorcycle' || v.kind === 'policemotorcycle' || v.kind === 'cruisermotorcycle' || v.kind === 'chopper' || v.kind === 'sportbike' || v.kind === 'dirtbike' || v.kind === 'scooter' || v.kind === 'moped' || v.kind === 'touringbicycle' || v.kind === 'bicycle' || v.kind === 'atv' || v.kind === 'rowboat' || v.kind === 'fishingboat' || v.kind === 'speedboat') ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 1.25, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 1.25] : v.kind === 'cargoship' ? [v.x + Math.cos(v.angle) * -6.0 + Math.sin(v.angle) * side * 3.4, v.y + Math.sin(v.angle) * -6.0 - Math.cos(v.angle) * side * 3.4] : (v.kind === 'yacht' || v.kind === 'sailboat' || v.kind === 'tugboat') ? [v.x + Math.cos(v.angle) * -2.6 + Math.sin(v.angle) * side * 2.55, v.y + Math.sin(v.angle) * -2.6 - Math.cos(v.angle) * side * 2.55] : v.kind === 'pontoon' ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 1.95, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 1.95] : (v.kind === 'monstertruck' || v.kind === 'mudtruck') ? [v.x + Math.cos(v.angle) * 0.6 + Math.sin(v.angle) * side * 3.6, v.y + Math.sin(v.angle) * 0.6 - Math.cos(v.angle) * side * 3.6] : (v.kind === 'sidebyside' || v.kind === 'dunebuggy' || v.kind === 'rockcrawler') ? [v.x + Math.cos(v.angle) * -0.1 + Math.sin(v.angle) * side * 2.35, v.y + Math.sin(v.angle) * -0.1 - Math.cos(v.angle) * side * 2.35] : v.kind === 'militaryjeep' ? [v.x + Math.cos(v.angle) * 0.3 + Math.sin(v.angle) * side * 1.8, v.y + Math.sin(v.angle) * 0.3 - Math.cos(v.angle) * side * 1.8] : (v.kind === 'golfcart' || v.kind === 'forklift') ? [v.x + Math.cos(v.angle) * 0.28 + Math.sin(v.angle) * side * 2.4, v.y + Math.sin(v.angle) * 0.28 - Math.cos(v.angle) * side * 2.4] : [v.x + Math.cos(v.angle) * 1.1 + Math.sin(v.angle) * side * 2.7, v.y + Math.sin(v.angle) * 1.1 - Math.cos(v.angle) * side * 2.7]; // v304 golf cart open step-in, close to body; v307 offsets scaled with bigger cart
   const startDoor = (v: any, side: number, mode: string) => { v.doorAt = performance.now(); v.doorSide = side; v.doorMode = mode; };
-  const vehicleName = (kind: string) => ({ sedan:'SEDAN', pickup:'PICKUP', pickuplong:'LONG BED PICKUP', pickupdually:'DUALLY PICKUP', flatbed:'FLATBED', towtruck:'TOW TRUCK', dumptruck:'DUMP TRUCK', boxtruck:'BOX TRUCK', semi:'SEMI', cargovan:'CARGO VAN', passengervan:'PASSENGER VAN', minivan:'MINI VAN', conversionvan:'CONVERSION VAN', icecream:'ICE CREAM TRUCK', rv:'RV', garbagetruck:'GARBAGE TRUCK', streetsweeper:'STREET SWEEPER', buckettruck:'BUCKET TRUCK', armoredtruck:'ARMORED TRUCK', hearse:'HEARSE', limousine:'LIMOUSINE', golfcart:'GOLF CART', forklift:'FORKLIFT', compactsuv:'COMPACT SUV', midsizesuv:'MID-SIZE SUV', fullsizesuv:'FULL-SIZE SUV', luxurysuv:'LUXURY SUV', offroadsuv:'OFF-ROAD SUV', policesuv:'POLICE SUV', crossover:'CROSSOVER', electricsuv:'ELECTRIC SUV', threerowsuv:'3-ROW SUV', taxi:'TAXI', mailtruck:'MAIL TRUCK', deliverytruck:'DELIVERY TRUCK', schoolbus:'SCHOOL BUS', citybus:'CITY BUS', foodtruck:'FOOD TRUCK', newsvan:'NEWS VAN', militarytruck:'MILITARY TRUCK', compactsedan:'COMPACT SEDAN', fullsizesedan:'FULL-SIZE SEDAN', luxurysedan:'LUXURY SEDAN', sportsedan:'SPORT SEDAN', electricsedan:'ELECTRIC SEDAN', hatchback:'HATCHBACK', wagon:'WAGON', convertible:'CONVERTIBLE', coupe:'COUPE', musclecar:'MUSCLE CAR', sportscar:'SPORTS CAR', supercar:'SUPERCAR', lowrider:'LOWRIDER', classiccar:'CLASSIC CAR', hotrod:'HOT ROD', humvee:'HUMVEE', militaryjeep:'MILITARY JEEP', apc:'APC', tank:'TANK', militaryambulance:'MILITARY AMBULANCE', missilelauncher:'MISSILE LAUNCHER', militarymotorcycle:'MILITARY MOTORCYCLE', cementmixer:'CEMENT MIXER', cranetruck:'CRANE TRUCK', bulldozer:'BULLDOZER', excavator:'EXCAVATOR', wheelloader:'WHEEL LOADER', steamroller:'STEAMROLLER', backhoe:'BACKHOE', telehandler:'TELEHANDLER', swattruck:'SWAT TRUCK', policemotorcycle:'POLICE MOTORCYCLE', firechiefsuv:'FIRE CHIEF SUV', hazmattruck:'HAZMAT TRUCK', coronervan:'CORONER VAN', hardtopcoupe:'HARDTOP COUPE', fastbackcoupe:'FASTBACK COUPE', ttopcoupe:'T-TOP COUPE', liftbackcoupe:'LIFTBACK COUPE', grandtourer:'GRAND TOURER', shootingbrake:'SHOOTING BRAKE', twodoorsedan:'2-DOOR SEDAN', utecoupe:'UTE COUPE', streetracer:'STREET RACER', dragcar:'DRAG CAR', driftcar:'DRIFT CAR', rallycar:'RALLY CAR', stancecar:'STANCE CAR', widebodycar:'WIDEBODY CAR', turbocoupe:'TURBO COUPE', classicroadster:'CLASSIC ROADSTER', classicgt:'CLASSIC GT', classicracecar:'CLASSIC RACE CAR', classicmuscleroadster:'CLASSIC MUSCLE ROADSTER', prewarroadster:'PRE-WAR ROADSTER', cruisermotorcycle:'CRUISER MOTORCYCLE', chopper:'CHOPPER', sportbike:'SPORT BIKE', dirtbike:'DIRT BIKE', scooter:'SCOOTER', moped:'MOPED', touringbicycle:'TOURING BICYCLE', bicycle:'BICYCLE', atv:'ATV', sidebyside:'SIDE-BY-SIDE', dunebuggy:'DUNE BUGGY', offroadtruck:'OFF-ROAD TRUCK', rockcrawler:'ROCK CRAWLER', monstertruck:'MONSTER TRUCK', bajatruck:'BAJA TRUCK', rowboat:'ROWBOAT', fishingboat:'FISHING BOAT', speedboat:'SPEEDBOAT', pontoon:'PONTOON', yacht:'YACHT', tugboat:'TUGBOAT', cargoship:'CARGO SHIP', sailboat:'SAILBOAT', musclewagon:'MUSCLE WAGON', sleepersedan:'SLEEPER SEDAN', gasser:'GASSER', prostreet:'PRO STREET', streetmachine:'STREET MACHINE', hemicoupe:'HEMI COUPE', bigblockcoupe:'BIG BLOCK COUPE', ponycar:'PONY CAR', mudtruck:'MUD TRUCK', classicrallycar:'CLASSIC RALLY CAR', vintageconvertible:'VINTAGE CONVERTIBLE', vintagecoupe:'VINTAGE COUPE' } as any)[kind] || 'CAR'; // v359 name shown on enter, all vehicles
+  const vehicleName = (kind: string) => ({ sedan:'SEDAN', pickup:'PICKUP', pickuplong:'LONG BED PICKUP', pickupdually:'DUALLY PICKUP', flatbed:'FLATBED', towtruck:'TOW TRUCK', dumptruck:'DUMP TRUCK', boxtruck:'BOX TRUCK', semi:'SEMI', cargovan:'CARGO VAN', passengervan:'PASSENGER VAN', minivan:'MINI VAN', conversionvan:'CONVERSION VAN', icecream:'ICE CREAM TRUCK', rv:'RV', garbagetruck:'GARBAGE TRUCK', streetsweeper:'STREET SWEEPER', buckettruck:'BUCKET TRUCK', armoredtruck:'ARMORED TRUCK', hearse:'HEARSE', limousine:'LIMOUSINE', golfcart:'GOLF CART', forklift:'FORKLIFT', compactsuv:'COMPACT SUV', midsizesuv:'MID-SIZE SUV', fullsizesuv:'FULL-SIZE SUV', luxurysuv:'LUXURY SUV', offroadsuv:'OFF-ROAD SUV', policesuv:'POLICE SUV', crossover:'CROSSOVER', electricsuv:'ELECTRIC SUV', threerowsuv:'3-ROW SUV', taxi:'TAXI', mailtruck:'MAIL TRUCK', deliverytruck:'DELIVERY TRUCK', schoolbus:'SCHOOL BUS', citybus:'CITY BUS', foodtruck:'FOOD TRUCK', newsvan:'NEWS VAN', militarytruck:'MILITARY TRUCK', compactsedan:'COMPACT SEDAN', fullsizesedan:'FULL-SIZE SEDAN', luxurysedan:'LUXURY SEDAN', sportsedan:'SPORT SEDAN', electricsedan:'ELECTRIC SEDAN', hatchback:'HATCHBACK', wagon:'WAGON', convertible:'CONVERTIBLE', coupe:'COUPE', musclecar:'MUSCLE CAR', sportscar:'SPORTS CAR', supercar:'SUPERCAR', lowrider:'LOWRIDER', classiccar:'CLASSIC CAR', hotrod:'HOT ROD', humvee:'HUMVEE', militaryjeep:'MILITARY JEEP', apc:'APC', tank:'TANK', militaryambulance:'MILITARY AMBULANCE', missilelauncher:'MISSILE LAUNCHER', militarymotorcycle:'MILITARY MOTORCYCLE', cementmixer:'CEMENT MIXER', cranetruck:'CRANE TRUCK', bulldozer:'BULLDOZER', excavator:'EXCAVATOR', wheelloader:'WHEEL LOADER', steamroller:'STEAMROLLER', backhoe:'BACKHOE', telehandler:'TELEHANDLER', swattruck:'SWAT TRUCK', policemotorcycle:'POLICE MOTORCYCLE', firechiefsuv:'FIRE CHIEF SUV', hazmattruck:'HAZMAT TRUCK', coronervan:'CORONER VAN', hardtopcoupe:'HARDTOP COUPE', fastbackcoupe:'FASTBACK COUPE', ttopcoupe:'T-TOP COUPE', liftbackcoupe:'LIFTBACK COUPE', grandtourer:'GRAND TOURER', shootingbrake:'SHOOTING BRAKE', twodoorsedan:'2-DOOR SEDAN', utecoupe:'UTE COUPE', streetracer:'STREET RACER', dragcar:'DRAG CAR', driftcar:'DRIFT CAR', rallycar:'RALLY CAR', stancecar:'STANCE CAR', widebodycar:'WIDEBODY CAR', turbocoupe:'TURBO COUPE', classicroadster:'CLASSIC ROADSTER', classicgt:'CLASSIC GT', classicracecar:'CLASSIC RACE CAR', classicmuscleroadster:'CLASSIC MUSCLE ROADSTER', prewarroadster:'PRE-WAR ROADSTER', cruisermotorcycle:'CRUISER MOTORCYCLE', chopper:'CHOPPER', sportbike:'SPORT BIKE', dirtbike:'DIRT BIKE', scooter:'SCOOTER', moped:'MOPED', touringbicycle:'TOURING BICYCLE', bicycle:'BICYCLE', atv:'ATV', sidebyside:'SIDE-BY-SIDE', dunebuggy:'DUNE BUGGY', offroadtruck:'OFF-ROAD TRUCK', rockcrawler:'ROCK CRAWLER', monstertruck:'MONSTER TRUCK', bajatruck:'BAJA TRUCK', rowboat:'ROWBOAT', fishingboat:'FISHING BOAT', speedboat:'SPEEDBOAT', pontoon:'PONTOON', yacht:'YACHT', tugboat:'TUGBOAT', cargoship:'CARGO SHIP', policehelicopter:'POLICE HELICOPTER', newshelicopter:'NEWS HELICOPTER', medicalhelicopter:'MEDICAL HELICOPTER', militaryhelicopter:'MILITARY HELICOPTER', tourhelicopter:'TOUR HELICOPTER', cargohelicopter:'CARGO HELICOPTER', sailboat:'SAILBOAT', musclewagon:'MUSCLE WAGON', sleepersedan:'SLEEPER SEDAN', gasser:'GASSER', prostreet:'PRO STREET', streetmachine:'STREET MACHINE', hemicoupe:'HEMI COUPE', bigblockcoupe:'BIG BLOCK COUPE', ponycar:'PONY CAR', mudtruck:'MUD TRUCK', classicrallycar:'CLASSIC RALLY CAR', vintageconvertible:'VINTAGE CONVERTIBLE', vintagecoupe:'VINTAGE COUPE' } as any)[kind] || 'CAR'; // v359 name shown on enter, all vehicles
   const doorAge = (v: any) => v?.doorAt ? performance.now() - v.doorAt : 99999;
   const doorOpenAmt = (v: any) => { const a = doorAge(v); if (a >= 1400) return 0; const t = a < 400 ? a / 400 : a < 950 ? 1 : 1 - (a - 950) / 450; return t * t * (3 - 2 * t); };
   const carTargets = () => [...allVehicles().filter((v: any) => v !== carRef.current || !carRef.current.driving), ...(copCarsRef.current as any[]).filter((c: any) => !c.stolen)];
@@ -668,7 +692,7 @@ export const StreetBoard: React.FC = () => {
         inputRef.current.y = (keys.has('s') || (!inTank && keys.has('arrowdown')) ? 1 : 0) - (keys.has('w') || (!inTank && keys.has('arrowup')) ? 1 : 0);
         inputRef.current.kx = inTank ? (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0) : 0;
         inputRef.current.ky = inTank ? (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0) : 0;
-        inputRef.current.run = keys.has('shift');
+        inputRef.current.run = keys.has('shift'); inputRef.current.liftKey = (keys.has('shift') ? 1 : 0) - (keys.has('control') ? 1 : 0); // v447 heli lift keys
       };
       const cycleWeapon = () => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + 1) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
       const keyDown = (e: KeyboardEvent) => {
@@ -1043,6 +1067,7 @@ export const StreetBoard: React.FC = () => {
               { name: 'ROAD TRIP', desc: 'Travel 10 km', cur: Math.floor(st.distanceM), goal: 10000 },
               { name: 'TANK CANNON', desc: 'Fire the tank cannon 1 time', cur: st.tankShots || 0, goal: 1 },
               { name: 'MISSILE STRIKE', desc: 'Launch 1 missile', cur: st.missileShots || 0, goal: 1 },
+              { name: 'TAKE FLIGHT', desc: 'Fly a helicopter up high 1 time', cur: st.heliFlights || 0, goal: 1 },
             ];
             const rowCount = pz.tab === 0 ? invRows.length : pz.tab === 2 ? achievements.length : 0;
             if (pz.sel >= rowCount) pz.sel = Math.max(0, rowCount - 1);
@@ -1934,7 +1959,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.446', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.454', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -1957,18 +1982,21 @@ export const StreetBoard: React.FC = () => {
             ind.seed = seed + Math.abs(Math.round(storeHit.g.x + storeHit.g.y)) % 89;
           } else if (!car.driving && (undergroundRef.current || nearSubway)) {
             undergroundRef.current = !undergroundRef.current;
+          } else if (car.driving && (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter') && (car.alt || 0) > (car.surfaceAlt || 0) + 0.6) {
+            weaponRef.current.msg = 'LAND FIRST · L1 DOWN'; weaponRef.current.msgUntil = performance.now() + 1800; // v447 no exit mid-air
           } else if (car.driving) {
             car.driving = false;
-            car.speed = 0;
+            car.speed = 0; car.vs = 0; // v452 alt stays: landed on ground/roof/vehicle, never under it
             startDoor(car, car.doorSide || 1, 'out'); // v289 door opens, he steps out, door closes
             const dp = doorPosFor(car, car.doorSide || 1);
-            hero.x = dp[0]; hero.y = dp[1];
+            hero.x = dp[0]; hero.y = dp[1]; hero.alt = car.alt || 0; hero.vs = 0; hero.supportAlt = car.alt || 0; // steps out onto the same surface
           } else {
             // v280: enter the nearest vehicle -- sedan or pickup.
             // A blown-up wreck / stolen truck can't be driven.
             let bestV: any = null; let bestD = 7.5;
             for (const v of allVehicles()) {
               if (v.explodedAt || v.stolen) continue;
+              if (Math.abs((hero.alt || 0) - (v.alt || 0)) > 3.2) continue; // v452 no entering from under a roof/vehicle landing
               const d = Math.hypot(hero.x - v.x, hero.y - v.y);
               if (d < bestD) { bestD = d; bestV = v; }
             }
@@ -2007,17 +2035,17 @@ export const StreetBoard: React.FC = () => {
         (draw as any)._crossWas = crossNow;
         if (car.driving && carFireRef.current.explodedAt) {
           // it blew up with him in it: thrown out beside the wreck
-          car.driving = false; car.speed = 0;
+          car.driving = false; car.speed = 0; car.vs = 0; // v452 wreck stays on the surface it crashed on
           hero.x = car.x + Math.sin(car.angle) * 4.5;
-          hero.y = car.y + Math.cos(car.angle) * 4.5;
+          hero.y = car.y + Math.cos(car.angle) * 4.5; hero.alt = car.alt || 0; hero.vs = 0; hero.supportAlt = car.alt || 0;
         }
         if (promptRef.current) {
           let nearV: any = null; let nearD = 7.5;
-          for (const v of allVehicles()) { const d = Math.hypot(hero.x - v.x, hero.y - v.y); if (d < nearD) { nearD = d; nearV = v; } }
+          for (const v of allVehicles()) { if (Math.abs((hero.alt || 0) - (v.alt || 0)) > 3.2) continue; const d = Math.hypot(hero.x - v.x, hero.y - v.y); if (d < nearD) { nearD = d; nearV = v; } }
           const near = !car.driving && !!nearV;
           const storeNear = !car.driving ? findStore() : null;
           promptRef.current.style.display = near || car.driving || storeNear ? 'block' : 'none';
-          promptRef.current.textContent = car.driving ? (vehicleName(car.kind) + ' · ' + ((car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R1 GAS · ○ BRAKE · L1 REV · □ AIM' : car.kind === 'rowboat' ? '△ OUT · R1 ROW · ○ STOP · L1 BACK · □ AIM' : car.kind === 'sailboat' ? '△ OUT · R1 SAIL · ○ STOP · L1 BACK · □ AIM' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R1 GAS · ○ STOP · L1 REV · □ AIM' : car.kind === 'tank' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 CANNON · □ GUN' : car.kind === 'missilelauncher' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 MISSILE' : '△ OUT · R1 GAS · ○ BRAKE · L1 REV · □ AIM')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
+          promptRef.current.textContent = car.driving ? (vehicleName(car.kind) + ' · ' + ((car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R1 UP · L1 DOWN · ○ BRAKE' : '△ OUT · R1 UP · ○ BRAKE') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R1 GAS · ○ BRAKE · L1 REV · □ AIM' : car.kind === 'rowboat' ? '△ OUT · R1 ROW · ○ STOP · L1 BACK · □ AIM' : car.kind === 'sailboat' ? '△ OUT · R1 SAIL · ○ STOP · L1 BACK · □ AIM' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R1 GAS · ○ STOP · L1 REV · □ AIM' : car.kind === 'tank' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 CANNON · □ GUN' : car.kind === 'missilelauncher' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 MISSILE' : '△ OUT · R1 GAS · ○ BRAKE · L1 REV · □ AIM')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
         }
         // v270 HOUSE RECTANGLES: the house sprites as actually drawn
         // (recorded in drawStatic below). Street names use them to
@@ -2133,6 +2161,47 @@ export const StreetBoard: React.FC = () => {
             return ins;
           })());
         };
+        // v452 AIR VEHICLE SURFACES: a helicopter lands ON things --
+        // house roofs, building roofs (real OSM height), vehicle roofs --
+        // never under/inside them. surfaceAt = highest solid top at x,y.
+        const vehicleRoofH = (kind: string) =>
+          kind === 'cargoship' ? 6.5 : kind === 'tugboat' ? 4.6 : kind === 'yacht' ? 3.8 : kind === 'sailboat' ? 3.2
+          : (kind === 'citybus' || kind === 'schoolbus' || kind === 'semi' || kind === 'boxtruck' || kind === 'rv' || kind === 'garbagetruck' || kind === 'cementmixer' || kind === 'hazmattruck' || kind === 'swattruck' || kind === 'armoredtruck' || kind === 'firetruck') ? 3.9
+          : (kind === 'tank' || kind === 'missilelauncher' || kind === 'apc' || kind === 'bulldozer' || kind === 'excavator' || kind === 'wheelloader' || kind === 'monstertruck' || kind === 'mudtruck' || kind === 'buckettruck' || kind === 'cranetruck') ? 3.4
+          : (kind.includes('van') || kind.includes('suv') || kind === 'humvee' || kind === 'militarytruck' || kind === 'militaryambulance' || kind === 'pickupdually' || kind === 'offroadtruck' || kind === 'bajatruck') ? 2.7
+          : (kind.includes('motorcycle') || kind === 'chopper' || kind === 'sportbike' || kind === 'dirtbike' || kind === 'scooter' || kind === 'moped' || kind === 'bicycle' || kind === 'touringbicycle' || kind === 'atv') ? 1.6
+          : 2.25; // cars + everything else
+        const surfaceAt = (x: number, y: number, ignore?: any): { h: number; kind: string; veh: any } => {
+          let best: { h: number; kind: string; veh: any } = { h: 0, kind: 'ground', veh: null };
+          if (houseRectAt(x, y, -0.4)) best = { h: 7, kind: 'house', veh: null }; // house roof
+          for (const b of buildingsRef.current) {
+            const poly = b.polygon; let inside = false;
+            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+              const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
+              if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+            }
+            if (inside) { const bh = Math.max(5, Math.min(52, b.height || 9)); if (bh > best.h) best = { h: bh, kind: 'building', veh: null }; }
+          }
+          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
+            for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 10.5 && 8.5 > best.h) best = { h: 8.5, kind: 'building', veh: null }; // placed building roof
+          }
+          const vehs: any[] = [...allVehicles(), ...(copCarsRef.current as any[])];
+          for (const v of vehs) {
+            if (v === ignore) continue;
+            const dx = x - v.x, dy = y - v.y;
+            if (Math.abs(dx) > 11 || Math.abs(dy) > 11) continue;
+            const ca = Math.cos(v.angle || 0), sa = Math.sin(v.angle || 0);
+            const fwd = dx * ca + dy * sa, lat = -dx * sa + dy * ca;
+            const isHeliV = v.kind === 'policehelicopter' || v.kind === 'newshelicopter' || v.kind === 'medicalhelicopter' || v.kind === 'militaryhelicopter' || v.kind === 'tourhelicopter' || v.kind === 'cargohelicopter';
+            const halfL = isHeliV ? 5.6 : v.kind === 'cargoship' ? 7.3 : (v.kind === 'citybus' || v.kind === 'schoolbus' || v.kind === 'semi') ? 5.6 : 3.1;
+            const halfW = isHeliV ? 2.6 : 1.55;
+            if (Math.abs(fwd) <= halfL && Math.abs(lat) <= halfW) {
+              const vh = (v.alt || 0) + (isHeliV ? 3.2 : vehicleRoofH(v.kind)); // roof of a landed heli counts too
+              if (vh > best.h) best = { h: vh, kind: 'vehicle', veh: v };
+            }
+          }
+          return best;
+        };
         if (car.driving) {
           const aiming = inputRef.current.square; // Square = aim, stick aims not steers
           let gas = aiming ? 0 : -iy; // keyboard/joystick W-S
@@ -2140,6 +2209,92 @@ export const StreetBoard: React.FC = () => {
           if (inputRef.current.l1Touch || pads.some((pad) => pad?.buttons[4]?.pressed)) gas = -1; // L1 = reverse
           const brake = inputRef.current.circle || doorAge(car) < 1400; // Circle = brake; v289 no driving with door open
           const steer = aiming ? 0 : ix;
+          if (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter') {
+            // v447-v452 HELICOPTER flight: R1 up / L1 down (Shift/Ctrl),
+            // stick/WASD flies + turns, Circle brakes to a hover.
+            // v452: lands ON ground / house + building roofs / vehicle
+            // roofs, never under them. Flying into a house or vehicle
+            // below its roof at speed = crash + explode. Slow bump =
+            // blocked + damage. Fast touchdown = crash + explode.
+            car.alt = car.alt || 0; car.vs = car.vs || 0;
+            const liftIn = Math.max(-1, Math.min(1,
+              (inputRef.current.r1Touch || pads.some((pad) => pad?.buttons[5]?.pressed) ? 1 : 0)
+              - (inputRef.current.l1Touch || pads.some((pad) => pad?.buttons[4]?.pressed) ? 1 : 0)
+              + (inputRef.current.liftKey || 0)));
+            const surfHere = surfaceAt(car.x, car.y, car);
+            car.surfaceAlt = surfHere.h;
+            const clearance = car.alt - surfHere.h;
+            const airborne = clearance > 0.6;
+            const crashExplode = (hitSurf: { h: number; kind: string; veh: any }, restAlt: number) => {
+              const nowC = performance.now();
+              car.health = -999; car.onFire = true; car.fireAt = nowC; car.explodedAt = nowC;
+              car.alt = restAlt; car.surfaceAlt = restAlt; car.speed = 0; car.vs = 0;
+              weaponRef.current.blasts.push({ x: car.x, y: car.y, at: nowC }); // fireball + debris
+              if (hitSurf.veh && !hitSurf.veh.explodedAt) { hitSurf.veh.health = -999; hitSurf.veh.onFire = true; hitSurf.veh.fireAt = nowC; hitSurf.veh.explodedAt = nowC; weaponRef.current.blasts.push({ x: hitSurf.veh.x, y: hitSurf.veh.y, at: nowC }); }
+              const pl = playerRef.current;
+              if (pl.deadUntil <= nowC && pl.protectUntil <= nowC) {
+                let dmg = 30; const absorbed = Math.min(pl.armor, dmg); pl.armor -= absorbed; dmg -= absorbed;
+                pl.hp = Math.max(0, pl.hp - dmg); pl.hitAt = nowC;
+                if (pl.hp <= 0) pl.deadUntil = nowC + 2500;
+              }
+              weaponRef.current.msg = pl.hp <= 0 ? 'WASTED' : 'CRASH!';
+              weaponRef.current.msgUntil = nowC + 2500;
+              reportCrime('player', hero.x, hero.y, 'crash');
+            };
+            const targetVs = liftIn * 9;
+            car.vs += (targetVs - car.vs) * Math.min(1, dt * 2.2);
+            // gentle flare in the last metres so a held L1 settles on
+            // the surface instead of slamming it (fast forward speed
+            // at touchdown still crashes, below)
+            if (car.vs < 0 && clearance < 6) car.vs = Math.max(car.vs, -(1.4 + clearance * 0.85));
+            let newAlt = Math.max(0, Math.min(55, car.alt + car.vs * dt));
+            const fwdIn = airborne || liftIn > 0 ? -iy : 0; // landed: no taxi (ground/roof/vehicle)
+            if (brake) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 26 * dt);
+            else car.speed += fwdIn * (car.kind === 'newshelicopter' ? 24 : car.kind === 'medicalhelicopter' ? 23 : car.kind === 'militaryhelicopter' ? 21 : car.kind === 'tourhelicopter' ? 20 : car.kind === 'cargohelicopter' ? 19 : 22) * dt;
+            car.speed -= car.speed * (airborne ? 0.55 : 2.2) * dt;
+            car.speed = Math.max(-14, Math.min(car.kind === 'newshelicopter' ? 58 : car.kind === 'medicalhelicopter' ? 57 : car.kind === 'militaryhelicopter' ? 54 : car.kind === 'tourhelicopter' ? 55 : car.kind === 'cargohelicopter' ? 52 : 56, car.speed));
+            if (airborne) car.angle -= steer * 1.05 * dt * (car.speed < -1 ? -1 : 1);
+            const hnx = car.x + Math.cos(car.angle) * car.speed * dt;
+            const hny = car.y + Math.sin(car.angle) * car.speed * dt;
+            let crashed = false;
+            if (airborne || Math.abs(car.speed) > 0.5) {
+              // sample the nose + center at the next spot: anything
+              // taller than the heli there is a wall, not a floor
+              const noseX = hnx + Math.cos(car.angle) * Math.sign(car.speed || 1) * 4.2;
+              const noseY = hny + Math.sin(car.angle) * Math.sign(car.speed || 1) * 4.2;
+              const surfNext = surfaceAt(hnx, hny, car);
+              const surfNose = surfaceAt(noseX, noseY, car);
+              const wall = surfNose.h > surfNext.h ? surfNose : surfNext;
+              if (wall.h > car.alt + 0.35 && wall.h > surfHere.h + 0.35) {
+                if (Math.abs(car.speed) > 7) { crashExplode(wall, surfHere.h); crashed = true; } // ran into it: crash + explode, wreck drops to the surface it was over
+                else { // slow bump: blocked, never goes under/inside, takes damage
+                  car.speed = 0;
+                  if (performance.now() - (car.bumpAt || 0) > 700) { car.bumpAt = performance.now(); car.health = (car.health ?? 200) - 18; weaponRef.current.msg = 'BUMP!'; weaponRef.current.msgUntil = performance.now() + 1400; if (car.health <= 0 && !car.onFire) { car.onFire = true; car.fireAt = performance.now(); } }
+                }
+              } else { car.x = hnx; car.y = hny; }
+            }
+            if (!crashed) {
+              const surfNow = surfaceAt(car.x, car.y, car);
+              car.surfaceAlt = surfNow.h;
+              const overWater = inWater(car.x, car.y) && surfNow.kind === 'ground';
+              if (overWater && newAlt < 3.4 && car.vs < 0) { newAlt = Math.max(newAlt, 3.4); car.vs = Math.max(car.vs, 0); } // no landing on water
+              else if (newAlt <= surfNow.h) {
+                // touchdown ON the surface (ground / roof / vehicle)
+                if (Math.abs(car.speed) > 15 && surfNow.kind !== 'ground') { car.alt = surfNow.h; crashExplode(surfNow, surfNow.h); crashed = true; }
+                else {
+                  if (clearance > 0.6 && surfNow.h > 0 && Math.abs(car.speed) <= 15) { weaponRef.current.msg = surfNow.kind === 'vehicle' ? 'LANDED ON VEHICLE' : 'LANDED ON ROOF'; weaponRef.current.msgUntil = performance.now() + 2000; }
+                  newAlt = surfNow.h; car.vs = Math.max(car.vs, 0);
+                  if (Math.abs(car.speed) > 6) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), 30 * dt); // skid out on the roof
+                }
+              }
+              if (!crashed) car.alt = newAlt;
+            }
+            if (car.alt > 8 && !car.flewHigh) { car.flewHigh = true; bumpStat('heliFlights', 1); }
+            if (car.alt - (car.surfaceAlt || 0) < 1) car.flewHigh = false;
+            hero.x = car.x; hero.y = car.y; hero.alt = car.alt; hero.supportAlt = car.surfaceAlt || 0;
+            viewRef.current.cx = car.x; viewRef.current.cy = car.y;
+            hero.moving = false;
+          } else {
           const isCart = car.kind === 'golfcart' || car.kind === 'forklift'; // v304 golf cart / v308 forklift: slow, nimble, low
           const isFork = car.kind === 'forklift'; // v308 forklift slowest, forks forward
           const isMail = car.kind === 'mailtruck' || car.kind === 'deliverytruck' || car.kind === 'foodtruck'; // v321/v322/v326 mail + delivery + food step vans
@@ -2245,8 +2400,9 @@ export const StreetBoard: React.FC = () => {
           viewRef.current.cx = car.x;
           viewRef.current.cy = car.y;
           hero.moving = false;
+          }
         }
-        if (!car.driving) pushOutOfHouse(hero, 1.0); // v270: player off houses too
+        if (!car.driving && (hero.alt || 0) < 6) pushOutOfHouse(hero, 1.0); // v270 off houses; v452 on a roof he stays on it
         const mag = car.driving ? 0 : Math.hypot(ix, iy);
         hero.moving = mag > 0.12;
         if (hero.moving) {
@@ -2279,13 +2435,26 @@ export const StreetBoard: React.FC = () => {
               return inside;
             });
           const walkable = (x: number, y: number) =>
-            !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
+            (hero.alt || 0) > 0.6
+              ? surfaceAt(x, y).h <= (hero.alt || 0) + 0.6 && !(surfaceAt(x, y).h === 0 && inWater(x, y)) // v452 walking a roof/vehicle top: no walking into a taller wall
+              : !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
           hero.angle = Math.atan2(-iy, ix);
           viewRef.current.cx = hero.x;
           viewRef.current.cy = hero.y;
+        }
+        if (!car.driving && ((hero.alt || 0) > 0 || (hero.vs || 0) < 0)) {
+          // v452 hero support: stands on roof/vehicle top, falls off the edge to the next surface
+          const sup = surfaceAt(hero.x, hero.y);
+          const support = sup.h <= (hero.alt || 0) + 0.6 ? sup.h : 0;
+          hero.supportAlt = support;
+          if ((hero.alt || 0) > support + 0.02) {
+            hero.vs = (hero.vs || 0) - 24 * dt;
+            hero.alt = Math.max(support, (hero.alt || 0) + hero.vs * dt);
+            if (hero.alt <= support + 0.02) { hero.alt = support; hero.vs = 0; }
+          } else { hero.alt = support; hero.vs = 0; }
         }
         if (Math.hypot(hero.x, hero.y) > 900) {
           const o = originRef.current;
@@ -2352,50 +2521,16 @@ export const StreetBoard: React.FC = () => {
           ctx.stroke();
           ctx.setLineDash([]);
         };
-        // v309 BUILDINGS LOOK 3D: extruded silhouette walls under the
-        // sprite (south + east faces), sprite lifted, soft drop shadow
-        // down-right -- like his reference, our own buildings/signs.
-        const buildingSilhouette = (img: HTMLImageElement) => {
-          let sil = silCacheRef.current.get(img);
-          if (sil) return sil;
-          sil = document.createElement('canvas'); sil.width = 256; sil.height = 256;
-          const g = sil.getContext('2d');
-          if (g) {
-            g.drawImage(img, 0, 0, 256, 256);
-            g.globalCompositeOperation = 'source-in';
-            g.fillStyle = '#4a382c'; g.fillRect(0, 0, 256, 256);
-          }
-          silCacheRef.current.set(img, sil);
-          return sil;
-        };
-        const drawBuilding3D = (img: HTMLImageElement, sx: number, sy: number, size: number, liftFrac = 0.12) => {
-          // v339: the extruded look was 8 big drawImages per building
-          // per frame. Pre-render shadow+walls+sprite once per sprite
-          // into one composite, then 1 drawImage. Same look.
-          if (!img.complete || !img.naturalWidth) { ctx.drawImage(img, sx - size / 2, sy - size / 2 - size * liftFrac, size, size); return; }
-          const key = (img.src.length + ':' + img.src.slice(-24)) + '|' + liftFrac;
-          let comp = building3dCacheRef.current.get(key);
-          if (!comp) {
-            const S = 512, PAD = 96;
-            comp = document.createElement('canvas'); comp.width = S + PAD * 2; comp.height = S + PAD * 2;
-            const g = comp.getContext('2d')!;
-            const sil = buildingSilhouette(img);
-            const lift = S * liftFrac;
-            const ox = PAD + S / 2, oy = PAD + S / 2;
-            g.globalAlpha = 0.10;
-            g.drawImage(sil, ox - S / 2 + lift * 1.35, oy - S / 2 + lift * 0.55, S, S);
-            g.globalAlpha = 0.16;
-            g.drawImage(sil, ox - S / 2 + lift * 0.95, oy - S / 2 + lift * 0.30, S, S);
-            g.globalAlpha = 0.94;
-            for (let i = 5; i >= 1; i--) {
-              g.drawImage(sil, ox - S / 2 + lift * 0.32 * (i / 5), oy - S / 2 - lift + lift * (i / 5), S, S);
-            }
-            g.globalAlpha = 1;
-            g.drawImage(img, ox - S / 2, oy - S / 2 - lift, S, S);
-            building3dCacheRef.current.set(key, comp);
-          }
-          const scale = size / 512;
-          ctx.drawImage(comp, sx - (512 / 2 + 96) * scale, sy - (512 / 2 + 96) * scale, comp.width * scale, comp.height * scale);
+        // v450: NO stacked slabs under houses/buildings. The old v309
+        // look extruded a brown silhouette in 5 steps under the lifted
+        // sprite -- he called it stacks of wood and ordered it off.
+        // Now the sprite sits on the ground at its footprint, its own
+        // wall/base is the bottom (landing where the slab stack used
+        // to end), nothing drawn under it. A silhouette shadow was
+        // tried first and still read as a grey slab, so it is gone too.
+        const drawBuilding3D = (img: HTMLImageElement, sx: number, sy: number, size: number, _liftFrac = 0.12, cleanShadow = false) => {
+          const src = cleanShadow && img.complete && img.naturalWidth ? cleanHouseSprite(img) : img;
+          ctx.drawImage(src, sx - size / 2, sy - size / 2, size, size);
         };
         const sidewalkImg = images.get('sidewalk');
         const asphaltImg = images.get('straight-h');
@@ -2891,7 +3026,7 @@ export const StreetBoard: React.FC = () => {
               drawnHouseRects.push({ x: px2, y: py2, half: sizeM / 2 });
               const [hx, hy] = toScreen(px2, py2);
               const size = sizeM * pxPerM;
-              drawBuilding3D(houseImg, hx, hy, size); // face south, front down, 3D walls + shadow
+              drawBuilding3D(houseImg, hx, hy, size); // face south, front down, clean base, no slabs
               continue;
             }
           }
@@ -3031,7 +3166,7 @@ export const StreetBoard: React.FC = () => {
               drawnHouseRects.push({ x: gx, y: gy, half: 11 });
               const [hx, hy] = toScreen(gx, gy);
               const unit = 22 * pxPerM;
-              drawBuilding3D(sq, hx, hy, unit); // face south, front down, 3D walls + shadow
+              drawBuilding3D(sq, hx, hy, unit, 0.12, true); // face south, front down, clean base, no slabs
             };
             // Merge each street into straight runs; a run breaks where the
             // street curves (direction change or sideways drift), and only
@@ -3657,6 +3792,234 @@ export const StreetBoard: React.FC = () => {
               trucks.push(boat);
             }
           }
+          // v447 POLICE HELICOPTER: one at a time, landed on open ground
+          // near the player (field / parking / helipad-clear spot, never
+          // in the street, water or a building). Crew aboard cycle
+          // 2 -> 1 -> empty like boats; they get out and flee if taken.
+          // Taking it is stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'policehelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._heliScanAt || 0) > 3000) {
+            (trucks as any)._heliScanAt = performance.now();
+            let heliSpot: any = null;
+            for (let ring = 0; ring < 6 && !heliSpot; ring++) {
+              const dist = 28 + ring * 7;
+              for (let ai = 0; ai < 16 && !heliSpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.37;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                heliSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (heliSpot) {
+              const heliN = ((trucks as any)._helis = ((trucks as any)._helis || 0) + 1);
+              const heli: any = { x: heliSpot.x, y: heliSpot.y, angle: heliSpot.ang, speed: 0, driving: false, kind: 'policehelicopter',
+                color: ['blackwhite','blue','darkblue','white','grey'][(heliN - 1) % 5],
+                health: 240, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = heliN % 3 === 1 ? 2 : heliN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                heli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: heli.x, y: heli.y, tx: heli.x, ty: heli.y, kind: 106 + ((heliN * 3 + oi * 7) % 28), officer: true, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: heli.angle, stealCar: heli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.8 : 0.8 };
+                  heli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(heli);
+            }
+          }
+          // v448 NEWS HELICOPTER: one at a time, landed on open ground
+          // near the player like police (never street/water/building).
+          // Crew aboard cycle 2 -> 1 -> empty (pilot + cameraman, not
+          // officers); they get out and flee if taken. Taking it is
+          // stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'newshelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._newsHeliScanAt || 0) > 3000) {
+            (trucks as any)._newsHeliScanAt = performance.now();
+            let newsSpot: any = null;
+            for (let ring = 0; ring < 6 && !newsSpot; ring++) {
+              const dist = 34 + ring * 7;
+              for (let ai = 0; ai < 16 && !newsSpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.53 + 0.9;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                newsSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (newsSpot) {
+              const newsN = ((trucks as any)._newsHelis = ((trucks as any)._newsHelis || 0) + 1);
+              const newsHeli: any = { x: newsSpot.x, y: newsSpot.y, angle: newsSpot.ang, speed: 0, driving: false, kind: 'newshelicopter',
+                color: ['red','blue','orange','teal','black'][(newsN - 1) % 5],
+                health: 210, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = newsN % 3 === 1 ? 2 : newsN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                newsHeli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: newsHeli.x, y: newsHeli.y, tx: newsHeli.x, ty: newsHeli.y, kind: 106 + ((newsN * 5 + oi * 11) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: newsHeli.angle, stealCar: newsHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.7 : 0.7 };
+                  newsHeli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(newsHeli);
+            }
+          }
+          // v449 MEDICAL HELICOPTER: one at a time, landed on open ground
+          // near the player like police/news (never street/water/building).
+          // Crew aboard cycle 2 -> 1 -> empty (pilot + medic, not
+          // officers); they get out and flee if taken. Taking it is
+          // stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'medicalhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._medicalHeliScanAt || 0) > 3000) {
+            (trucks as any)._medicalHeliScanAt = performance.now();
+            let medicalSpot: any = null;
+            for (let ring = 0; ring < 6 && !medicalSpot; ring++) {
+              const dist = 40 + ring * 7;
+              for (let ai = 0; ai < 16 && !medicalSpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.71 + 1.8;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                medicalSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (medicalSpot) {
+              const medicalN = ((trucks as any)._medicalHelis = ((trucks as any)._medicalHelis || 0) + 1);
+              const medicalHeli: any = { x: medicalSpot.x, y: medicalSpot.y, angle: medicalSpot.ang, speed: 0, driving: false, kind: 'medicalhelicopter',
+                color: ['red','blue','orange','teal','green'][(medicalN - 1) % 5],
+                health: 225, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = medicalN % 3 === 1 ? 2 : medicalN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                medicalHeli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: medicalHeli.x, y: medicalHeli.y, tx: medicalHeli.x, ty: medicalHeli.y, kind: 106 + ((medicalN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: medicalHeli.angle, stealCar: medicalHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                  medicalHeli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(medicalHeli);
+            }
+          }
+          // v451 MILITARY HELICOPTER: one at a time, landed on open ground
+          // near the player like police/news (never street/water/building).
+          // Crew aboard cycle 2 -> 1 -> empty (pilot + crew chief, not
+          // officers); they get out and flee if taken. Taking it is
+          // stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'militaryhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._militaryHeliScanAt || 0) > 3000) {
+            (trucks as any)._militaryHeliScanAt = performance.now();
+            let militarySpot: any = null;
+            for (let ring = 0; ring < 6 && !militarySpot; ring++) {
+              const dist = 40 + ring * 7;
+              for (let ai = 0; ai < 16 && !militarySpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.71 + 2.6;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                militarySpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (militarySpot) {
+              const militaryN = ((trucks as any)._militaryHelis = ((trucks as any)._militaryHelis || 0) + 1);
+              const militaryHeli: any = { x: militarySpot.x, y: militarySpot.y, angle: militarySpot.ang, speed: 0, driving: false, kind: 'militaryhelicopter',
+                color: ['olive','darkolive','tan','grey','black'][(militaryN - 1) % 5],
+                health: 320, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = militaryN % 3 === 1 ? 2 : militaryN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                militaryHeli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: militaryHeli.x, y: militaryHeli.y, tx: militaryHeli.x, ty: militaryHeli.y, kind: 106 + ((militaryN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: militaryHeli.angle, stealCar: militaryHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                  militaryHeli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(militaryHeli);
+            }
+          }
+          // v453 TOUR HELICOPTER: one at a time, landed on open ground
+          // near the player like police/news (never street/water/building).
+          // Crew aboard cycle 2 -> 1 -> empty (pilot + tourist, not
+          // officers); they get out and flee if taken. Taking it is
+          // stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'tourhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._tourHeliScanAt || 0) > 3000) {
+            (trucks as any)._tourHeliScanAt = performance.now();
+            let tourSpot: any = null;
+            for (let ring = 0; ring < 6 && !tourSpot; ring++) {
+              const dist = 40 + ring * 7;
+              for (let ai = 0; ai < 16 && !tourSpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.71 + 3.4;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                tourSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (tourSpot) {
+              const tourN = ((trucks as any)._tourHelis = ((trucks as any)._tourHelis || 0) + 1);
+              const tourHeli: any = { x: tourSpot.x, y: tourSpot.y, angle: tourSpot.ang, speed: 0, driving: false, kind: 'tourhelicopter',
+                color: ['orange','teal','pink','yellow','purple'][(tourN - 1) % 5],
+                health: 200, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = tourN % 3 === 1 ? 2 : tourN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                tourHeli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: tourHeli.x, y: tourHeli.y, tx: tourHeli.x, ty: tourHeli.y, kind: 106 + ((tourN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: tourHeli.angle, stealCar: tourHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                  tourHeli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(tourHeli);
+            }
+          }
+          // v454 CARGO HELICOPTER: one at a time, landed on open ground
+          // near the player like police/news (never street/water/building).
+          // Crew aboard cycle 2 -> 1 -> empty (pilot + loadmaster, not
+          // officers); they get out and flee if taken. Taking it is
+          // stealing (police dispatch), same as a parked car.
+          if (!trucks.some((t: any) => t.kind === 'cargohelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+              && performance.now() - ((trucks as any)._cargoHeliScanAt || 0) > 3000) {
+            (trucks as any)._cargoHeliScanAt = performance.now();
+            let cargoSpot: any = null;
+            for (let ring = 0; ring < 6 && !cargoSpot; ring++) {
+              const dist = 40 + ring * 7;
+              for (let ai = 0; ai < 16 && !cargoSpot; ai++) {
+                const aa = ai * Math.PI / 8 + ring * 0.71 + 5.1;
+                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
+                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
+                cargoSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+              }
+            }
+            if (cargoSpot) {
+              const cargoN = ((trucks as any)._cargoHelis = ((trucks as any)._cargoHelis || 0) + 1);
+              const cargoHeli: any = { x: cargoSpot.x, y: cargoSpot.y, angle: cargoSpot.ang, speed: 0, driving: false, kind: 'cargohelicopter',
+                color: ['red','blue','yellow','green','grey'][(cargoN - 1) % 5],
+                health: 300, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
+              const crew = cargoN % 3 === 1 ? 2 : cargoN % 3 === 2 ? 1 : 0;
+              if (crew) {
+                cargoHeli.occupants = [];
+                for (let oi = 0; oi < crew; oi++) {
+                  const oc: any = { x: cargoHeli.x, y: cargoHeli.y, tx: cargoHeli.x, ty: cargoHeli.y, kind: 106 + ((cargoN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: cargoHeli.angle, stealCar: cargoHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                  cargoHeli.occupants.push(oc);
+                  (peopleRef.current as any[]).push(oc);
+                }
+              }
+              trucks.push(cargoHeli);
+            }
+          }
           // parked vehicle fire timers (active vehicle handled above)
           const nowP = performance.now();
           for (const v of allVehicles()) {
@@ -3667,26 +4030,26 @@ export const StreetBoard: React.FC = () => {
               for (const q of peopleRef.current as any[]) if (Math.hypot(q.x - v.x, q.y - v.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowP; q.onFire = true; q.fireAt = nowP; }
               for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) if (c2 !== v && Math.hypot(c2.x - v.x, c2.y - v.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowP; }
             }
-            if (v.explodedAt && nowP - v.explodedAt > 120000) { v.onFire = false; v.explodedAt = 0; v.outAt = nowP; v.health = v.kind === 'cargoship' ? 120 : v.kind === 'tugboat' ? 85 : v.kind === 'sailboat' ? 55 : v.kind === 'yacht' ? 70 : v.kind === 'pontoon' ? 50 : v.kind === 'speedboat' ? 42 : v.kind === 'fishingboat' ? 36 : v.kind === 'rowboat' ? 20 : v.kind === 'musclewagon' ? 48 : v.kind === 'sleepersedan' ? 46 : v.kind === 'gasser' ? 48 : v.kind === 'prostreet' ? 49 : v.kind === 'streetmachine' ? 47 : v.kind === 'hemicoupe' ? 48 : v.kind === 'bigblockcoupe' ? 48 : v.kind === 'ponycar' ? 43 : v.kind === 'mudtruck' ? 63 : v.kind === 'bajatruck' ? 53 : v.kind === 'monstertruck' ? 72 : v.kind === 'rockcrawler' ? 57 : v.kind === 'offroadtruck' ? 56 : v.kind === 'dunebuggy' ? 35 : v.kind === 'sidebyside' ? 38 : v.kind === 'atv' ? 34 : v.kind === 'bicycle' ? 15 : v.kind === 'touringbicycle' ? 17 : v.kind === 'moped' ? 20 : v.kind === 'scooter' ? 23 : v.kind === 'dirtbike' ? 27 : v.kind === 'sportbike' ? 28 : v.kind === 'chopper' ? 30 : v.kind === 'cruisermotorcycle' ? 32 : v.kind === 'classicrallycar' ? 42 : v.kind === 'prewarroadster' ? 43 : v.kind === 'classicmuscleroadster' ? 45 : v.kind === 'vintageconvertible' ? 44 : v.kind === 'vintagecoupe' ? 44 : v.kind === 'classicracecar' ? 41 : v.kind === 'classicgt' ? 42 : v.kind === 'classicroadster' ? 40 : v.kind === 'turbocoupe' ? 42 : v.kind === 'widebodycar' ? 42 : v.kind === 'stancecar' ? 43 : v.kind === 'rallycar' ? 44 : v.kind === 'dragcar' ? 40 : v.kind === 'driftcar' ? 41 : v.kind === 'streetracer' ? 41 : v.kind === 'utecoupe' ? 43 : v.kind === 'twodoorsedan' ? 43 : v.kind === 'shootingbrake' ? 44 : v.kind === 'grandtourer' ? 45 : v.kind === 'liftbackcoupe' ? 42 : v.kind === 'ttopcoupe' ? 42 : v.kind === 'fastbackcoupe' ? 43 : v.kind === 'hardtopcoupe' ? 44 : v.kind === 'coronervan' ? 53 : v.kind === 'hazmattruck' ? 96 : v.kind === 'firechiefsuv' ? 63 : v.kind === 'policemotorcycle' ? 29 : v.kind === 'swattruck' ? 102 : v.kind === 'telehandler' ? 90 : v.kind === 'backhoe' ? 96 : v.kind === 'steamroller' ? 114 : v.kind === 'wheelloader' ? 108 : v.kind === 'excavator' ? 120 : v.kind === 'bulldozer' ? 126 : v.kind === 'cranetruck' ? 81 : v.kind === 'cementmixer' ? 78 : v.kind === 'militarymotorcycle' ? 27 : v.kind === 'missilelauncher' ? 84 : v.kind === 'militaryambulance' ? 69 : v.kind === 'tank' ? 180 : v.kind === 'apc' ? 114 : v.kind === 'militaryjeep' ? 50 : v.kind === 'humvee' ? 72 : v.kind === 'hotrod' ? 44 : v.kind === 'classiccar' ? 47 : v.kind === 'lowrider' ? 45 : v.kind === 'supercar' ? 45 : v.kind === 'sportscar' ? 42 : v.kind === 'musclecar' ? 47 : v.kind === 'coupe' ? 42 : v.kind === 'convertible' ? 41 : v.kind === 'wagon' ? 39 : v.kind === 'hatchback' ? 36 : v.kind === 'electricsedan' ? 42 : v.kind === 'sportsedan' ? 44 : v.kind === 'luxurysedan' ? 45 : v.kind === 'fullsizesedan' ? 44 : v.kind === 'compactsedan' ? 35 : v.kind === 'militarytruck' ? 78 : v.kind === 'newsvan' ? 48 : v.kind === 'foodtruck' ? 50 : v.kind === 'citybus' ? 68 : v.kind === 'schoolbus' ? 66 : v.kind === 'deliverytruck' ? 50 : v.kind === 'mailtruck' ? 44 : v.kind === 'taxi' ? 39 : v.kind === 'threerowsuv' ? 53 : v.kind === 'electricsuv' ? 45 : v.kind === 'crossover' ? 41 : v.kind === 'policesuv' ? 57 : v.kind === 'offroadsuv' ? 50 : v.kind === 'luxurysuv' ? 51 : v.kind === 'fullsizesuv' ? 56 : v.kind === 'midsizesuv' ? 47 : v.kind === 'compactsuv' ? 42 : v.kind === 'forklift' ? 33 : v.kind === 'golfcart' ? 18 : v.kind === 'limousine' ? 48 : v.kind === 'hearse' ? 45 : v.kind === 'armoredtruck' ? 95 : v.kind === 'buckettruck' ? 55 : v.kind === 'streetsweeper' ? 52 : v.kind === 'garbagetruck' ? 59 : v.kind === 'rv' ? 60 : v.kind === 'minivan' ? 38 : v.kind === 'icecream' ? 45 : v.kind === 'conversionvan' ? 50 : (v.kind === 'cargovan' || v.kind === 'passengervan') ? 48 : v.kind === 'semi' ? 70 : v.kind === 'boxtruck' ? 56 : v.kind === 'dumptruck' ? 58 : v.kind === 'flatbed' ? 55 : v.kind === 'towtruck' ? 52 : v.kind === 'pickupdually' ? 50 : v.kind === 'pickuplong' ? 45 : v.kind === 'pickup' ? 40 : 20; }
+            if (v.explodedAt && nowP - v.explodedAt > 120000) { v.onFire = false; v.explodedAt = 0; v.outAt = nowP; v.health = v.kind === 'policehelicopter' ? 72 : v.kind === 'newshelicopter' ? 63 : v.kind === 'medicalhelicopter' ? 68 : v.kind === 'militaryhelicopter' ? 96 : v.kind === 'tourhelicopter' ? 60 : v.kind === 'cargohelicopter' ? 90 : v.kind === 'cargoship' ? 120 : v.kind === 'tugboat' ? 85 : v.kind === 'sailboat' ? 55 : v.kind === 'yacht' ? 70 : v.kind === 'pontoon' ? 50 : v.kind === 'speedboat' ? 42 : v.kind === 'fishingboat' ? 36 : v.kind === 'rowboat' ? 20 : v.kind === 'musclewagon' ? 48 : v.kind === 'sleepersedan' ? 46 : v.kind === 'gasser' ? 48 : v.kind === 'prostreet' ? 49 : v.kind === 'streetmachine' ? 47 : v.kind === 'hemicoupe' ? 48 : v.kind === 'bigblockcoupe' ? 48 : v.kind === 'ponycar' ? 43 : v.kind === 'mudtruck' ? 63 : v.kind === 'bajatruck' ? 53 : v.kind === 'monstertruck' ? 72 : v.kind === 'rockcrawler' ? 57 : v.kind === 'offroadtruck' ? 56 : v.kind === 'dunebuggy' ? 35 : v.kind === 'sidebyside' ? 38 : v.kind === 'atv' ? 34 : v.kind === 'bicycle' ? 15 : v.kind === 'touringbicycle' ? 17 : v.kind === 'moped' ? 20 : v.kind === 'scooter' ? 23 : v.kind === 'dirtbike' ? 27 : v.kind === 'sportbike' ? 28 : v.kind === 'chopper' ? 30 : v.kind === 'cruisermotorcycle' ? 32 : v.kind === 'classicrallycar' ? 42 : v.kind === 'prewarroadster' ? 43 : v.kind === 'classicmuscleroadster' ? 45 : v.kind === 'vintageconvertible' ? 44 : v.kind === 'vintagecoupe' ? 44 : v.kind === 'classicracecar' ? 41 : v.kind === 'classicgt' ? 42 : v.kind === 'classicroadster' ? 40 : v.kind === 'turbocoupe' ? 42 : v.kind === 'widebodycar' ? 42 : v.kind === 'stancecar' ? 43 : v.kind === 'rallycar' ? 44 : v.kind === 'dragcar' ? 40 : v.kind === 'driftcar' ? 41 : v.kind === 'streetracer' ? 41 : v.kind === 'utecoupe' ? 43 : v.kind === 'twodoorsedan' ? 43 : v.kind === 'shootingbrake' ? 44 : v.kind === 'grandtourer' ? 45 : v.kind === 'liftbackcoupe' ? 42 : v.kind === 'ttopcoupe' ? 42 : v.kind === 'fastbackcoupe' ? 43 : v.kind === 'hardtopcoupe' ? 44 : v.kind === 'coronervan' ? 53 : v.kind === 'hazmattruck' ? 96 : v.kind === 'firechiefsuv' ? 63 : v.kind === 'policemotorcycle' ? 29 : v.kind === 'swattruck' ? 102 : v.kind === 'telehandler' ? 90 : v.kind === 'backhoe' ? 96 : v.kind === 'steamroller' ? 114 : v.kind === 'wheelloader' ? 108 : v.kind === 'excavator' ? 120 : v.kind === 'bulldozer' ? 126 : v.kind === 'cranetruck' ? 81 : v.kind === 'cementmixer' ? 78 : v.kind === 'militarymotorcycle' ? 27 : v.kind === 'missilelauncher' ? 84 : v.kind === 'militaryambulance' ? 69 : v.kind === 'tank' ? 180 : v.kind === 'apc' ? 114 : v.kind === 'militaryjeep' ? 50 : v.kind === 'humvee' ? 72 : v.kind === 'hotrod' ? 44 : v.kind === 'classiccar' ? 47 : v.kind === 'lowrider' ? 45 : v.kind === 'supercar' ? 45 : v.kind === 'sportscar' ? 42 : v.kind === 'musclecar' ? 47 : v.kind === 'coupe' ? 42 : v.kind === 'convertible' ? 41 : v.kind === 'wagon' ? 39 : v.kind === 'hatchback' ? 36 : v.kind === 'electricsedan' ? 42 : v.kind === 'sportsedan' ? 44 : v.kind === 'luxurysedan' ? 45 : v.kind === 'fullsizesedan' ? 44 : v.kind === 'compactsedan' ? 35 : v.kind === 'militarytruck' ? 78 : v.kind === 'newsvan' ? 48 : v.kind === 'foodtruck' ? 50 : v.kind === 'citybus' ? 68 : v.kind === 'schoolbus' ? 66 : v.kind === 'deliverytruck' ? 50 : v.kind === 'mailtruck' ? 44 : v.kind === 'taxi' ? 39 : v.kind === 'threerowsuv' ? 53 : v.kind === 'electricsuv' ? 45 : v.kind === 'crossover' ? 41 : v.kind === 'policesuv' ? 57 : v.kind === 'offroadsuv' ? 50 : v.kind === 'luxurysuv' ? 51 : v.kind === 'fullsizesuv' ? 56 : v.kind === 'midsizesuv' ? 47 : v.kind === 'compactsuv' ? 42 : v.kind === 'forklift' ? 33 : v.kind === 'golfcart' ? 18 : v.kind === 'limousine' ? 48 : v.kind === 'hearse' ? 45 : v.kind === 'armoredtruck' ? 95 : v.kind === 'buckettruck' ? 55 : v.kind === 'streetsweeper' ? 52 : v.kind === 'garbagetruck' ? 59 : v.kind === 'rv' ? 60 : v.kind === 'minivan' ? 38 : v.kind === 'icecream' ? 45 : v.kind === 'conversionvan' ? 50 : (v.kind === 'cargovan' || v.kind === 'passengervan') ? 48 : v.kind === 'semi' ? 70 : v.kind === 'boxtruck' ? 56 : v.kind === 'dumptruck' ? 58 : v.kind === 'flatbed' ? 55 : v.kind === 'towtruck' ? 52 : v.kind === 'pickupdually' ? 50 : v.kind === 'pickuplong' ? 45 : v.kind === 'pickup' ? 40 : 20; }
           }
         }
         // the vehicles: sedan + pickups, same fire/wreck drawing
         for (const veh of allVehicles()) {
-          { const [vx0, vy0] = toScreen(veh.x, veh.y); const cull0 = 16 * pxPerM; if (vx0 < -cull0 || vx0 > w + cull0 || vy0 < -cull0 || vy0 > h + cull0) continue; } // v339 cull before sprite decode/draw
-          const carImg = images.get(veh.kind === 'cargoship' ? `cargoship-${veh.color}` : veh.kind === 'tugboat' ? `tugboat-${veh.color}` : veh.kind === 'sailboat' ? `sailboat-${veh.color}` : veh.kind === 'yacht' ? `yacht-${veh.color}` : veh.kind === 'pontoon' ? `pontoon-${veh.color}` : veh.kind === 'speedboat' ? `speedboat-${veh.color}` : veh.kind === 'fishingboat' ? `fishingboat-${veh.color}` : veh.kind === 'rowboat' ? `rowboat-${veh.color}` : veh.kind === 'musclewagon' ? `musclewagon-${veh.color}` : veh.kind === 'sleepersedan' ? `sleepersedan-${veh.color}` : veh.kind === 'gasser' ? `gasser-${veh.color}` : veh.kind === 'prostreet' ? `prostreet-${veh.color}` : veh.kind === 'streetmachine' ? `streetmachine-${veh.color}` : veh.kind === 'hemicoupe' ? `hemicoupe-${veh.color}` : veh.kind === 'bigblockcoupe' ? `bigblockcoupe-${veh.color}` : veh.kind === 'ponycar' ? `ponycar-${veh.color}` : veh.kind === 'mudtruck' ? `mudtruck-${veh.color}` : veh.kind === 'bajatruck' ? `bajatruck-${veh.color}` : veh.kind === 'monstertruck' ? `monstertruck-${veh.color}` : veh.kind === 'rockcrawler' ? `rockcrawler-${veh.color}` : veh.kind === 'offroadtruck' ? `offroadtruck-${veh.color}` : veh.kind === 'dunebuggy' ? `dunebuggy-${veh.color}` : veh.kind === 'sidebyside' ? `sidebyside-${veh.color}` : veh.kind === 'atv' ? `atv-${veh.color}` : veh.kind === 'bicycle' ? `bicycle-${veh.color}` : veh.kind === 'touringbicycle' ? `touringbicycle-${veh.color}` : veh.kind === 'moped' ? `moped-${veh.color}` : veh.kind === 'scooter' ? `scooter-${veh.color}` : veh.kind === 'dirtbike' ? `dirtbike-${veh.color}` : veh.kind === 'sportbike' ? `sportbike-${veh.color}` : veh.kind === 'chopper' ? `chopper-${veh.color}` : veh.kind === 'cruisermotorcycle' ? `cruisermotorcycle-${veh.color}` : veh.kind === 'classicrallycar' ? `classicrallycar-${veh.color}` : veh.kind === 'prewarroadster' ? `prewarroadster-${veh.color}` : veh.kind === 'classicmuscleroadster' ? `classicmuscleroadster-${veh.color}` : veh.kind === 'vintageconvertible' ? `vintageconvertible-${veh.color}` : veh.kind === 'vintagecoupe' ? `vintagecoupe-${veh.color}` : veh.kind === 'classicracecar' ? `classicracecar-${veh.color}` : veh.kind === 'classicgt' ? `classicgt-${veh.color}` : veh.kind === 'classicroadster' ? `classicroadster-${veh.color}` : veh.kind === 'turbocoupe' ? `turbocoupe-${veh.color}` : veh.kind === 'widebodycar' ? `widebodycar-${veh.color}` : veh.kind === 'stancecar' ? `stancecar-${veh.color}` : veh.kind === 'rallycar' ? `rallycar-${veh.color}` : veh.kind === 'dragcar' ? `dragcar-${veh.color}` : veh.kind === 'driftcar' ? `driftcar-${veh.color}` : veh.kind === 'streetracer' ? `streetracer-${veh.color}` : veh.kind === 'utecoupe' ? `utecoupe-${veh.color}` : veh.kind === 'twodoorsedan' ? `twodoorsedan-${veh.color}` : veh.kind === 'shootingbrake' ? `shootingbrake-${veh.color}` : veh.kind === 'grandtourer' ? `grandtourer-${veh.color}` : veh.kind === 'liftbackcoupe' ? `liftbackcoupe-${veh.color}` : veh.kind === 'ttopcoupe' ? `ttopcoupe-${veh.color}` : veh.kind === 'fastbackcoupe' ? `fastbackcoupe-${veh.color}` : veh.kind === 'hardtopcoupe' ? `hardtopcoupe-${veh.color}` : veh.kind === 'coronervan' ? `coronervan-${veh.color}` : veh.kind === 'hazmattruck' ? `hazmattruck-${veh.color}` : veh.kind === 'firechiefsuv' ? `firechiefsuv-${veh.color}` : veh.kind === 'policemotorcycle' ? `policemotorcycle-${veh.color}` : veh.kind === 'swattruck' ? `swattruck-${veh.color}` : veh.kind === 'telehandler' ? `telehandler-${veh.color}` : veh.kind === 'backhoe' ? `backhoe-${veh.color}` : veh.kind === 'steamroller' ? `steamroller-${veh.color}` : veh.kind === 'wheelloader' ? `wheelloader-${veh.color}` : veh.kind === 'excavator' ? `excavator-${veh.color}` : veh.kind === 'bulldozer' ? `bulldozer-${veh.color}` : veh.kind === 'cranetruck' ? `cranetruck-${veh.color}` : veh.kind === 'cementmixer' ? `cementmixer-${veh.color}` : veh.kind === 'militarymotorcycle' ? `militarymotorcycle-${veh.color}` : veh.kind === 'missilelauncher' ? `missilelauncher-${veh.color}` : veh.kind === 'militaryambulance' ? `militaryambulance-${veh.color}` : veh.kind === 'tank' ? `tank-${veh.color}` : veh.kind === 'apc' ? `apc-${veh.color}` : veh.kind === 'militaryjeep' ? `militaryjeep-${veh.color}` : veh.kind === 'humvee' ? `humvee-${veh.color}` : veh.kind === 'hotrod' ? `hotrod-${veh.color}` : veh.kind === 'classiccar' ? `classiccar-${veh.color}` : veh.kind === 'lowrider' ? `lowrider-${veh.color}` : veh.kind === 'supercar' ? `supercar-${veh.color}` : veh.kind === 'sportscar' ? `sportscar-${veh.color}` : veh.kind === 'musclecar' ? `musclecar-${veh.color}` : veh.kind === 'coupe' ? `coupe-${veh.color}` : veh.kind === 'convertible' ? `convertible-${veh.color}` : veh.kind === 'wagon' ? `wagon-${veh.color}` : veh.kind === 'hatchback' ? `hatchback-${veh.color}` : veh.kind === 'electricsedan' ? `electricsedan-${veh.color}` : veh.kind === 'sportsedan' ? `sportsedan-${veh.color}` : veh.kind === 'luxurysedan' ? `luxurysedan-${veh.color}` : veh.kind === 'fullsizesedan' ? `fullsizesedan-${veh.color}` : veh.kind === 'compactsedan' ? `compactsedan-${veh.color}` : veh.kind === 'militarytruck' ? `militarytruck-${veh.color}` : veh.kind === 'newsvan' ? `newsvan-${veh.color}` : veh.kind === 'foodtruck' ? `foodtruck-${veh.color}` : veh.kind === 'citybus' ? `citybus-${veh.color}` : veh.kind === 'schoolbus' ? `schoolbus-${veh.color}` : veh.kind === 'deliverytruck' ? `deliverytruck-${veh.color}` : veh.kind === 'mailtruck' ? `mailtruck-${veh.color}` : veh.kind === 'taxi' ? `taxi-${veh.color}` : veh.kind === 'threerowsuv' ? `threerowsuv-${veh.color}` : veh.kind === 'electricsuv' ? `electricsuv-${veh.color}` : veh.kind === 'crossover' ? `crossover-${veh.color}` : veh.kind === 'policesuv' ? `policesuv-${veh.color}` : veh.kind === 'offroadsuv' ? `offroadsuv-${veh.color}` : veh.kind === 'luxurysuv' ? `luxurysuv-${veh.color}` : veh.kind === 'fullsizesuv' ? `fullsizesuv-${veh.color}` : veh.kind === 'midsizesuv' ? `midsizesuv-${veh.color}` : veh.kind === 'compactsuv' ? `compactsuv-${veh.color}` : veh.kind === 'forklift' ? `forklift-${veh.color}` : veh.kind === 'golfcart' ? `golfcart-${veh.color}` : veh.kind === 'limousine' ? `limousine-${veh.color}` : veh.kind === 'hearse' ? `hearse-${veh.color}` : veh.kind === 'armoredtruck' ? `armoredtruck-${veh.color}` : veh.kind === 'buckettruck' ? `buckettruck-${veh.color}` : veh.kind === 'streetsweeper' ? `streetsweeper-${veh.color}` : veh.kind === 'garbagetruck' ? `garbagetruck-${veh.color}` : veh.kind === 'rv' ? `rv-${veh.color}` : veh.kind === 'icecream' ? `icecream-${veh.color}` : veh.kind === 'conversionvan' ? `conversionvan-${veh.color}` : veh.kind === 'minivan' ? `minivan-${veh.color}` : veh.kind === 'passengervan' ? `passengervan-${veh.color}` : veh.kind === 'cargovan' ? `cargovan-${veh.color}` : veh.kind === 'semi' ? `semitractor-${veh.color}` : veh.kind === 'boxtruck' ? `boxtruck-${veh.color}` : veh.kind === 'dumptruck' ? `dumptruck-${veh.color}` : veh.kind === 'towtruck' ? `towtruck-${veh.color}` : veh.kind === 'flatbed' ? `flatbed-${veh.color}` : veh.kind === 'pickupdually' ? `pickupdually-${veh.color}` : veh.kind === 'pickuplong' ? `pickuplong-${veh.color}` : veh.kind === 'pickup' ? `pickup-${veh.color}` : 'car-red');
+          { const [vx0, vy0] = toScreen(veh.x, veh.y); const cull0 = ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') ? 36 : 16) * pxPerM; if (vx0 < -cull0 || vx0 > w + cull0 || vy0 < -cull0 || vy0 > h + cull0) continue; } // v339 cull before sprite decode/draw
+          const carImg = images.get(veh.kind === 'cargohelicopter' ? `cargohelicopter-${veh.color}` : veh.kind === 'tourhelicopter' ? `tourhelicopter-${veh.color}` : veh.kind === 'militaryhelicopter' ? `militaryhelicopter-${veh.color}` : veh.kind === 'medicalhelicopter' ? `medicalhelicopter-${veh.color}` : veh.kind === 'newshelicopter' ? `newshelicopter-${veh.color}` : veh.kind === 'policehelicopter' ? `policehelicopter-${veh.color}` : veh.kind === 'cargoship' ? `cargoship-${veh.color}` : veh.kind === 'tugboat' ? `tugboat-${veh.color}` : veh.kind === 'sailboat' ? `sailboat-${veh.color}` : veh.kind === 'yacht' ? `yacht-${veh.color}` : veh.kind === 'pontoon' ? `pontoon-${veh.color}` : veh.kind === 'speedboat' ? `speedboat-${veh.color}` : veh.kind === 'fishingboat' ? `fishingboat-${veh.color}` : veh.kind === 'rowboat' ? `rowboat-${veh.color}` : veh.kind === 'musclewagon' ? `musclewagon-${veh.color}` : veh.kind === 'sleepersedan' ? `sleepersedan-${veh.color}` : veh.kind === 'gasser' ? `gasser-${veh.color}` : veh.kind === 'prostreet' ? `prostreet-${veh.color}` : veh.kind === 'streetmachine' ? `streetmachine-${veh.color}` : veh.kind === 'hemicoupe' ? `hemicoupe-${veh.color}` : veh.kind === 'bigblockcoupe' ? `bigblockcoupe-${veh.color}` : veh.kind === 'ponycar' ? `ponycar-${veh.color}` : veh.kind === 'mudtruck' ? `mudtruck-${veh.color}` : veh.kind === 'bajatruck' ? `bajatruck-${veh.color}` : veh.kind === 'monstertruck' ? `monstertruck-${veh.color}` : veh.kind === 'rockcrawler' ? `rockcrawler-${veh.color}` : veh.kind === 'offroadtruck' ? `offroadtruck-${veh.color}` : veh.kind === 'dunebuggy' ? `dunebuggy-${veh.color}` : veh.kind === 'sidebyside' ? `sidebyside-${veh.color}` : veh.kind === 'atv' ? `atv-${veh.color}` : veh.kind === 'bicycle' ? `bicycle-${veh.color}` : veh.kind === 'touringbicycle' ? `touringbicycle-${veh.color}` : veh.kind === 'moped' ? `moped-${veh.color}` : veh.kind === 'scooter' ? `scooter-${veh.color}` : veh.kind === 'dirtbike' ? `dirtbike-${veh.color}` : veh.kind === 'sportbike' ? `sportbike-${veh.color}` : veh.kind === 'chopper' ? `chopper-${veh.color}` : veh.kind === 'cruisermotorcycle' ? `cruisermotorcycle-${veh.color}` : veh.kind === 'classicrallycar' ? `classicrallycar-${veh.color}` : veh.kind === 'prewarroadster' ? `prewarroadster-${veh.color}` : veh.kind === 'classicmuscleroadster' ? `classicmuscleroadster-${veh.color}` : veh.kind === 'vintageconvertible' ? `vintageconvertible-${veh.color}` : veh.kind === 'vintagecoupe' ? `vintagecoupe-${veh.color}` : veh.kind === 'classicracecar' ? `classicracecar-${veh.color}` : veh.kind === 'classicgt' ? `classicgt-${veh.color}` : veh.kind === 'classicroadster' ? `classicroadster-${veh.color}` : veh.kind === 'turbocoupe' ? `turbocoupe-${veh.color}` : veh.kind === 'widebodycar' ? `widebodycar-${veh.color}` : veh.kind === 'stancecar' ? `stancecar-${veh.color}` : veh.kind === 'rallycar' ? `rallycar-${veh.color}` : veh.kind === 'dragcar' ? `dragcar-${veh.color}` : veh.kind === 'driftcar' ? `driftcar-${veh.color}` : veh.kind === 'streetracer' ? `streetracer-${veh.color}` : veh.kind === 'utecoupe' ? `utecoupe-${veh.color}` : veh.kind === 'twodoorsedan' ? `twodoorsedan-${veh.color}` : veh.kind === 'shootingbrake' ? `shootingbrake-${veh.color}` : veh.kind === 'grandtourer' ? `grandtourer-${veh.color}` : veh.kind === 'liftbackcoupe' ? `liftbackcoupe-${veh.color}` : veh.kind === 'ttopcoupe' ? `ttopcoupe-${veh.color}` : veh.kind === 'fastbackcoupe' ? `fastbackcoupe-${veh.color}` : veh.kind === 'hardtopcoupe' ? `hardtopcoupe-${veh.color}` : veh.kind === 'coronervan' ? `coronervan-${veh.color}` : veh.kind === 'hazmattruck' ? `hazmattruck-${veh.color}` : veh.kind === 'firechiefsuv' ? `firechiefsuv-${veh.color}` : veh.kind === 'policemotorcycle' ? `policemotorcycle-${veh.color}` : veh.kind === 'swattruck' ? `swattruck-${veh.color}` : veh.kind === 'telehandler' ? `telehandler-${veh.color}` : veh.kind === 'backhoe' ? `backhoe-${veh.color}` : veh.kind === 'steamroller' ? `steamroller-${veh.color}` : veh.kind === 'wheelloader' ? `wheelloader-${veh.color}` : veh.kind === 'excavator' ? `excavator-${veh.color}` : veh.kind === 'bulldozer' ? `bulldozer-${veh.color}` : veh.kind === 'cranetruck' ? `cranetruck-${veh.color}` : veh.kind === 'cementmixer' ? `cementmixer-${veh.color}` : veh.kind === 'militarymotorcycle' ? `militarymotorcycle-${veh.color}` : veh.kind === 'missilelauncher' ? `missilelauncher-${veh.color}` : veh.kind === 'militaryambulance' ? `militaryambulance-${veh.color}` : veh.kind === 'tank' ? `tank-${veh.color}` : veh.kind === 'apc' ? `apc-${veh.color}` : veh.kind === 'militaryjeep' ? `militaryjeep-${veh.color}` : veh.kind === 'humvee' ? `humvee-${veh.color}` : veh.kind === 'hotrod' ? `hotrod-${veh.color}` : veh.kind === 'classiccar' ? `classiccar-${veh.color}` : veh.kind === 'lowrider' ? `lowrider-${veh.color}` : veh.kind === 'supercar' ? `supercar-${veh.color}` : veh.kind === 'sportscar' ? `sportscar-${veh.color}` : veh.kind === 'musclecar' ? `musclecar-${veh.color}` : veh.kind === 'coupe' ? `coupe-${veh.color}` : veh.kind === 'convertible' ? `convertible-${veh.color}` : veh.kind === 'wagon' ? `wagon-${veh.color}` : veh.kind === 'hatchback' ? `hatchback-${veh.color}` : veh.kind === 'electricsedan' ? `electricsedan-${veh.color}` : veh.kind === 'sportsedan' ? `sportsedan-${veh.color}` : veh.kind === 'luxurysedan' ? `luxurysedan-${veh.color}` : veh.kind === 'fullsizesedan' ? `fullsizesedan-${veh.color}` : veh.kind === 'compactsedan' ? `compactsedan-${veh.color}` : veh.kind === 'militarytruck' ? `militarytruck-${veh.color}` : veh.kind === 'newsvan' ? `newsvan-${veh.color}` : veh.kind === 'foodtruck' ? `foodtruck-${veh.color}` : veh.kind === 'citybus' ? `citybus-${veh.color}` : veh.kind === 'schoolbus' ? `schoolbus-${veh.color}` : veh.kind === 'deliverytruck' ? `deliverytruck-${veh.color}` : veh.kind === 'mailtruck' ? `mailtruck-${veh.color}` : veh.kind === 'taxi' ? `taxi-${veh.color}` : veh.kind === 'threerowsuv' ? `threerowsuv-${veh.color}` : veh.kind === 'electricsuv' ? `electricsuv-${veh.color}` : veh.kind === 'crossover' ? `crossover-${veh.color}` : veh.kind === 'policesuv' ? `policesuv-${veh.color}` : veh.kind === 'offroadsuv' ? `offroadsuv-${veh.color}` : veh.kind === 'luxurysuv' ? `luxurysuv-${veh.color}` : veh.kind === 'fullsizesuv' ? `fullsizesuv-${veh.color}` : veh.kind === 'midsizesuv' ? `midsizesuv-${veh.color}` : veh.kind === 'compactsuv' ? `compactsuv-${veh.color}` : veh.kind === 'forklift' ? `forklift-${veh.color}` : veh.kind === 'golfcart' ? `golfcart-${veh.color}` : veh.kind === 'limousine' ? `limousine-${veh.color}` : veh.kind === 'hearse' ? `hearse-${veh.color}` : veh.kind === 'armoredtruck' ? `armoredtruck-${veh.color}` : veh.kind === 'buckettruck' ? `buckettruck-${veh.color}` : veh.kind === 'streetsweeper' ? `streetsweeper-${veh.color}` : veh.kind === 'garbagetruck' ? `garbagetruck-${veh.color}` : veh.kind === 'rv' ? `rv-${veh.color}` : veh.kind === 'icecream' ? `icecream-${veh.color}` : veh.kind === 'conversionvan' ? `conversionvan-${veh.color}` : veh.kind === 'minivan' ? `minivan-${veh.color}` : veh.kind === 'passengervan' ? `passengervan-${veh.color}` : veh.kind === 'cargovan' ? `cargovan-${veh.color}` : veh.kind === 'semi' ? `semitractor-${veh.color}` : veh.kind === 'boxtruck' ? `boxtruck-${veh.color}` : veh.kind === 'dumptruck' ? `dumptruck-${veh.color}` : veh.kind === 'towtruck' ? `towtruck-${veh.color}` : veh.kind === 'flatbed' ? `flatbed-${veh.color}` : veh.kind === 'pickupdually' ? `pickupdually-${veh.color}` : veh.kind === 'pickuplong' ? `pickuplong-${veh.color}` : veh.kind === 'pickup' ? `pickup-${veh.color}` : 'car-red');
           if (!carImg || !carImg.complete) continue;
-          const carLen = (veh.kind === 'cargoship' ? 17.0 : veh.kind === 'tugboat' ? 10.2 : veh.kind === 'sailboat' ? 10.7 : veh.kind === 'yacht' ? 11.8 : veh.kind === 'pontoon' ? 9.0 : veh.kind === 'speedboat' ? 8.2 : veh.kind === 'fishingboat' ? 7.8 : veh.kind === 'rowboat' ? 5.4 : veh.kind === 'musclewagon' ? 6.6 : veh.kind === 'sleepersedan' ? 6.2 : veh.kind === 'gasser' ? 6.4 : veh.kind === 'prostreet' ? 6.6 : veh.kind === 'streetmachine' ? 6.4 : veh.kind === 'hemicoupe' ? 6.4 : veh.kind === 'bigblockcoupe' ? 6.4 : veh.kind === 'ponycar' ? 6.0 : veh.kind === 'mudtruck' ? 9.8 : veh.kind === 'bajatruck' ? 9.0 : veh.kind === 'monstertruck' ? 9.4 : veh.kind === 'rockcrawler' ? 5.6 : veh.kind === 'offroadtruck' ? 8.8 : veh.kind === 'dunebuggy' ? 4.9 : veh.kind === 'sidebyside' ? 5.2 : veh.kind === 'atv' ? 4.0 : veh.kind === 'bicycle' ? 3.6 : veh.kind === 'touringbicycle' ? 3.8 : veh.kind === 'moped' ? 3.6 : veh.kind === 'scooter' ? 3.4 : veh.kind === 'dirtbike' ? 4.1 : veh.kind === 'sportbike' ? 4.0 : veh.kind === 'chopper' ? 4.8 : veh.kind === 'cruisermotorcycle' ? 4.2 : veh.kind === 'classicrallycar' ? 6.3 : veh.kind === 'prewarroadster' ? 6.6 : veh.kind === 'classicmuscleroadster' ? 6.6 : veh.kind === 'vintageconvertible' ? 6.6 : veh.kind === 'vintagecoupe' ? 6.6 : veh.kind === 'classicracecar' ? 6.4 : veh.kind === 'classicgt' ? 6.6 : veh.kind === 'classicroadster' ? 6.0 : veh.kind === 'turbocoupe' ? 6.4 : veh.kind === 'widebodycar' ? 6.6 : veh.kind === 'stancecar' ? 6.6 : veh.kind === 'rallycar' ? 6.2 : veh.kind === 'dragcar' ? 7.4 : veh.kind === 'driftcar' ? 6.4 : veh.kind === 'streetracer' ? 6.3 : veh.kind === 'utecoupe' ? 6.8 : veh.kind === 'twodoorsedan' ? 6.6 : veh.kind === 'shootingbrake' ? 6.9 : veh.kind === 'grandtourer' ? 6.8 : veh.kind === 'liftbackcoupe' ? 6.4 : veh.kind === 'ttopcoupe' ? 6.4 : veh.kind === 'fastbackcoupe' ? 6.4 : veh.kind === 'hardtopcoupe' ? 6.6 : veh.kind === 'coronervan' ? 8.6 : veh.kind === 'hazmattruck' ? 11.4 : veh.kind === 'firechiefsuv' ? 7.3 : veh.kind === 'policemotorcycle' ? 4.0 : veh.kind === 'swattruck' ? 9.6 : veh.kind === 'telehandler' ? 8.8 : veh.kind === 'backhoe' ? 8.8 : veh.kind === 'steamroller' ? 7.5 : veh.kind === 'wheelloader' ? 9.6 : veh.kind === 'excavator' ? 10.8 : veh.kind === 'bulldozer' ? 8.6 : veh.kind === 'cranetruck' ? 11.0 : veh.kind === 'cementmixer' ? 10.6 : veh.kind === 'militarymotorcycle' ? 3.9 : veh.kind === 'missilelauncher' ? 11.0 : veh.kind === 'militaryambulance' ? 10.6 : veh.kind === 'tank' ? 10.6 : veh.kind === 'apc' ? 9.0 : veh.kind === 'militaryjeep' ? 5.2 : veh.kind === 'humvee' ? 6.7 : veh.kind === 'hotrod' ? 6.4 : veh.kind === 'classiccar' ? 6.8 : veh.kind === 'lowrider' ? 6.9 : veh.kind === 'supercar' ? 6.8 : veh.kind === 'sportscar' ? 6.4 : veh.kind === 'musclecar' ? 6.6 : veh.kind === 'coupe' ? 6.4 : veh.kind === 'convertible' ? 6.4 : veh.kind === 'wagon' ? 6.4 : veh.kind === 'hatchback' ? 5.5 : veh.kind === 'electricsedan' ? 6.5 : veh.kind === 'sportsedan' ? 6.5 : veh.kind === 'luxurysedan' ? 6.6 : veh.kind === 'fullsizesedan' ? 6.8 : veh.kind === 'compactsedan' ? 5.6 : veh.kind === 'foodtruck' ? 9.6 : veh.kind === 'citybus' ? 13.1 : veh.kind === 'schoolbus' ? 12.8 : veh.kind === 'deliverytruck' ? 8.6 : veh.kind === 'mailtruck' ? 7.6 : veh.kind === 'taxi' ? 6.4 : veh.kind === 'threerowsuv' ? 7.2 : veh.kind === 'electricsuv' ? 6.8 : veh.kind === 'crossover' ? 6.8 : veh.kind === 'policesuv' ? 7.3 : veh.kind === 'offroadsuv' ? 6.7 : veh.kind === 'luxurysuv' ? 7.0 : veh.kind === 'fullsizesuv' ? 7.3 : veh.kind === 'midsizesuv' ? 6.8 : veh.kind === 'compactsuv' ? 6.9 : veh.kind === 'forklift' ? 5.7 : veh.kind === 'golfcart' ? 9.4 : (veh.kind === 'cargovan' || veh.kind === 'passengervan' || veh.kind === 'minivan' || veh.kind === 'conversionvan' || veh.kind === 'icecream' || veh.kind === 'newsvan') ? 10.6 : veh.kind === 'semi' ? 10.6 : veh.kind === 'limousine' || veh.kind === 'hearse' || veh.kind === 'armoredtruck' || veh.kind === 'buckettruck' || veh.kind === 'streetsweeper' || veh.kind === 'garbagetruck' || veh.kind === 'militarytruck' || veh.kind === 'rv' || veh.kind === 'flatbed' || veh.kind === 'towtruck' || veh.kind === 'dumptruck' || veh.kind === 'boxtruck' ? 10.6 : veh.kind === 'pickuplong' || veh.kind === 'pickupdually' ? 10.1 : veh.kind === 'pickup' ? 7.8 : 6.4) * pxPerM; // v307 golf cart scaled up: canvas 9.4m, visible ~4.4m (240/512), close to sedan 5.1m but clearly smaller; v306 design unchanged // v283 flatbed 9.8m visible (474/512), v284 tow 8.3m (400/512), v285 dump 8.5m (410/512), v286 box 8.6m (414/512), v288 cargo van 7.2m visible (348/512) same scale, long/dually 8.9m (451/512)
+          const carLen = (veh.kind === 'cargohelicopter' ? 15.2 : veh.kind === 'tourhelicopter' ? 13.0 : veh.kind === 'militaryhelicopter' ? 14.2 : veh.kind === 'medicalhelicopter' ? 13.0 : veh.kind === 'newshelicopter' ? 12.6 : veh.kind === 'policehelicopter' ? 13.4 : veh.kind === 'cargoship' ? 17.0 : veh.kind === 'tugboat' ? 10.2 : veh.kind === 'sailboat' ? 10.7 : veh.kind === 'yacht' ? 11.8 : veh.kind === 'pontoon' ? 9.0 : veh.kind === 'speedboat' ? 8.2 : veh.kind === 'fishingboat' ? 7.8 : veh.kind === 'rowboat' ? 5.4 : veh.kind === 'musclewagon' ? 6.6 : veh.kind === 'sleepersedan' ? 6.2 : veh.kind === 'gasser' ? 6.4 : veh.kind === 'prostreet' ? 6.6 : veh.kind === 'streetmachine' ? 6.4 : veh.kind === 'hemicoupe' ? 6.4 : veh.kind === 'bigblockcoupe' ? 6.4 : veh.kind === 'ponycar' ? 6.0 : veh.kind === 'mudtruck' ? 9.8 : veh.kind === 'bajatruck' ? 9.0 : veh.kind === 'monstertruck' ? 9.4 : veh.kind === 'rockcrawler' ? 5.6 : veh.kind === 'offroadtruck' ? 8.8 : veh.kind === 'dunebuggy' ? 4.9 : veh.kind === 'sidebyside' ? 5.2 : veh.kind === 'atv' ? 4.0 : veh.kind === 'bicycle' ? 3.6 : veh.kind === 'touringbicycle' ? 3.8 : veh.kind === 'moped' ? 3.6 : veh.kind === 'scooter' ? 3.4 : veh.kind === 'dirtbike' ? 4.1 : veh.kind === 'sportbike' ? 4.0 : veh.kind === 'chopper' ? 4.8 : veh.kind === 'cruisermotorcycle' ? 4.2 : veh.kind === 'classicrallycar' ? 6.3 : veh.kind === 'prewarroadster' ? 6.6 : veh.kind === 'classicmuscleroadster' ? 6.6 : veh.kind === 'vintageconvertible' ? 6.6 : veh.kind === 'vintagecoupe' ? 6.6 : veh.kind === 'classicracecar' ? 6.4 : veh.kind === 'classicgt' ? 6.6 : veh.kind === 'classicroadster' ? 6.0 : veh.kind === 'turbocoupe' ? 6.4 : veh.kind === 'widebodycar' ? 6.6 : veh.kind === 'stancecar' ? 6.6 : veh.kind === 'rallycar' ? 6.2 : veh.kind === 'dragcar' ? 7.4 : veh.kind === 'driftcar' ? 6.4 : veh.kind === 'streetracer' ? 6.3 : veh.kind === 'utecoupe' ? 6.8 : veh.kind === 'twodoorsedan' ? 6.6 : veh.kind === 'shootingbrake' ? 6.9 : veh.kind === 'grandtourer' ? 6.8 : veh.kind === 'liftbackcoupe' ? 6.4 : veh.kind === 'ttopcoupe' ? 6.4 : veh.kind === 'fastbackcoupe' ? 6.4 : veh.kind === 'hardtopcoupe' ? 6.6 : veh.kind === 'coronervan' ? 8.6 : veh.kind === 'hazmattruck' ? 11.4 : veh.kind === 'firechiefsuv' ? 7.3 : veh.kind === 'policemotorcycle' ? 4.0 : veh.kind === 'swattruck' ? 9.6 : veh.kind === 'telehandler' ? 8.8 : veh.kind === 'backhoe' ? 8.8 : veh.kind === 'steamroller' ? 7.5 : veh.kind === 'wheelloader' ? 9.6 : veh.kind === 'excavator' ? 10.8 : veh.kind === 'bulldozer' ? 8.6 : veh.kind === 'cranetruck' ? 11.0 : veh.kind === 'cementmixer' ? 10.6 : veh.kind === 'militarymotorcycle' ? 3.9 : veh.kind === 'missilelauncher' ? 11.0 : veh.kind === 'militaryambulance' ? 10.6 : veh.kind === 'tank' ? 10.6 : veh.kind === 'apc' ? 9.0 : veh.kind === 'militaryjeep' ? 5.2 : veh.kind === 'humvee' ? 6.7 : veh.kind === 'hotrod' ? 6.4 : veh.kind === 'classiccar' ? 6.8 : veh.kind === 'lowrider' ? 6.9 : veh.kind === 'supercar' ? 6.8 : veh.kind === 'sportscar' ? 6.4 : veh.kind === 'musclecar' ? 6.6 : veh.kind === 'coupe' ? 6.4 : veh.kind === 'convertible' ? 6.4 : veh.kind === 'wagon' ? 6.4 : veh.kind === 'hatchback' ? 5.5 : veh.kind === 'electricsedan' ? 6.5 : veh.kind === 'sportsedan' ? 6.5 : veh.kind === 'luxurysedan' ? 6.6 : veh.kind === 'fullsizesedan' ? 6.8 : veh.kind === 'compactsedan' ? 5.6 : veh.kind === 'foodtruck' ? 9.6 : veh.kind === 'citybus' ? 13.1 : veh.kind === 'schoolbus' ? 12.8 : veh.kind === 'deliverytruck' ? 8.6 : veh.kind === 'mailtruck' ? 7.6 : veh.kind === 'taxi' ? 6.4 : veh.kind === 'threerowsuv' ? 7.2 : veh.kind === 'electricsuv' ? 6.8 : veh.kind === 'crossover' ? 6.8 : veh.kind === 'policesuv' ? 7.3 : veh.kind === 'offroadsuv' ? 6.7 : veh.kind === 'luxurysuv' ? 7.0 : veh.kind === 'fullsizesuv' ? 7.3 : veh.kind === 'midsizesuv' ? 6.8 : veh.kind === 'compactsuv' ? 6.9 : veh.kind === 'forklift' ? 5.7 : veh.kind === 'golfcart' ? 9.4 : (veh.kind === 'cargovan' || veh.kind === 'passengervan' || veh.kind === 'minivan' || veh.kind === 'conversionvan' || veh.kind === 'icecream' || veh.kind === 'newsvan') ? 10.6 : veh.kind === 'semi' ? 10.6 : veh.kind === 'limousine' || veh.kind === 'hearse' || veh.kind === 'armoredtruck' || veh.kind === 'buckettruck' || veh.kind === 'streetsweeper' || veh.kind === 'garbagetruck' || veh.kind === 'militarytruck' || veh.kind === 'rv' || veh.kind === 'flatbed' || veh.kind === 'towtruck' || veh.kind === 'dumptruck' || veh.kind === 'boxtruck' ? 10.6 : veh.kind === 'pickuplong' || veh.kind === 'pickupdually' ? 10.1 : veh.kind === 'pickup' ? 7.8 : 6.4) * pxPerM; // v307 golf cart scaled up: canvas 9.4m, visible ~4.4m (240/512), close to sedan 5.1m but clearly smaller; v306 design unchanged // v283 flatbed 9.8m visible (474/512), v284 tow 8.3m (400/512), v285 dump 8.5m (410/512), v286 box 8.6m (414/512), v288 cargo van 7.2m visible (348/512) same scale, long/dually 8.9m (451/512)
           const nowCar = performance.now();
           const wrecked = !!veh.explodedAt;
           const [carSx, carSy] = toScreen(veh.x, veh.y);
           const cullM = veh.kind === 'semi' ? carLen * 2.4 : carLen; if (carSx < -cullM || carSx > w + cullM || carSy < -cullM || carSy > h + cullM) continue;
           if (wrecked) { // scorch mark + blown-off debris around it
             ctx.fillStyle = 'rgba(12,10,9,0.38)';
-            ctx.beginPath(); ctx.ellipse(carSx, carSy + carLen * 0.06, carLen * 0.66, carLen * 0.44, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(carSx, carSy - (veh.alt || 0) * pxPerM * 0.55 + carLen * 0.06, carLen * 0.66, carLen * 0.44, 0, 0, Math.PI * 2); ctx.fill(); // v452 scorch on the crash surface
             for (let di = 0; di < 10; di++) {
               const da = di * 2.399 + 0.7, dd = carLen * (0.44 + (di % 4) * 0.14);
               ctx.fillStyle = di % 3 ? 'rgba(28,25,23,0.95)' : 'rgba(72,66,60,0.95)';
-              ctx.save(); ctx.translate(carSx + Math.cos(da) * dd, carSy + Math.sin(da) * dd * 0.62); ctx.rotate(da);
+              ctx.save(); ctx.translate(carSx + Math.cos(da) * dd, carSy - (veh.alt || 0) * pxPerM * 0.55 + Math.sin(da) * dd * 0.62); ctx.rotate(da);
               ctx.fillRect(-carLen * 0.06, -carLen * 0.03, carLen * 0.12, carLen * 0.06); ctx.restore();
             }
           }
@@ -3709,12 +4072,23 @@ export const StreetBoard: React.FC = () => {
               ctx.restore();
             }
           }
+          if ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') && !veh.driving && (veh.alt || 0) > 0) {
+            const sup = surfaceAt(veh.x, veh.y, veh); veh.surfaceAlt = sup.h; // v452 parked on roof/vehicle: settles if support goes
+            if ((veh.alt || 0) > sup.h + 0.02) veh.alt = Math.max(sup.h, (veh.alt || 0) - 0.18);
+          }
+          const heliAlt = (veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') ? (veh.alt || 0) : 0;
+          if ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') && !wrecked) { // v452 shadow on the surface below it (ground/roof/vehicle), body rises
+            const clear = Math.max(0, heliAlt - (veh.surfaceAlt || 0));
+            ctx.fillStyle = `rgba(10,14,20,${Math.max(0.07, 0.30 - clear * 0.007).toFixed(3)})`;
+            ctx.beginPath(); ctx.ellipse(carSx + clear * pxPerM * 0.38, carSy - (veh.surfaceAlt || 0) * pxPerM * 0.55 + clear * pxPerM * 0.20, carLen * (0.40 + clear * 0.010), carLen * (0.17 + clear * 0.005), -veh.angle, 0, Math.PI * 2); ctx.fill();
+          }
           ctx.save();
-          ctx.translate(carSx + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.sin(nowCar / 16) * 3.2 : 0), carSy + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.cos(nowCar / 19) * 2.4 : 0) + (veh.kind === 'lowrider' && veh.driving && Math.abs(veh.speed) > 1 && Math.abs(veh.speed) < 14 ? -Math.abs(Math.sin(nowCar / 190)) * 2.5 : 0)); // v345 hydraulics bob cruising slow, parked low
+          ctx.translate(carSx + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.sin(nowCar / 16) * 3.2 : 0), carSy + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.cos(nowCar / 19) * 2.4 : 0) + (veh.kind === 'lowrider' && veh.driving && Math.abs(veh.speed) > 1 && Math.abs(veh.speed) < 14 ? -Math.abs(Math.sin(nowCar / 190)) * 2.5 : 0) - heliAlt * pxPerM * 0.55); // v345 hydraulics bob; v447 heli body rises with altitude
+          if (heliAlt > 0) { const hs = 1 + heliAlt * 0.010; ctx.scale(hs, hs); } // closer to camera when high
           ctx.rotate(-veh.angle + (wrecked ? 0.18 : 0));
           if ((veh.kind === 'militarymotorcycle' || veh.kind === 'policemotorcycle' || veh.kind === 'cruisermotorcycle' || veh.kind === 'chopper' || veh.kind === 'sportbike' || veh.kind === 'dirtbike' || veh.kind === 'scooter' || veh.kind === 'moped' || veh.kind === 'touringbicycle' || veh.kind === 'bicycle') && !wrecked) { const leanAmt = veh.driving ? (veh.lean || 0) : 0.22; ctx.translate(0, leanAmt * carLen * 0.07); ctx.scale(1, 1 - Math.abs(leanAmt) * 0.10); } // v356 lean into turns; parked leans on kickstand
           if (wrecked) { const bounce = Math.max(0, 1 - (nowCar - veh.explodedAt) / 550); ctx.scale(1 + Math.sin(bounce * Math.PI) * 0.10, 0.90); } // blown crooked + squashed, hops at the blast
-          const shadowLen = veh.kind === 'cargoship' ? carLen * 0.86 : veh.kind === 'tugboat' ? carLen * 0.86 : veh.kind === 'sailboat' ? carLen * 0.86 : veh.kind === 'yacht' ? carLen * 0.86 : veh.kind === 'pontoon' ? carLen * 0.86 : veh.kind === 'speedboat' ? carLen * 0.86 : veh.kind === 'fishingboat' ? carLen * 0.86 : veh.kind === 'rowboat' ? carLen * 0.86 : veh.kind === 'musclewagon' ? carLen * 0.86 : veh.kind === 'sleepersedan' ? carLen * 0.86 : veh.kind === 'gasser' ? carLen * 0.86 : veh.kind === 'prostreet' ? carLen * 0.86 : veh.kind === 'streetmachine' ? carLen * 0.86 : veh.kind === 'hemicoupe' ? carLen * 0.86 : veh.kind === 'bigblockcoupe' ? carLen * 0.86 : veh.kind === 'ponycar' ? carLen * 0.85 : veh.kind === 'mudtruck' ? carLen * 0.88 : veh.kind === 'bajatruck' ? carLen * 0.88 : veh.kind === 'monstertruck' ? carLen * 0.88 : veh.kind === 'rockcrawler' ? carLen * 0.88 : veh.kind === 'offroadtruck' ? carLen * 0.88 : veh.kind === 'dunebuggy' ? carLen * 0.88 : veh.kind === 'sidebyside' ? carLen * 0.88 : veh.kind === 'atv' ? carLen * 0.88 : veh.kind === 'bicycle' ? carLen * 0.80 : veh.kind === 'touringbicycle' ? carLen * 0.82 : veh.kind === 'moped' ? carLen * 0.80 : veh.kind === 'scooter' ? carLen * 0.80 : veh.kind === 'dirtbike' ? carLen * 0.80 : veh.kind === 'sportbike' ? carLen * 0.78 : veh.kind === 'chopper' ? carLen * 0.80 : veh.kind === 'cruisermotorcycle' ? carLen * 0.80 : veh.kind === 'classicrallycar' ? carLen * 0.86 : veh.kind === 'prewarroadster' ? carLen * 0.86 : veh.kind === 'classicmuscleroadster' ? carLen * 0.86 : veh.kind === 'vintageconvertible' ? carLen * 0.86 : veh.kind === 'vintagecoupe' ? carLen * 0.86 : veh.kind === 'classicracecar' ? carLen * 0.86 : veh.kind === 'classicgt' ? carLen * 0.86 : veh.kind === 'classicroadster' ? carLen * 0.86 : veh.kind === 'turbocoupe' ? carLen * 0.86 : veh.kind === 'widebodycar' ? carLen * 0.86 : veh.kind === 'stancecar' ? carLen * 0.86 : veh.kind === 'rallycar' ? carLen * 0.86 : veh.kind === 'dragcar' ? carLen * 0.86 : veh.kind === 'driftcar' ? carLen * 0.86 : veh.kind === 'streetracer' ? carLen * 0.86 : veh.kind === 'utecoupe' ? carLen * 0.86 : veh.kind === 'twodoorsedan' ? carLen * 0.86 : veh.kind === 'shootingbrake' ? carLen * 0.86 : veh.kind === 'grandtourer' ? carLen * 0.86 : veh.kind === 'liftbackcoupe' ? carLen * 0.86 : veh.kind === 'ttopcoupe' ? carLen * 0.86 : veh.kind === 'fastbackcoupe' ? carLen * 0.86 : veh.kind === 'hardtopcoupe' ? carLen * 0.86 : veh.kind === 'coronervan' ? carLen * 0.86 : veh.kind === 'hazmattruck' ? carLen * 0.86 : veh.kind === 'firechiefsuv' ? carLen * 0.92 : veh.kind === 'policemotorcycle' ? carLen * 0.78 : veh.kind === 'swattruck' ? carLen * 0.85 : veh.kind === 'telehandler' ? carLen * 0.86 : veh.kind === 'backhoe' ? carLen * 0.86 : veh.kind === 'steamroller' ? carLen * 0.86 : veh.kind === 'wheelloader' ? carLen * 0.86 : veh.kind === 'excavator' ? carLen * 0.86 : veh.kind === 'bulldozer' ? carLen * 0.86 : veh.kind === 'cranetruck' ? carLen * 0.84 : veh.kind === 'cementmixer' ? carLen * 0.82 : veh.kind === 'militarymotorcycle' ? carLen * 0.78 : veh.kind === 'missilelauncher' ? carLen * 0.82 : veh.kind === 'militaryambulance' ? carLen * 0.82 : veh.kind === 'tank' ? carLen * 0.80 : veh.kind === 'apc' ? carLen * 0.84 : veh.kind === 'militaryjeep' ? carLen * 0.74 : veh.kind === 'humvee' ? carLen * 0.84 : veh.kind === 'hotrod' ? carLen * 0.83 : veh.kind === 'classiccar' ? carLen * 0.86 : veh.kind === 'lowrider' ? carLen * 0.86 : veh.kind === 'supercar' ? carLen * 0.90 : veh.kind === 'sportscar' ? carLen * 0.84 : veh.kind === 'musclecar' ? carLen * 0.86 : veh.kind === 'coupe' ? carLen * 0.82 : veh.kind === 'convertible' ? carLen * 0.83 : veh.kind === 'wagon' ? carLen * 0.84 : veh.kind === 'hatchback' ? carLen * 0.80 : veh.kind === 'electricsedan' ? carLen * 0.83 : veh.kind === 'sportsedan' ? carLen * 0.83 : veh.kind === 'luxurysedan' ? carLen * 0.83 : veh.kind === 'fullsizesedan' ? carLen * 0.84 : veh.kind === 'compactsedan' ? carLen * 0.80 : veh.kind === 'militarytruck' ? carLen * 0.82 : veh.kind === 'newsvan' ? carLen * 0.68 : veh.kind === 'foodtruck' ? carLen * 0.82 : veh.kind === 'citybus' ? carLen * 0.91 : veh.kind === 'schoolbus' ? carLen * 0.90 : veh.kind === 'deliverytruck' ? carLen * 0.76 : veh.kind === 'mailtruck' ? carLen * 0.74 : veh.kind === 'taxi' ? carLen * 0.80 : veh.kind === 'threerowsuv' ? carLen * 0.90 : veh.kind === 'electricsuv' ? carLen * 0.84 : veh.kind === 'crossover' ? carLen * 0.80 : veh.kind === 'policesuv' ? carLen * 0.92 : veh.kind === 'offroadsuv' ? carLen * 0.88 : veh.kind === 'luxurysuv' ? carLen * 0.90 : veh.kind === 'fullsizesuv' ? carLen * 0.92 : veh.kind === 'midsizesuv' ? carLen * 0.90 : veh.kind === 'compactsuv' ? carLen * 0.82 : veh.kind === 'golfcart' ? carLen * 0.47 : veh.kind === 'forklift' ? carLen * 0.70 : carLen; // v306 cart sprite 240/512 of canvas
+          const shadowLen = (veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') ? 0 : veh.kind === 'cargoship' ? carLen * 0.86 : veh.kind === 'tugboat' ? carLen * 0.86 : veh.kind === 'sailboat' ? carLen * 0.86 : veh.kind === 'yacht' ? carLen * 0.86 : veh.kind === 'pontoon' ? carLen * 0.86 : veh.kind === 'speedboat' ? carLen * 0.86 : veh.kind === 'fishingboat' ? carLen * 0.86 : veh.kind === 'rowboat' ? carLen * 0.86 : veh.kind === 'musclewagon' ? carLen * 0.86 : veh.kind === 'sleepersedan' ? carLen * 0.86 : veh.kind === 'gasser' ? carLen * 0.86 : veh.kind === 'prostreet' ? carLen * 0.86 : veh.kind === 'streetmachine' ? carLen * 0.86 : veh.kind === 'hemicoupe' ? carLen * 0.86 : veh.kind === 'bigblockcoupe' ? carLen * 0.86 : veh.kind === 'ponycar' ? carLen * 0.85 : veh.kind === 'mudtruck' ? carLen * 0.88 : veh.kind === 'bajatruck' ? carLen * 0.88 : veh.kind === 'monstertruck' ? carLen * 0.88 : veh.kind === 'rockcrawler' ? carLen * 0.88 : veh.kind === 'offroadtruck' ? carLen * 0.88 : veh.kind === 'dunebuggy' ? carLen * 0.88 : veh.kind === 'sidebyside' ? carLen * 0.88 : veh.kind === 'atv' ? carLen * 0.88 : veh.kind === 'bicycle' ? carLen * 0.80 : veh.kind === 'touringbicycle' ? carLen * 0.82 : veh.kind === 'moped' ? carLen * 0.80 : veh.kind === 'scooter' ? carLen * 0.80 : veh.kind === 'dirtbike' ? carLen * 0.80 : veh.kind === 'sportbike' ? carLen * 0.78 : veh.kind === 'chopper' ? carLen * 0.80 : veh.kind === 'cruisermotorcycle' ? carLen * 0.80 : veh.kind === 'classicrallycar' ? carLen * 0.86 : veh.kind === 'prewarroadster' ? carLen * 0.86 : veh.kind === 'classicmuscleroadster' ? carLen * 0.86 : veh.kind === 'vintageconvertible' ? carLen * 0.86 : veh.kind === 'vintagecoupe' ? carLen * 0.86 : veh.kind === 'classicracecar' ? carLen * 0.86 : veh.kind === 'classicgt' ? carLen * 0.86 : veh.kind === 'classicroadster' ? carLen * 0.86 : veh.kind === 'turbocoupe' ? carLen * 0.86 : veh.kind === 'widebodycar' ? carLen * 0.86 : veh.kind === 'stancecar' ? carLen * 0.86 : veh.kind === 'rallycar' ? carLen * 0.86 : veh.kind === 'dragcar' ? carLen * 0.86 : veh.kind === 'driftcar' ? carLen * 0.86 : veh.kind === 'streetracer' ? carLen * 0.86 : veh.kind === 'utecoupe' ? carLen * 0.86 : veh.kind === 'twodoorsedan' ? carLen * 0.86 : veh.kind === 'shootingbrake' ? carLen * 0.86 : veh.kind === 'grandtourer' ? carLen * 0.86 : veh.kind === 'liftbackcoupe' ? carLen * 0.86 : veh.kind === 'ttopcoupe' ? carLen * 0.86 : veh.kind === 'fastbackcoupe' ? carLen * 0.86 : veh.kind === 'hardtopcoupe' ? carLen * 0.86 : veh.kind === 'coronervan' ? carLen * 0.86 : veh.kind === 'hazmattruck' ? carLen * 0.86 : veh.kind === 'firechiefsuv' ? carLen * 0.92 : veh.kind === 'policemotorcycle' ? carLen * 0.78 : veh.kind === 'swattruck' ? carLen * 0.85 : veh.kind === 'telehandler' ? carLen * 0.86 : veh.kind === 'backhoe' ? carLen * 0.86 : veh.kind === 'steamroller' ? carLen * 0.86 : veh.kind === 'wheelloader' ? carLen * 0.86 : veh.kind === 'excavator' ? carLen * 0.86 : veh.kind === 'bulldozer' ? carLen * 0.86 : veh.kind === 'cranetruck' ? carLen * 0.84 : veh.kind === 'cementmixer' ? carLen * 0.82 : veh.kind === 'militarymotorcycle' ? carLen * 0.78 : veh.kind === 'missilelauncher' ? carLen * 0.82 : veh.kind === 'militaryambulance' ? carLen * 0.82 : veh.kind === 'tank' ? carLen * 0.80 : veh.kind === 'apc' ? carLen * 0.84 : veh.kind === 'militaryjeep' ? carLen * 0.74 : veh.kind === 'humvee' ? carLen * 0.84 : veh.kind === 'hotrod' ? carLen * 0.83 : veh.kind === 'classiccar' ? carLen * 0.86 : veh.kind === 'lowrider' ? carLen * 0.86 : veh.kind === 'supercar' ? carLen * 0.90 : veh.kind === 'sportscar' ? carLen * 0.84 : veh.kind === 'musclecar' ? carLen * 0.86 : veh.kind === 'coupe' ? carLen * 0.82 : veh.kind === 'convertible' ? carLen * 0.83 : veh.kind === 'wagon' ? carLen * 0.84 : veh.kind === 'hatchback' ? carLen * 0.80 : veh.kind === 'electricsedan' ? carLen * 0.83 : veh.kind === 'sportsedan' ? carLen * 0.83 : veh.kind === 'luxurysedan' ? carLen * 0.83 : veh.kind === 'fullsizesedan' ? carLen * 0.84 : veh.kind === 'compactsedan' ? carLen * 0.80 : veh.kind === 'militarytruck' ? carLen * 0.82 : veh.kind === 'newsvan' ? carLen * 0.68 : veh.kind === 'foodtruck' ? carLen * 0.82 : veh.kind === 'citybus' ? carLen * 0.91 : veh.kind === 'schoolbus' ? carLen * 0.90 : veh.kind === 'deliverytruck' ? carLen * 0.76 : veh.kind === 'mailtruck' ? carLen * 0.74 : veh.kind === 'taxi' ? carLen * 0.80 : veh.kind === 'threerowsuv' ? carLen * 0.90 : veh.kind === 'electricsuv' ? carLen * 0.84 : veh.kind === 'crossover' ? carLen * 0.80 : veh.kind === 'policesuv' ? carLen * 0.92 : veh.kind === 'offroadsuv' ? carLen * 0.88 : veh.kind === 'luxurysuv' ? carLen * 0.90 : veh.kind === 'fullsizesuv' ? carLen * 0.92 : veh.kind === 'midsizesuv' ? carLen * 0.90 : veh.kind === 'compactsuv' ? carLen * 0.82 : veh.kind === 'golfcart' ? carLen * 0.47 : veh.kind === 'forklift' ? carLen * 0.70 : carLen; // v306 cart sprite 240/512 of canvas
           if (!wrecked && veh.kind === 'streetracer') { // v380 neon underglow, pulsing cyan/magenta by body color
             const pulse = 0.75 + 0.25 * Math.sin(nowCar / 260);
             const neonCol = (veh.color === 'orange' || veh.color === 'pink') ? '255,30,200' : '0,230,255';
@@ -3737,6 +4111,43 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); ctx.ellipse(4, 6, shadowLen / 2, shadowLen / 4.4, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(wrecked ? wreckSprite(carImg) : carImg, -carLen / 2, -carLen / 2, carLen, carLen);
           if (carImg.naturalWidth > 0) drawnVehicles.add(veh); // v341
+          if (!wrecked && (veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter')) { // v447-v451 spinning main rotor + tail blur + strobes
+            const hubX = carLen * (veh.kind === 'newshelicopter' ? 0.118 : veh.kind === 'medicalhelicopter' ? 0.127 : veh.kind === 'militaryhelicopter' ? 0.170 : veh.kind === 'tourhelicopter' ? 0.143 : veh.kind === 'cargohelicopter' ? 0.147 : 0.137), rotorR = carLen * 0.41;
+            const spin = veh.driving ? nowCar * 0.045 : nowCar * 0.0009; // fast in flight, slow idle parked
+            ctx.fillStyle = veh.driving ? 'rgba(25,25,32,0.06)' : 'rgba(25,25,32,0.02)';
+            ctx.beginPath(); ctx.ellipse(hubX, 0, rotorR, rotorR * 0.96, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.lineCap = 'round';
+            const bladeCount = veh.kind === 'newshelicopter' ? 2 : veh.kind === 'tourhelicopter' ? 3 : veh.kind === 'cargohelicopter' ? 5 : 4; // v448 news 2-blade, v453 tour 3-blade, v454 cargo 5-blade
+            for (let bi = 0; bi < bladeCount; bi++) {
+              const ba = spin + bi * Math.PI * 2 / bladeCount;
+              const bx2 = hubX + Math.cos(ba) * rotorR, by2 = Math.sin(ba) * rotorR * 0.96;
+              ctx.strokeStyle = 'rgba(16,16,20,0.88)'; ctx.lineWidth = Math.max(2, carLen * 0.020);
+              ctx.beginPath(); ctx.moveTo(hubX, 0); ctx.lineTo(bx2, by2); ctx.stroke();
+              ctx.strokeStyle = 'rgba(250,200,30,0.95)'; ctx.lineWidth = Math.max(2, carLen * 0.023);
+              ctx.beginPath(); ctx.moveTo(hubX + Math.cos(ba) * rotorR * 0.87, Math.sin(ba) * rotorR * 0.84); ctx.lineTo(bx2, by2); ctx.stroke();
+            }
+            ctx.fillStyle = '#2c3038'; ctx.beginPath(); ctx.arc(hubX, 0, Math.max(2.5, carLen * 0.028), 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = 'rgba(20,20,26,0.35)'; // tail rotor blur
+            ctx.beginPath(); ctx.ellipse(-carLen * 0.405, 0, carLen * 0.018, carLen * 0.075, 0, 0, Math.PI * 2); ctx.fill();
+            if (veh.driving) { // police red/blue strobes; news white strobes
+              const phase = Math.floor(nowCar / 180) % 2 === 0;
+              const strobes = veh.kind === 'newshelicopter' ? [[-0.105, '255,255,255', phase], [0.105, '255,255,255', !phase]] : veh.kind === 'medicalhelicopter' ? [[-0.115, '255,40,40', phase], [0.115, '255,255,255', !phase]] : veh.kind === 'militaryhelicopter' ? [[-0.125, '255,40,40', phase], [0.125, '40,230,90', !phase]] : veh.kind === 'cargohelicopter' ? [[-0.13, '255,170,0', phase], [0.13, '255,255,255', !phase]] : veh.kind === 'tourhelicopter' ? [[-0.12, '255,210,40', phase], [0.12, '255,255,255', !phase]] : [[-0.115, '255,40,40', phase], [0.115, '40,80,255', !phase]]; // v449 medical red/white
+              for (const [ly, col, on] of strobes as any[]) {
+                ctx.fillStyle = `rgba(${col},${on ? 0.95 : 0.25})`;
+                ctx.beginPath(); ctx.arc(carLen * 0.26, carLen * ly, Math.max(2.5, carLen * 0.024), 0, Math.PI * 2); ctx.fill();
+                if (on) { ctx.fillStyle = `rgba(${col},0.15)`; ctx.beginPath(); ctx.ellipse(carLen * 0.26, carLen * ly, carLen * 0.13, carLen * 0.10, 0, 0, Math.PI * 2); ctx.fill(); }
+              }
+              const hr = timeRef.current.h; // night searchlight cone ahead-down
+              if (veh.kind === 'policehelicopter' && heliAlt > 3 && (hr >= 18.5 || hr < 6)) { // searchlight police only
+                const grd = ctx.createLinearGradient(carLen * 0.36, 0, carLen * 1.05, carLen * 0.30);
+                grd.addColorStop(0, 'rgba(255,244,190,0.34)'); grd.addColorStop(1, 'rgba(255,244,190,0.02)');
+                ctx.fillStyle = grd;
+                ctx.beginPath(); ctx.moveTo(carLen * 0.36, 0); ctx.lineTo(carLen * 1.05, carLen * 0.08); ctx.lineTo(carLen * 1.05, carLen * 0.52); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = 'rgba(255,244,190,0.20)';
+                ctx.beginPath(); ctx.ellipse(carLen * 1.05, carLen * 0.30, carLen * 0.20, carLen * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+              }
+            }
+          }
           if (!wrecked && (veh.kind === 'rowboat' || veh.kind === 'fishingboat' || veh.kind === 'speedboat' || veh.kind === 'pontoon' || veh.kind === 'yacht' || veh.kind === 'sailboat' || veh.kind === 'tugboat' || veh.kind === 'cargoship') && veh.driving && Math.abs(veh.speed) > 1) { // v422 wake ripples behind the stern
             ctx.strokeStyle = 'rgba(220,240,255,0.55)'; ctx.lineWidth = Math.max(1.5, carLen * 0.02);
             for (let wi = 0; wi < 3; wi++) { const wp = ((nowCar / 700) + wi / 3) % 1; ctx.globalAlpha = 0.55 * (1 - wp); ctx.beginPath(); ctx.ellipse(-carLen * (0.42 + wp * 0.35), 0, carLen * (0.10 + wp * 0.16), carLen * (0.16 + wp * 0.30), 0, 0, Math.PI * 2); ctx.stroke(); }
@@ -3893,7 +4304,7 @@ export const StreetBoard: React.FC = () => {
               if (on) { ctx.fillStyle = `rgba(${col},0.15)`; ctx.beginPath(); ctx.ellipse(carLen * lx, carLen * ly, carLen * 0.14, carLen * 0.11, 0, 0, Math.PI * 2); ctx.fill(); }
             }
           }
-          if (!wrecked && veh.kind !== 'rowboat' && veh.kind !== 'fishingboat' && veh.kind !== 'speedboat' && veh.kind !== 'pontoon' && veh.kind !== 'yacht' && veh.kind !== 'sailboat' && veh.kind !== 'tugboat' && veh.kind !== 'cargoship' && veh.kind !== 'golfcart' && veh.kind !== 'forklift' && veh.kind !== 'militaryjeep' && veh.kind !== 'militarymotorcycle' && veh.kind !== 'policemotorcycle' && veh.kind !== 'cruisermotorcycle' && veh.kind !== 'chopper' && veh.kind !== 'sportbike' && veh.kind !== 'dirtbike' && veh.kind !== 'scooter' && veh.kind !== 'moped' && veh.kind !== 'touringbicycle' && veh.kind !== 'bicycle' && veh.kind !== 'atv' && veh.kind !== 'sidebyside' && veh.kind !== 'dunebuggy' && veh.kind !== 'rockcrawler' && doorAge(veh) < 1400) { // v291 GTA1 door; v304 golf cart open, step in no panel: simple flat panel swung open from the body, seen from above
+          if (!wrecked && veh.kind !== 'policehelicopter' && veh.kind !== 'newshelicopter' && veh.kind !== 'medicalhelicopter' && veh.kind !== 'militaryhelicopter' && veh.kind !== 'tourhelicopter' && veh.kind !== 'cargohelicopter' && veh.kind !== 'rowboat' && veh.kind !== 'fishingboat' && veh.kind !== 'speedboat' && veh.kind !== 'pontoon' && veh.kind !== 'yacht' && veh.kind !== 'sailboat' && veh.kind !== 'tugboat' && veh.kind !== 'cargoship' && veh.kind !== 'golfcart' && veh.kind !== 'forklift' && veh.kind !== 'militaryjeep' && veh.kind !== 'militarymotorcycle' && veh.kind !== 'policemotorcycle' && veh.kind !== 'cruisermotorcycle' && veh.kind !== 'chopper' && veh.kind !== 'sportbike' && veh.kind !== 'dirtbike' && veh.kind !== 'scooter' && veh.kind !== 'moped' && veh.kind !== 'touringbicycle' && veh.kind !== 'bicycle' && veh.kind !== 'atv' && veh.kind !== 'sidebyside' && veh.kind !== 'dunebuggy' && veh.kind !== 'rockcrawler' && doorAge(veh) < 1400) { // v291 GTA1 door; v304 golf cart open, step in no panel: simple flat panel swung open from the body, seen from above
             const open = doorOpenAmt(veh); const side = veh.doorSide || 1;
             const doorBase = carLen;
             const hingeX = doorBase * 0.14, hingeY = side * doorBase * 0.19;
@@ -3912,7 +4323,7 @@ export const StreetBoard: React.FC = () => {
               const ph = (nowCar / 170 + fi * 0.57) % 1;
               ctx.fillStyle = fi % 4 === 0 ? 'rgba(255,190,50,0.85)' : fi % 2 ? 'rgba(255,130,0,0.82)' : 'rgba(240,70,0,0.85)';
               const flx = carSx + ((fi % 5) - 2) * carLen * 0.15 + Math.sin(fi * 2.4 + nowCar / 210) * carLen * 0.05;
-              const fly = carSy - carLen * 0.02 - ph * carLen * 0.30 * fireGrow;
+              const fly = carSy - ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter') ? (veh.alt || 0) * pxPerM * 0.55 : 0) - carLen * 0.02 - ph * carLen * 0.30 * fireGrow;
               const frx = carLen * 0.105 * fireGrow * (1 - ph * 0.45), fry = carLen * 0.22 * fireGrow * (1 - ph * 0.35);
               ctx.beginPath(); // teardrop flame, pointed tip
               ctx.moveTo(flx, fly - fry);
@@ -3941,7 +4352,7 @@ export const StreetBoard: React.FC = () => {
           }
         }
         // character
-        const aimingCar = carRef.current.driving && inputRef.current.square && weaponRef.current.slot >= 1 && weaponRef.current.slot <= 6; // car bomb: no aim pop-up
+        const aimingCar = carRef.current.driving && carRef.current.kind !== 'policehelicopter' && carRef.current.kind !== 'newshelicopter' && carRef.current.kind !== 'medicalhelicopter' && carRef.current.kind !== 'militaryhelicopter' && carRef.current.kind !== 'tourhelicopter' && carRef.current.kind !== 'cargohelicopter' && inputRef.current.square && weaponRef.current.slot >= 1 && weaponRef.current.slot <= 6; // car bomb: no aim pop-up
         const drivingConvertible = carRef.current.driving && (carRef.current.kind === 'convertible' || carRef.current.kind === 'sidebyside' || carRef.current.kind === 'dunebuggy' || carRef.current.kind === 'rockcrawler' || carRef.current.kind === 'rowboat' || carRef.current.kind === 'fishingboat' || carRef.current.kind === 'speedboat' || carRef.current.kind === 'pontoon' || carRef.current.kind === 'yacht' || carRef.current.kind === 'sailboat') && !carRef.current.explodedAt; // v337 open top / v422 open rowboat: driver visible in the seat
         const ridingBike = carRef.current.driving && (carRef.current.kind === 'militarymotorcycle' || carRef.current.kind === 'policemotorcycle' || carRef.current.kind === 'cruisermotorcycle' || carRef.current.kind === 'chopper' || carRef.current.kind === 'sportbike' || carRef.current.kind === 'dirtbike' || carRef.current.kind === 'scooter' || carRef.current.kind === 'moped' || carRef.current.kind === 'touringbicycle' || carRef.current.kind === 'bicycle' || carRef.current.kind === 'atv') && !carRef.current.explodedAt; // v356 rider visible on the bike
         const heroDir = (() => { const a = aimingCar ? inputRef.current.aimAngle : (drivingConvertible || ridingBike) ? carRef.current.angle : heroRef.current.angle; const s = Math.PI / 8;
@@ -3973,11 +4384,13 @@ export const StreetBoard: React.FC = () => {
             heroDrawX = carRef.current.x - Math.cos(carRef.current.angle) * 0.15 + Math.sin(carRef.current.angle) * leanOff;
             heroDrawY = carRef.current.y - Math.sin(carRef.current.angle) * 0.15 - Math.cos(carRef.current.angle) * leanOff;
           }
-          const [hx, hy] = toScreen(heroDrawX, heroDrawY);
+          const [hx, hy0] = toScreen(heroDrawX, heroDrawY);
+          const heroAltPx = (carRef.current.driving ? 0 : (heroRef.current.alt || 0)) * pxPerM * 0.55; // v452 hero on roof/vehicle top
+          const hy = hy0 - heroAltPx;
           const size = (ridingBike && !heroDoorStep ? 2.9 : drivingConvertible && !aimingCar && !heroDoorStep ? 2.9 : 4.4) * pxPerM;
           const jumpAge = performance.now() - inputRef.current.jumpAt; const bob = aimingCar && !ridingBike ? -size * 0.38 : jumpAge < 520 ? -Math.sin((jumpAge / 520) * Math.PI) * size * 0.55 : 0; // pops up out of the car to aim
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
           if ((weaponRef.current.slot >= 1 || (weaponRef.current.slot === 0 && !!weaponRef.current.melee)) && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) { // melee shows in the fist slot
             // gun in hand, pointed where he faces (pistol / machine gun)
@@ -6180,7 +6593,7 @@ export const StreetBoard: React.FC = () => {
                 pl.deadUntil = 0; pl.hp = 100; pl.armor = 0; pl.hitAt = nowMs; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
                 let hx = 0, hy = 30, bestD = Infinity;
                 for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the hospital
-                hero.x = hx; hero.y = hy; carRef.current.driving = false;
+                hero.x = hx; hero.y = hy; carRef.current.driving = false; carRef.current.alt = 0; carRef.current.vs = 0;
                 for (const g of Object.keys(gangAggroRef.current)) delete gangAggroRef.current[g];
                 for (const q of people) if (q.gang && q.act === 'hostile') { q.act = 'walk'; q.gangAggroUntil = undefined; q.gangLastSeen = undefined; if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; } }
                 wp.msg = 'HOSPITAL · LIFE 100'; wp.msgUntil = nowMs + 3000;
@@ -6209,7 +6622,7 @@ export const StreetBoard: React.FC = () => {
           {
             const cv = carRef.current;
             const flattenKind = cv.driving && (cv.kind === 'tank' || cv.kind === 'steamroller' || cv.kind === 'monstertruck'); // v411 monster giant tires flatten
-            if (cv.driving && Math.abs(cv.speed || 0) > (flattenKind ? 1 : 6)) {
+            if (cv.driving && !((cv.kind === 'policehelicopter' || cv.kind === 'newshelicopter' || cv.kind === 'medicalhelicopter' || cv.kind === 'militaryhelicopter' || cv.kind === 'tourhelicopter' || cv.kind === 'cargohelicopter') && (cv.alt || 0) > (cv.surfaceAlt || 0) + 2) && Math.abs(cv.speed || 0) > (flattenKind ? 1 : 6)) { // v447 airborne heli hits nobody
               const gangsHit = new Set<string>();
               for (const q of people) {
                 if (q.dead || q.act === 'driverSit' || q.act === 'passengerSit') continue;
@@ -9634,7 +10047,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.446
+        OpenStreetMap · BUILD v2026.12.26.454
       </div>
     </div>
   );
