@@ -204,7 +204,8 @@ export const StreetBoard: React.FC = () => {
   const MELEE_POWER: Record<string, number> = { bat: 1, knife: 2, machete: 3, crowbar: 4, nightstick: 5, 'golf club': 6, chainsaw: 7 };
   const equipMelee = (wp: any, id: string) => {
     const power = MELEE_POWER[id] ?? 0;
-    if (power <= (wp.meleePower || 0)) return false; // weaker/equal: keep the stronger one, one melee only
+    // v485 his rule: whatever melee is picked up REPLACES the
+    // current melee (even a weaker one). One melee only.
     wp.melee = id; wp.meleePower = power; wp.hasBat = id === 'bat';
     wp.slot = 0; wp.reloading = false; // melee lives in the fist slot
     return true;
@@ -222,6 +223,13 @@ export const StreetBoard: React.FC = () => {
   const armorTextRef = useRef<HTMLDivElement | null>(null);
   const vehNameRef = useRef<HTMLDivElement | null>(null); // v466 fancy vehicle name, 10s fade, outside LIFE box
   const copCarsRef = useRef<any[]>([]);
+  // v483 WANTED SIRENS (not stars): 1-5 siren pictures. Crimes add
+  // points; 1=2 cops, 2=4 cops+cars, 3=6+SWAT, 4=8+helicopter,
+  // 5=military too. On water: police boats, Coast Guard, Navy.
+  // Escape unseen and sirens drop one at a time.
+  const wantedRef = useRef({ level: 0, points: 0, lastCrimeAt: 0, lastSeenAt: 0, decayAt: 0, lastX: 0, lastY: 30, spawnAt: 0, hotX: 0, hotY: 30, hotR: 0, hotMaxR: 0, outSince: 0, hotLevel: 0 }); // v485 hot circle zone
+  const sirenRef = useRef<HTMLDivElement | null>(null);
+  const wantedUnitsRef = useRef<any[]>([]); // SWAT/heli/military/boats
   // v316 LAW: one active violator at a time. Player crimes always
   // dispatch the nearest cop car; NPC crimes (criminal mugging/
   // stealing, gang fighting, dealer dealing, gang shooting) dispatch
@@ -234,10 +242,18 @@ export const StreetBoard: React.FC = () => {
     // gang fighting / shooting police) gets flagged; officers may
     // chase/fight ONLY flagged gang members, never peaceful ones.
     if (violator && violator !== 'player' && violator.gang) violator.violatedUntil = now + 45000;
+    if (violator === 'player') { // v483 wanted sirens rise with crimes
+      const w = wantedRef.current;
+      const pts = kind === 'shoot-police' || kind === 'crash-police' ? 4 : kind === 'shooting' || kind === 'run-over' ? 2 : 1;
+      if (now - w.lastCrimeAt > 2500 || w.level === 0) w.points += pts; // no spam-rise from one burst
+      w.lastCrimeAt = now; w.lastSeenAt = now; w.decayAt = 0; w.lastX = x; w.lastY = y; w.hotX = x; w.hotY = y; w.outSince = 0;
+      const lv = w.points >= 15 ? 5 : w.points >= 10 ? 4 : w.points >= 6 ? 3 : w.points >= 3 ? 2 : 1;
+      w.hotMaxR = 80 + lv * 25; w.hotR = w.hotMaxR; if (lv > w.level) { w.level = lv; weaponRef.current.msg = lv >= 5 ? 'MILITARY COMING' : lv >= 4 ? 'HELICOPTER COMING' : lv >= 3 ? 'SWAT COMING' : 'WANTED'; weaponRef.current.msgUntil = now + 2600; }
+    }
     const cur = crimeRef.current;
     if (cur && cur.until > now && cur.violator !== violator && violator !== 'player') return; // one at a time, player takes priority
     if (violator !== 'player' && !(copCarsRef.current as any[]).some((c: any) => !c.stolen && !c.onFire && !c.explodedAt && Math.hypot(c.x - x, c.y - y) < 190)) return;
-    crimeRef.current = { violator, x, y, kind, at: now, until: now + 45000 };
+    crimeRef.current = { violator, x, y, kind, at: now, until: now + (violator === 'player' ? 90000 : 45000) };
   };
   const criminalSpawnRef = useRef({ next: 0, count: 0 });
   const carFireRef = useRef({ health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0 });
@@ -1265,10 +1281,7 @@ export const StreetBoard: React.FC = () => {
                   ctx.fillStyle = ink; ctx.font = 'bold ' + (r + 2) + 'px sans-serif'; ctx.fillText(glyph, sx, sy + 0.5);
                 }
               };
-              // gas stations: solo stations + gas-and-eat, the same
-              // placed stations that get the enter prompt (v276)
-              place(gasRef.current, '#c81e1e', '⛽', '#ffffff', 12);
-              place(gasEatRef.current, '#c81e1e', '⛽', '#ffffff', 12);
+              // v486: red gas station icon removed (stations stay)
               place(groceryRef.current, '#1d9e4b', '🛒');
               place(hospitalRef.current, '#ffffff', '✚', '#d61f1f');
               place(policeRef.current, '#2456d6', '★');
@@ -1298,7 +1311,6 @@ export const StreetBoard: React.FC = () => {
               // LEGEND list: exactly the markers drawn above, nothing else
               const legend: Array<{ color: string; glyph: string; ink: string; label: string }> = [
                 { color: '#ffd23c', glyph: '▲', ink: '#14141a', label: 'YOU' },
-                { color: '#c81e1e', glyph: '⛽', ink: '#ffffff', label: 'GAS STATION' },
                 { color: '#1d9e4b', glyph: '🛒', ink: '#ffffff', label: 'STORE' },
                 { color: '#ffffff', glyph: '✚', ink: '#d61f1f', label: 'HOSPITAL' },
                 { color: '#2456d6', glyph: '★', ink: '#ffffff', label: 'POLICE' },
@@ -1979,7 +1991,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.481', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.486', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2066,6 +2078,7 @@ export const StreetBoard: React.FC = () => {
           const storeNear = !car.driving ? findStore() : null;
           promptRef.current.style.display = near || car.driving || storeNear ? 'block' : 'none';
           promptRef.current.textContent = car.driving ? ((car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane' ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R1 UP · L1 DOWN · ○ BRAKE' : '△ OUT · PUSH + R1 UP') : (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R1 UP · L1 DOWN · ○ BRAKE' : '△ OUT · R1 UP · ○ BRAKE') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'trike' ||  car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R1 GAS · ○ BRAKE · L1 REV · □ AIM' : car.kind === 'rowboat' ? '△ OUT · R1 ROW · ○ STOP · L1 BACK · □ AIM' : car.kind === 'sailboat' ? '△ OUT · R1 SAIL · ○ STOP · L1 BACK · □ AIM' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R1 GAS · ○ STOP · L1 REV · □ AIM' : car.kind === 'tank' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 CANNON · □ GUN' : car.kind === 'missilelauncher' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 MISSILE' : '△ OUT · R1 GAS · ○ BRAKE · L1 REV · □ AIM')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'trike' ||  nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'biplane' ? '△ ENTER BIPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'glider' ? '△ ENTER GLIDER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cropduster' ? '△ ENTER CROP DUSTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fighterjet' ? '△ ENTER FIGHTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoplane' ? '△ ENTER CARGO PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'jet' ? '△ ENTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'seaplane' ? '△ ENTER SEAPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'smallplane' ? '△ ENTER SMALL PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'trike' ? '△ RIDE TRIKE' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
+          if (sirenRef.current) { const lv = wantedRef.current.level; sirenRef.current.style.display = lv > 0 ? 'flex' : 'none'; [...sirenRef.current.children].forEach((el: any, i: number) => { el.style.opacity = i < lv ? '1' : '0.18'; el.style.filter = i < lv ? (Math.floor(performance.now() / 280) % 2 ? 'drop-shadow(0 0 6px rgba(255,40,40,0.95))' : 'drop-shadow(0 0 6px rgba(40,90,255,0.95))') : 'grayscale(1)'; }); }
           if (vehNameRef.current) { const vn = vehNameRef.current; const vnAge = car.driving && car.vehNameAt ? performance.now() - car.vehNameAt : 99999; if (car.driving && vnAge < 10000) { const st = vehicleNameStyle(car.kind); const nm = vehicleName(car.kind); if (vn.textContent !== nm) vn.textContent = nm; vn.style.display = 'block'; vn.style.opacity = String(vnAge < 300 ? vnAge / 300 : vnAge > 8500 ? Math.max(0, 1 - (vnAge - 8500) / 1500) : 1); vn.style.fontFamily = st.fontFamily; vn.style.color = st.color; vn.style.letterSpacing = st.letterSpacing; vn.style.fontSize = st.fontSize; vn.style.fontStyle = st.fontStyle || 'normal'; vn.style.fontWeight = st.fontWeight || '400'; vn.style.textTransform = st.textTransform || 'uppercase'; } else vn.style.display = 'none'; } // v466 name shows 10s then fades, does not stay
         }
         // v270 HOUSE RECTANGLES: the house sprites as actually drawn
@@ -3514,18 +3527,119 @@ export const StreetBoard: React.FC = () => {
         // cop cars patrol the streets around the player
         if (!undergroundRef.current) {
           const nowC = performance.now();
-          const dtC = Math.min(0.05, Math.max(0, (nowC - (copCarsRef.current[0]?.t || nowC)) / 1000));
+          const dtC = Math.min(0.05, Math.max(0, (nowC - ((draw as any)._copT || nowC)) / 1000)); (draw as any)._copT = nowC; // v483 clock runs even with no cop cars (water)
           const cops = copCarsRef.current as any[];
           const heroC = heroRef.current;
-          if (cops.length < 3) {
+          const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (cops.length < Math.max(3, wantCars)) {
             for (const line of roadsRef.current) {
-              if (cops.length >= 3) break;
+              if (cops.length >= Math.max(3, wantCars)) break;
               for (let seg = 0; seg + 1 < line.length; seg += 3) {
                 const [ax, ay] = line[seg];
                 const d = Math.hypot(ax - heroC.x, ay - heroC.y);
-                if (d > 60 && d < 180 && !cops.some((c) => Math.hypot(c.x - ax, c.y - ay) < 50)) {
+                if (d > (wantedRef.current.level > 0 ? 42 : 60) && d < 180 && !cops.some((c) => Math.hypot(c.x - ax, c.y - ay) < 50)) {
                   cops.push({ x: ax, y: ay, tx: line[seg + 1][0], ty: line[seg + 1][1], angle: 0, t: nowC });
                   break;
+                }
+              }
+            }
+          }
+          // v483 WANTED SIRENS response: foot cops/SWAT/military,
+          // SWAT truck, helicopter, military vehicles, and on water
+          // police boats + Coast Guard + Navy. Escape unseen: sirens drop.
+          {
+            const w = wantedRef.current;
+            if (playerRef.current.deadUntil > nowC && w.level > 0) { w.level = 0; w.points = 0; w.hotR = 0; w.outSince = 0; wantedUnitsRef.current = []; }
+            if (w.level > 0) {
+              if (!crimeRef.current) crimeRef.current = { violator: 'player', x: heroC.x, y: heroC.y, kind: 'wanted', at: nowC, until: nowC + 90000 };
+              crimeRef.current.until = nowC + 90000;
+              const units = wantedUnitsRef.current;
+              const foot = (peopleRef.current as any[]).filter((q) => q.act === 'copChase' && !q.chaseTarget && !q.dead);
+              // v485 INVISIBLE SIGHT: cop/military people + vehicles
+              // see in a cone where they face (close = all around),
+              // buildings block foot sight. Break sight + leave the
+              // hot circle: stay out 2 minutes, circle shrinks to
+              // clear and the icons drop down with it.
+              const sight = (u: any, range: number) => {
+                const dxs = heroC.x - u.x, dys = heroC.y - u.y; const ds = Math.hypot(dxs, dys);
+                if (ds > range) return false;
+                if (ds > 13) { let da = Math.atan2(dys, dxs) - (u.angle || 0); while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; if (Math.abs(da) > 1.05) return false; }
+                if (!u.type) for (let d = 4; d < ds - 2; d += 3) if (inAnyBuilding(u.x + dxs / (ds || 1) * d, u.y + dys / (ds || 1) * d)) return false;
+                return true;
+              };
+              const lawPeople = (peopleRef.current as any[]).filter((q) => !q.dead && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149)));
+              const seenBy = lawPeople.some((u: any) => sight(u, 58)) || cops.some((u: any) => sight(u, 72)) || units.some((u: any) => sight(u, u.type === 'heli' ? 100 : 72));
+              if (!w.hotMaxR) { w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.hotX = w.lastX; w.hotY = w.lastY; }
+              if (seenBy) { w.lastSeenAt = nowC; w.lastX = heroC.x; w.lastY = heroC.y; w.hotX = heroC.x; w.hotY = heroC.y; w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.outSince = 0; }
+              else if (Math.hypot(heroC.x - w.hotX, heroC.y - w.hotY) <= w.hotR) { w.outSince = 0; } // still in the hot zone: they keep searching it
+              else {
+                if (!w.outSince) { w.outSince = nowC; w.hotLevel = w.level; }
+                const frac = Math.min(1, (nowC - w.outSince) / 120000); // 2 minutes out
+                w.hotR = w.hotMaxR * (1 - frac);
+                const nl = frac >= 1 ? 0 : Math.max(1, Math.ceil(w.hotLevel * (1 - frac)));
+                if (nl < w.level) { w.level = nl; w.points = [0,1,3,6,10,15][w.level]; weaponRef.current.msg = w.level === 0 ? 'ESCAPED' : 'WANTED DOWN'; weaponRef.current.msgUntil = nowC + 2600; }
+                if (w.level === 0) { w.hotR = 0; w.outSince = 0; crimeRef.current = null; wantedUnitsRef.current = []; for (const q of foot) q.actUntil = nowC; }
+              }
+              // hot circle drawn on the world (red ring, shrinks)
+              if (w.level > 0 && w.hotR > 2) {
+                const [hxs, hys] = toScreen(w.hotX, w.hotY); const hr = w.hotR * pxPerM;
+                ctx.fillStyle = 'rgba(255,40,40,0.07)'; ctx.beginPath(); ctx.arc(hxs, hys, hr, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = Math.floor(nowC / 400) % 2 ? 'rgba(255,50,50,0.85)' : 'rgba(255,140,40,0.85)'; ctx.lineWidth = 3; ctx.setLineDash([14, 9]); ctx.beginPath(); ctx.arc(hxs, hys, hr, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+                ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 3;
+                const hotLabel = w.outSince ? 'HOT ZONE · ' + Math.ceil((120000 - (nowC - w.outSince)) / 1000) + 's' : 'HOT ZONE';
+                ctx.strokeText(hotLabel, hxs, hys - hr - 8); ctx.fillText(hotLabel, hxs, hys - hr - 8);
+              }
+            }
+            if (w.level > 0) {
+              const lv = w.level;
+              const heroBoat = carRef.current.driving && ['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship'].includes(carRef.current.kind);
+              const onWater = heroBoat || rawInWater(heroC.x, heroC.y);
+              // foot composition by sirens
+              const roles: string[] = lv >= 5 ? ['military','military','military','military','swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 4 ? ['swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 3 ? ['swat','swat','cop','cop','cop','cop'] : lv === 2 ? ['cop','cop','cop','cop'] : ['cop','cop'];
+              const footNow = (peopleRef.current as any[]).filter((q) => q.act === 'copChase' && !q.chaseTarget && !q.dead);
+              if (!onWater && footNow.length < roles.length && nowC - w.spawnAt > 900) {
+                w.spawnAt = nowC;
+                const role = roles.find((r) => footNow.filter((q) => (q.wantedRole || 'cop') === r).length < roles.filter((x) => x === r).length) || 'cop';
+                let spot: number[] | null = null;
+                for (const line of roadsRef.current) { for (const pt of line) { const d = Math.hypot(pt[0] - heroC.x, pt[1] - heroC.y); if (d > 34 && d < 72 && !rawInWater(pt[0], pt[1])) { spot = pt; break; } } if (spot) break; }
+                if (!spot) { const a = Math.random() * Math.PI * 2; spot = [heroC.x + Math.cos(a) * 48, heroC.y + Math.sin(a) * 48]; }
+                const milKinds = [134,136,146,144,138,140];
+                const kind = role === 'swat' ? 144 + (footNow.length % 2) : role === 'military' ? milKinds[footNow.length % milKinds.length] + (footNow.length % 2) : 0;
+                (peopleRef.current as any[]).push({ x: spot[0], y: spot[1], tx: heroC.x, ty: heroC.y, kind, officer: role === 'cop', wantedRole: role, personality: 'busy', speed: 2.1, health: role === 'cop' ? 100 : 170, dead: false, act: 'copChase', actUntil: nowC + 60000, angle: Math.atan2(heroC.y - spot[1], heroC.x - spot[0]) });
+              }
+              // vehicle units by sirens (+ water units even on water)
+              const wantUnits: Array<{ type: string; img: string; label: string; len: number; stop: number; speed: number }> = [];
+              if (lv >= 3 && !onWater) wantUnits.push({ type: 'swat', img: 'swattruck-black', label: 'SWAT', len: 10.5, stop: 15, speed: 17 });
+              if (lv >= 4) wantUnits.push({ type: 'heli', img: lv >= 5 ? 'policehelicopter-darkblue' : 'policehelicopter-blue', label: lv >= 5 ? 'MILITARY HELI' : 'POLICE HELI', len: 13.4, stop: 19, speed: 30 });
+              if (lv >= 5 && !onWater) { wantUnits.push({ type: 'military', img: 'humvee-olive', label: 'MILITARY', len: 7.6, stop: 14, speed: 18 }); wantUnits.push({ type: 'military2', img: 'militarytruck-olive', label: 'MILITARY', len: 10.8, stop: 17, speed: 15 }); wantUnits.push({ type: 'tank', img: 'tank-olive', label: 'TANK', len: 11.5, stop: 18, speed: 13 }); }
+              if (onWater) {
+                for (let bi = 0; bi < Math.min(lv, 3); bi++) wantUnits.push({ type: 'boat' + bi, img: 'speedboat-blue', label: 'POLICE BOAT', len: 8.2, stop: 12, speed: 21 });
+                if (lv >= 4) wantUnits.push({ type: 'coast', img: 'speedboat-white', label: 'COAST GUARD', len: 8.2, stop: 13, speed: 22 });
+                if (lv >= 5) wantUnits.push({ type: 'navy', img: 'tugboat-blue', label: 'NAVY', len: 10.2, stop: 16, speed: 17 });
+              }
+              const units = wantedUnitsRef.current;
+              for (let i = units.length - 1; i >= 0; i--) if (!wantUnits.some((u) => u.type === units[i].type)) units.splice(i, 1);
+              for (const spec of wantUnits) {
+                let u = units.find((x: any) => x.type === spec.type);
+                if (!u) {
+                  let spot: number[] | null = null;
+                  for (let tr = 0; tr < 40 && !spot; tr++) { const a = Math.random() * Math.PI * 2; const d = 55 + Math.random() * 45; const px = heroC.x + Math.cos(a) * d, py = heroC.y + Math.sin(a) * d; const waterUnit = spec.type.startsWith('boat') || spec.type === 'coast' || spec.type === 'navy'; if (spec.type === 'heli' || (waterUnit ? rawInWater(px, py) : !rawInWater(px, py))) spot = [px, py]; }
+                  if (!spot) continue;
+                  u = { ...spec, x: spot[0], y: spot[1], angle: Math.atan2(heroC.y - spot[1], heroC.x - spot[0]) };
+                  units.push(u);
+                }
+                const seen = nowC - w.lastSeenAt < 4000;
+                const txu = seen ? heroC.x : w.hotX + Math.cos(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45, tyu = seen ? heroC.y : w.hotY + Math.sin(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45; // search the hot circle
+                const dxu = txu - u.x, dyu = tyu - u.y; const du = Math.hypot(dxu, dyu) || 1;
+                u.angle = Math.atan2(dyu, dxu);
+                if (du > u.stop) { const step = Math.min(du - u.stop, u.speed * dtC); u.x += dxu / du * step; u.y += dyu / du * step; }
+                const img = images.get(u.img);
+                if (img && img.complete && img.naturalWidth > 0) {
+                  const [sxu, syu] = toScreen(u.x, u.y); const len = u.len * pxPerM;
+                  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(sxu + 5, syu + (u.type === 'heli' ? 26 : 6), len / 2.6, len / 3.4, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.save(); ctx.translate(sxu, syu - (u.type === 'heli' ? 22 : 0)); ctx.rotate(-u.angle + Math.PI / 2); ctx.drawImage(img, -len / 2, -len / 2, len, len); ctx.restore();
+                  if (u.type === 'heli') { ctx.save(); ctx.translate(sxu, syu - 22); ctx.rotate(nowC / 28); ctx.strokeStyle = 'rgba(20,20,20,0.75)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-len * 0.62, 0); ctx.lineTo(len * 0.62, 0); ctx.stroke(); ctx.restore(); }
+                  ctx.fillStyle = Math.floor(nowC / 220) % 2 ? 'rgba(255,40,40,0.95)' : 'rgba(40,90,255,0.95)'; ctx.beginPath(); ctx.arc(sxu, syu - (u.type === 'heli' ? 22 : 0) - len * 0.24, Math.max(3.5, len * 0.06), 0, Math.PI * 2); ctx.fill();
+                  ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 3; const ly = syu - (u.type === 'heli' ? 22 : 0) - len * 0.34; ctx.strokeText(u.label, sxu, ly); ctx.fillText(u.label, sxu, ly);
                 }
               }
             }
@@ -3544,14 +3658,16 @@ export const StreetBoard: React.FC = () => {
             const crime = crimeRef.current;
             const crimeLive = crime && crime.until > nowC && (crime.violator === 'player' ? playerRef.current.deadUntil <= nowC : crime.violator && !crime.violator.dead && (peopleRef.current as any[]).includes(crime.violator) && !(crime.violator.gang && (crime.violator.violatedUntil || 0) <= nowC)); // v341 peaceful gang: no cop-car dispatch
             if (crime && !crimeLive && !c.officerOut) crimeRef.current = null;
-            const isResponder = crimeLive && !c.stolen && !c.onFire && !c.explodedAt && cops.filter((c2) => !c2.stolen && !c2.onFire && !c2.explodedAt).sort((a, b) => Math.hypot(a.x - crime.x, a.y - crime.y) - Math.hypot(b.x - crime.x, b.y - crime.y))[0] === c;
+            const respN = crimeLive && crime.violator === 'player' && wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 1;
+            const isResponder = crimeLive && !c.stolen && !c.onFire && !c.explodedAt && cops.filter((c2) => !c2.stolen && !c2.onFire && !c2.explodedAt).sort((a, b) => Math.hypot(a.x - crime.x, a.y - crime.y) - Math.hypot(b.x - crime.x, b.y - crime.y)).slice(0, respN).includes(c);
             c.responding = !!isResponder || !!c.officerOut;
             if (c.officerOut) {
               // parked while officer is on foot; if he is gone/dead, resume
               if (c.officerOut.dead || !(peopleRef.current as any[]).includes(c.officerOut)) { c.officerOut = undefined; c.responding = false; }
             } else if (isResponder) {
-              const vx = crime.violator === 'player' ? heroC.x : crime.violator.x;
-              const vy = crime.violator === 'player' ? heroC.y : crime.violator.y;
+              const wSeen = wantedRef.current.level === 0 || nowC - wantedRef.current.lastSeenAt < 4000;
+              const vx = crime.violator === 'player' ? (wSeen ? heroC.x : wantedRef.current.lastX) : crime.violator.x;
+              const vy = crime.violator === 'player' ? (wSeen ? heroC.y : wantedRef.current.lastY) : crime.violator.y;
               crime.x = vx; crime.y = vy;
               const vd = Math.hypot(vx - c.x, vy - c.y);
               const violatorDriving = crime.violator === 'player' ? carRef.current.driving && Math.abs(carRef.current.speed || 0) > 6 : crime.violator.act === 'drive';
@@ -3710,13 +3826,15 @@ export const StreetBoard: React.FC = () => {
           const trucks = pickupsRef.current as any[];
           for (let i = trucks.length - 1; i >= 0; i--) {
             const t = trucks[i];
-            if (t !== carRef.current && !t.stolen && !t.onFire && Math.hypot(t.x - heroP.x, t.y - heroP.y) > 320) trucks.splice(i, 1);
+            const tDist = Math.hypot(t.x - heroP.x, t.y - heroP.y);
+            const tOffScreen = Math.abs(t.x - cx) > w / 2 / pxPerM + 20 || Math.abs(t.y - cy) > h / 2 / pxPerM + 20; // v484 frustum: never recycle on screen
+            if (t !== carRef.current && !t.stolen && !t.onFire && (tDist > 320 || (tDist > 260 && tOffScreen))) trucks.splice(i, 1);
           }
-          if (trucks.length < 12 && performance.now() - ((trucks as any)._scanAt || 0) > 2000) {
+          if (trucks.length < 20 && performance.now() - ((trucks as any)._scanAt || 0) > 2000) { // v484 GTA spawn: refill sooner, adds capped per scan below
             (trucks as any)._scanAt = performance.now();
             // nearest street segments first, spread around the player
             const colors = ['blue', 'red', 'white', 'black'];
-            const cand: Array<{ x: number; y: number; ang: number; d: number }> = [];
+            const cand: Array<{ x: number; y: number; ang: number; d: number; segLen: number }> = []; // v484 segLen: long straight segment = highway zone
             for (const line of roadsRef.current) {
               for (let seg = 0; seg + 1 < line.length; seg++) {
                 const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
@@ -3730,17 +3848,200 @@ export const StreetBoard: React.FC = () => {
                   const d = Math.hypot(mx - heroP.x, my - heroP.y);
                   if (d < 14 || d > 170) continue;
                   const side = ((seg + st) % 4 < 2) ? 1 : -1; // park on the street edge
-                  cand.push({ x: mx + Math.cos(ang + Math.PI / 2) * 6.2 * side, y: my + Math.sin(ang + Math.PI / 2) * 6.2 * side, ang: side > 0 ? ang : ang + Math.PI, d });
+                  cand.push({ x: mx + Math.cos(ang + Math.PI / 2) * 6.2 * side, y: my + Math.sin(ang + Math.PI / 2) * 6.2 * side, ang: side > 0 ? ang : ang + Math.PI, d, segLen });
                 }
               }
             }
             cand.sort((a, b) => a.d - b.d);
-            for (const c of cand) {
+            // v484 frustum culling: after the first fill, spawn only
+            // outside the visible rect (+14m) so vehicles never pop
+            // in on screen; first fill (near-empty world) may use
+            // in-view spots so streets start populated like GTA.
+            const vehFirstFill = trucks.filter((t: any) => !['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship','policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane'].includes(t.kind)).length < 4; // road vehicles only: aircraft/boats spawning first must not block the street first-fill
+            const vehCand = vehFirstFill ? cand : cand.filter((c) => Math.abs(c.x - cx) > w / 2 / pxPerM + 14 || Math.abs(c.y - cy) > h / 2 / pxPerM + 14);
+            const vehUseCand = vehCand.length ? vehCand : cand.slice(-24); // zoomed far out: farthest spots only
+
+            // v484 GTA VEHICLE SPAWN LOGIC (his order, GTA spawn
+            // screenshots): the old fixed rare-slot cycle + 22-way
+            // common mix is replaced by 5 logics working together:
+            // 1) NEIGHBORHOOD ZONES -- kind picked from a weighted
+            //    population pool for the area type at the spawn
+            //    point (downtown/wealthy, industrial/docks,
+            //    rural/farm, highway, suburb, beach/coast, military,
+            //    emergency, school, airport, gang, commercial,
+            //    park, car lot, casino/club, trailer, prison...),
+            //    detected from the same placed-building POI refs +
+            //    terrain kinds the civilian/military region pools
+            //    use. A low-weight everyday background pool mixes
+            //    into every zone, and a slow global rare rotation
+            //    (8% of spawns, cycling all 108 rare kinds) keeps
+            //    every kind reachable somewhere, rare stays rare.
+            // 2) TIME OF DAY -- weights shift with the game clock:
+            //    commuter/commercial peak day, school bus at school
+            //    hours, delivery/food day+evening, bikes and
+            //    convertibles day, gang/tuner/street-racer up at
+            //    night, work trucks down at night.
+            // 3) MEMORY POOL (same-car effect) -- the last ~8 kinds
+            //    spawned nearby + the player's current vehicle kind
+            //    bias new spawns (x3 weight in-pool, 14% direct
+            //    pool pick) so same/similar cars cluster like GTA.
+            //    Pool rotates when the player moves 250m+ to a new
+            //    area. Heavy/emergency/military kinds never leak
+            //    out of their zones through the pool.
+            // 4) SCRIPTED/STATIC spawns -- police SUV/bike + SWAT
+            //    at police stations, fire chief SUV at fire
+            //    stations, coroner van at hospitals (no plain
+            //    ambulance/fire-truck parked kind exists; the
+            //    responder systems are untouched), school bus at
+            //    schools, taxi/bus at airports + hotels,
+            //    construction at industrial/quarry, military at
+            //    bases, hearse at church/cemetery. One static kind
+            //    per spot (no same kind within 60m).
+            // 5) CAMERA FRUSTUM CULLING -- after the first fill,
+            //    parked vehicles only spawn outside the visible
+            //    rect (+14m margin) so nothing pops in on screen;
+            //    far vehicles recycle at 320m, or 260m when already
+            //    off-screen behind the player. Cap stays 518.
+            const vehHash = (n: number) => { let x = (n * 2654435761) >>> 0; x ^= x >> 13; x = (x * 2246822519) >>> 0; x ^= x >> 15; return (x >>> 0) / 4294967296; };
+            const VEH_RARE = ['semi','icecream','rv','garbagetruck','streetsweeper','buckettruck','armoredtruck','hearse','limousine','golfcart','forklift','luxurysuv','offroadsuv','policesuv','mailtruck','deliverytruck','schoolbus','citybus','foodtruck','newsvan','militarytruck','luxurysedan','sportsedan','electricsedan','convertible','coupe','musclecar','sportscar','supercar','lowrider','classiccar','hotrod','humvee','militaryjeep','apc','tank','militaryambulance','missilelauncher','militarymotorcycle','cementmixer','cranetruck','bulldozer','excavator','wheelloader','steamroller','backhoe','telehandler','swattruck','policemotorcycle','firechiefsuv','hazmattruck','coronervan','hardtopcoupe','fastbackcoupe','ttopcoupe','liftbackcoupe','grandtourer','shootingbrake','twodoorsedan','utecoupe','streetracer','driftcar','dragcar','rallycar','stancecar','widebodycar','turbocoupe','classicroadster','classicgt','classicracecar','vintagecoupe','vintageconvertible','classicmuscleroadster','prewarroadster','classicrallycar','cruisermotorcycle','chopper','sportbike','dirtbike','scooter','moped','touringbicycle','bicycle','atv','sidebyside','dunebuggy','offroadtruck','rockcrawler','monstertruck','bajatruck','mudtruck','ponycar','bigblockcoupe','hemicoupe','streetmachine','prostreet','gasser','sleepersedan','musclewagon','trike','hypercar','roadstersupercar','tracksupercar','electrichypercar','v12supercar','twinturbosupercar','carbonsupercar','wingsupercar'];
+            const VEH_GANG = [[41.67398,-83.55053],[41.66540,-83.54186],[41.66823,-83.56569],[41.62795,-83.56267],[41.65942,-83.53197],[41.65108,-83.59225],[33.96178,-118.35653],[33.97458,-118.30042],[33.89569,-118.22436],[33.94128,-118.23903],[33.76672,-118.19240],[41.74100,-87.66200],[41.77900,-87.64400],[41.76200,-87.61200],[41.89900,-87.76500],[41.64450,-83.56350],[41.67800,-83.56800],[41.86200,-87.71000],[41.87800,-87.73200],[41.90350,-87.71800],[41.92300,-87.70900],[41.85650,-87.65650],[41.97100,-87.72700],[41.76100,-87.57500],[41.73500,-87.57500],[41.78300,-87.59600],[41.83100,-87.61700],[41.74200,-87.61200],[41.71200,-87.62600],[35.69380,139.70340],[35.66280,139.73140],[35.72950,139.71090],[34.66270,135.50130],[34.69010,135.19550],[35.16750,136.90860],[33.59350,130.40580],[43.05560,141.35360],[34.39550,132.45590],[22.31930,114.16940],[22.29880,114.17220],[22.27700,114.17300],[22.28000,114.18500],[22.33000,114.16200],[22.31300,114.22600],[22.37100,114.11400],[22.44400,114.02200],[22.45100,114.16400],[24.80910,-107.39400],[20.67670,-103.34750],[32.52250,-117.02800],[31.73940,-106.48690],[25.67200,-100.30900],[26.09210,-98.27790],[19.70600,-101.19500],[16.86340,-99.89010],[21.16190,-86.85150],[38.11570,13.36150],[37.50790,15.08300],[40.85180,14.26810],[40.68240,14.76810],[38.11130,15.66130],[41.11710,16.87190],[41.90280,12.49640],[45.46420,9.19000],[45.07030,7.68690],[-23.66230,-46.77910],[-23.54190,-46.45690],[-23.59590,-46.47920],[-23.45380,-46.53330],[-23.53290,-46.79180],[-23.96180,-46.33220],[-22.90990,-47.06260],[-25.42840,-49.27330],[-23.30450,-51.16960],[-22.85900,-43.27600],[-22.98800,-43.24800],[-22.85600,-43.24200],[-22.88800,-43.26100],[-22.87700,-43.24700],[-22.84500,-43.28400],[-22.94900,-43.36300],[-22.83800,-43.27300],[-22.94500,-43.19100],[-34.03900,18.67300],[-34.04900,18.62300],[-33.96500,18.64200],[-33.93200,18.58900],[-33.94800,18.57400],[-33.96200,18.55200],[-33.98800,18.52700],[-33.98400,18.56800],[-33.99400,18.58900],[-33.98760,18.55560],[-33.96790,18.53500],[-33.96160,18.50530],[-34.01690,18.50780],[-34.04690,18.49810],[-34.06440,18.49530],[-34.05170,18.47280],[-34.07580,18.46330],[-34.00220,18.46890],[-1.25900,36.85800],[-1.27200,36.90200],[-1.14500,36.96100],[-1.03300,37.06900],[-0.71700,37.15200],[-0.43700,36.95800],[-0.48700,37.12700],[-0.30300,36.08000],[-0.76600,36.43100],[6.33500,5.60300],[7.07000,6.27000],[6.75000,6.14000],[5.51600,5.75000],[5.89000,5.68000],[6.20000,6.73000],[6.14000,6.79000],[6.21000,7.07000],[6.44000,7.49000],[6.52700,3.35900],[6.44800,3.33300],[6.61900,3.32100],[6.61900,3.51000],[7.37700,3.94700],[7.14700,3.36100],[7.78200,4.54100],[8.13300,4.25800],[7.25700,5.20500],[-39.63960,176.85190],[-39.49280,176.91200],[-38.66230,178.01760],[-39.93010,175.04790],[-40.35230,175.60820],[-38.13680,176.24970],[-37.78700,175.27930],[-41.12400,174.84000],[-46.41320,168.35380],[-36.96800,174.87900],[-36.96700,174.78500],[-36.97700,174.85400],[-36.87800,174.85500],[-41.26000,174.94700],[-41.20900,174.90800],[-35.72500,174.32300],[-37.68700,176.16500],[-43.51700,172.71100],[-33.91700,151.03500],[-33.87200,150.95500],[-33.84900,151.03300],[-33.81500,151.00100],[-33.76800,150.90600],[-33.92000,150.92300],[-32.92700,151.78100],[-34.42400,150.89300],[-35.28100,149.13000],[37.80440,-122.27120],[37.33870,-121.88530],[36.73780,-119.78710],[38.58160,-121.49440],[33.41520,-111.83150],[36.16990,-115.13980],[39.73920,-104.99030],[47.60620,-122.33210],[45.51520,-122.67840],[42.33140,-83.04580],[43.03890,-87.90650],[39.76840,-86.15810],[41.49930,-81.69440],[39.96120,-82.99880],[40.44060,-79.99590],[38.25270,-85.75850],[36.16270,-86.78160],[33.74900,-84.38800],[29.42410,-98.49360],[29.76040,-95.36980],[32.77670,-96.79700],[30.26720,-97.74310],[27.80060,-97.39640],[33.57790,-101.85520],[35.19820,-101.83130],[35.46760,-97.51640],[35.08440,-106.65040],[34.01170,-118.11360],[34.05510,-117.75000],[33.95330,-117.39620],[34.10830,-117.28980],[35.37330,-119.01870],[37.63910,-120.99690],[37.95770,-121.29080],[38.44040,-122.71410],[36.67770,-121.65550],[33.74750,-116.97190],[34.53620,-117.29120],[34.89580,-117.01730],[34.68680,-118.15420],[33.72060,-116.21560],[34.11420,-116.43200],[32.79200,-115.56310],[32.22170,-110.92650],[35.19820,-111.65130],[39.29040,-76.61220],[39.95260,-75.16520],[40.27320,-76.88670],[40.60230,-75.47140],[40.73570,-74.17240],[39.73910,-75.53980],[37.54070,-77.43600],[37.27100,-79.94140],[38.34980,-81.63260],[38.83390,-104.82140],[38.27190,-104.60910],[40.58530,-105.08440],[39.06390,-108.55060],[41.14000,-104.82020],[41.25650,-95.93450],[41.58680,-93.62500],[37.68720,-97.33010],[36.15400,-95.99280],[41.84400,-87.71100],[41.82400,-87.69400],[41.81500,-87.64800],[41.80100,-87.68100],[41.81300,-87.70800],[41.91900,-87.73100],[41.93900,-87.70800],[41.73700,-87.55500],[41.69200,-87.53500]]; // gang territory centers (same list as gang people)
+            const VEH_BG: Array<[string, number]> = [['compactsedan',6],['fullsizesedan',5],['hatchback',4],['wagon',3],['compactsuv',5],['midsizesuv',5],['crossover',5],['fullsizesuv',3],['minivan',3],['pickup',4],['electricsuv',2],['electricsedan',2],['passengervan',1.5],['cargovan',1.5],['taxi',0.8]];
+            const VEH_ZONES: Record<string, Array<[string, number]>> = {
+              downtown: [['luxurysedan',8],['luxurysuv',7],['limousine',3],['convertible',4],['sportscar',5],['coupe',4],['grandtourer',3],['supercar',2.5],['hypercar',0.7],['roadstersupercar',0.8],['v12supercar',0.4],['twinturbosupercar',0.4],['carbonsupercar',0.4],['wingsupercar',0.4],['tracksupercar',0.4],['electrichypercar',0.4],['sportsedan',5],['electricsedan',4],['taxi',6],['citybus',2],['newsvan',1.5],['deliverytruck',2],['mailtruck',1.5],['armoredtruck',0.8],['hearse',0.5],['hardtopcoupe',2],['shootingbrake',1.5],['classiccar',1],['cruisermotorcycle',1],['sportbike',1],['fullsizesuv',3],['threerowsuv',2]],
+              industrial: [['semi',5],['boxtruck',6],['cargovan',6],['flatbed',4],['dumptruck',4],['forklift',4],['deliverytruck',5],['pickup',5],['pickupdually',3],['towtruck',2],['garbagetruck',2],['cementmixer',2.5],['cranetruck',1.2],['bulldozer',1.2],['excavator',1.2],['wheelloader',1],['steamroller',0.8],['backhoe',1.2],['telehandler',1],['buckettruck',1.5],['streetsweeper',1],['hazmattruck',0.7],['armoredtruck',1],['passengervan',2],['conversionvan',1],['pickuplong',3]],
+              rural: [['pickup',9],['pickuplong',6],['pickupdually',4],['offroadsuv',5],['atv',3],['sidebyside',2],['mudtruck',2.5],['bajatruck',1.5],['offroadtruck',3],['rockcrawler',1.5],['dunebuggy',1.5],['dirtbike',2.5],['wagon',3],['fullsizesuv',3],['flatbed',3],['dumptruck',2],['rv',1.5],['monstertruck',0.5],['cruisermotorcycle',2],['chopper',1.5],['classiccar',1],['utecoupe',2],['conversionvan',2],['minivan',2],['bicycle',1],['threerowsuv',2]],
+              highway: [['compactsedan',7],['fullsizesedan',7],['midsizesuv',6],['crossover',6],['semi',4],['citybus',2],['passengervan',3],['minivan',4],['pickup',4],['electricsedan',3],['sportsedan',3],['wagon',3],['hatchback',4],['deliverytruck',2],['rv',1.5],['cruisermotorcycle',2],['sportbike',1.5],['threerowsuv',3],['boxtruck',2]],
+              suburb: [['minivan',7],['midsizesuv',7],['compactsuv',6],['crossover',6],['compactsedan',6],['fullsizesedan',5],['wagon',4],['hatchback',4],['pickup',4],['threerowsuv',4],['electricsuv',3],['fullsizesuv',3],['bicycle',2],['scooter',1.5],['conversionvan',2],['passengervan',2],['icecream',0.8],['golfcart',0.5],['electricsedan',2]],
+              beach: [['convertible',7],['roadstersupercar',1.5],['classicroadster',2],['scooter',5],['moped',3],['bicycle',5],['touringbicycle',3],['dunebuggy',2.5],['atv',2],['offroadsuv',3],['pickup',3],['sportscar',3],['coupe',3],['rv',2],['icecream',2],['foodtruck',2],['cruisermotorcycle',2],['trike',1.5],['vintageconvertible',1],['compactsuv',3]],
+              military: [['militarytruck',8],['humvee',7],['militaryjeep',6],['apc',3],['tank',1.2],['militaryambulance',2.5],['missilelauncher',0.8],['militarymotorcycle',3],['pickup',2],['cargovan',2],['boxtruck',2],['forklift',2],['semi',1.5]],
+              airport: [['taxi',8],['citybus',4],['deliverytruck',4],['cargovan',4],['passengervan',4],['boxtruck',3],['luxurysuv',2],['limousine',2],['compactsedan',4],['midsizesuv',3],['foodtruck',1],['mailtruck',1.5],['forklift',1.5],['semi',1],['fullsizesedan',3]],
+              school: [['schoolbus',6],['compactsedan',6],['hatchback',5],['bicycle',4],['scooter',3],['moped',2],['compactsuv',4],['minivan',3],['sportbike',1.5],['streetracer',1],['crossover',3]],
+              gang: [['lowrider',7],['musclecar',6],['streetracer',5],['driftcar',3],['stancecar',3],['widebodycar',2.5],['turbocoupe',3],['ponycar',3],['bigblockcoupe',2],['hemicoupe',1.5],['streetmachine',2.5],['prostreet',1.5],['gasser',1],['sleepersedan',2],['musclewagon',2],['hotrod',2],['classiccar',2.5],['chopper',2],['cruisermotorcycle',2],['compactsedan',4],['hatchback',3],['pickup',3],['fullsizesedan',3],['dragcar',1],['rallycar',1],['liftbackcoupe',2],['fastbackcoupe',2],['ttopcoupe',1.5],['twodoorsedan',2]],
+              commercial: [['deliverytruck',5],['foodtruck',3],['mailtruck',3],['cargovan',5],['boxtruck',4],['taxi',4],['compactsedan',5],['midsizesuv',5],['minivan',4],['pickup',4],['citybus',2],['armoredtruck',1],['icecream',1],['newsvan',1.5],['buckettruck',1],['streetsweeper',1],['garbagetruck',1.5],['compactsuv',4],['crossover',4]],
+              park: [['bicycle',4],['touringbicycle',3],['scooter',2],['golfcart',2.5],['icecream',2],['foodtruck',2],['minivan',4],['midsizesuv',4],['pickup',3],['rv',1.5],['convertible',2],['atv',1],['compactsuv',3]],
+              emergency: [['policesuv',3],['policemotorcycle',2],['firechiefsuv',2],['coronervan',1.5],['swattruck',0.6],['compactsedan',4],['midsizesuv',4],['crossover',3],['minivan',3],['pickup',3]],
+              carlot: [['sportscar',4],['coupe',4],['musclecar',3],['convertible',3],['classiccar',2],['hotrod',1.5],['pickup',4],['midsizesuv',4],['compactsuv',4],['compactsedan',4],['fullsizesedan',3],['minivan',3],['towtruck',2],['luxurysedan',2],['supercar',1],['lowrider',1.5],['hatchback',3],['wagon',2]],
+              nightlife: [['limousine',4],['luxurysedan',5],['luxurysuv',4],['convertible',4],['sportscar',4],['lowrider',3],['taxi',6],['coupe',3],['supercar',1.5],['classiccar',1.5],['chopper',1.5],['fullsizesedan',3]],
+              trailer: [['pickup',6],['classiccar',3],['musclecar',3],['conversionvan',3],['rv',2.5],['chopper',2],['atv',2],['compactsedan',4],['hatchback',3],['wagon',3],['minivan',3],['dirtbike',1.5],['utecoupe',1.5]],
+              prison: [['policesuv',4],['swattruck',1.5],['passengervan',4],['citybus',2],['pickup',3],['compactsedan',3],['cargovan',2]],
+              marina: [['pickup',5],['cargovan',3],['boxtruck',3],['semi',2],['forklift',2.5],['towtruck',2],['convertible',3],['scooter',3],['bicycle',3],['offroadsuv',3],['rv',2],['foodtruck',1.5],['luxurysuv',2]],
+            };
+            const VEH_NIGHT_UP = new Set(['lowrider','musclecar','streetracer','driftcar','stancecar','widebodycar','turbocoupe','ponycar','bigblockcoupe','hemicoupe','streetmachine','prostreet','gasser','hotrod','dragcar','chopper','cruisermotorcycle','sportbike','supercar','hypercar','taxi']);
+            const VEH_DAY_WORK = new Set(['deliverytruck','mailtruck','garbagetruck','streetsweeper','buckettruck','cementmixer','cranetruck','bulldozer','excavator','wheelloader','steamroller','backhoe','telehandler','forklift','boxtruck','semi','flatbed','dumptruck','towtruck','armoredtruck','hazmattruck','newsvan']);
+            const VEH_COMMUTER = new Set(['compactsedan','fullsizesedan','midsizesuv','compactsuv','crossover','minivan','citybus','taxi','electricsedan','sportsedan','hatchback','wagon','threerowsuv','passengervan']);
+            const VEH_DAY_FUN = new Set(['convertible','classicroadster','vintageconvertible','roadstersupercar','cruisermotorcycle','chopper','sportbike','dirtbike','scooter','moped','touringbicycle','bicycle','trike','icecream','golfcart','atv','dunebuggy','classiccar','classicgt','classicracecar','classicrallycar','prewarroadster','classicmuscleroadster','vintagecoupe','rallycar']);
+            const VEH_FOOD = new Set(['foodtruck','icecream']);
+            const VEH_AIRBOAT = new Set(['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship','policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane']); // v484 aircraft/boats keep own systems, never enter road pool
+            const VEH_HEAVY = new Set(['tank','apc','missilelauncher','militarytruck','humvee','militaryjeep','militaryambulance','militarymotorcycle','swattruck','policesuv','policemotorcycle','firechiefsuv','coronervan','hazmattruck','bulldozer','excavator','wheelloader','steamroller','backhoe','telehandler','cranetruck','cementmixer','semi','schoolbus','citybus','garbagetruck','armoredtruck','monstertruck']);
+            const vehHour = timeRef.current.h;
+            const vehNight = vehHour >= 21 || vehHour < 5;
+            const vehPeak = (vehHour >= 7 && vehHour < 9.5) || (vehHour >= 16 && vehHour < 19);
+            const vehSchoolHrs = (vehHour >= 6.5 && vehHour < 9) || (vehHour >= 14 && vehHour < 16.5);
+            const vehTimeFactor = (kind: string) => {
+              let f = 1;
+              if (vehNight) { if (VEH_NIGHT_UP.has(kind)) f *= 2.2; if (VEH_DAY_WORK.has(kind)) f *= 0.25; if (VEH_DAY_FUN.has(kind)) f *= 0.4; if (kind === 'schoolbus') f *= 0.1; }
+              else {
+                if (VEH_DAY_WORK.has(kind)) f *= 1.6;
+                if (VEH_DAY_FUN.has(kind)) f *= 1.6;
+                if (vehPeak && VEH_COMMUTER.has(kind)) f *= 1.8;
+                if (kind === 'schoolbus') f *= vehSchoolHrs ? 2.5 : 0.35;
+              }
+              if (VEH_FOOD.has(kind)) f *= (vehHour >= 10 && vehHour < 21) ? 1.8 : 0.2; // food trucks day + evening
+              return f;
+            };
+            // memory pool: rotate when player moved to a new area
+            const vehPool: string[] = ((trucks as any)._vehPool = (trucks as any)._vehPool || []);
+            const vehAnchor = ((trucks as any)._vehAnchor = (trucks as any)._vehAnchor || { x: heroP.x, y: heroP.y });
+            if (Math.hypot(heroP.x - vehAnchor.x, heroP.y - vehAnchor.y) > 250) {
+              vehPool.splice(0, Math.max(0, vehPool.length - 3)); // keep last 3, new area re-seeds the rest
+              vehAnchor.x = heroP.x; vehAnchor.y = heroP.y;
+            }
+            if (!vehPool.length) for (const v of trucks) { if (v.kind && !VEH_HEAVY.has(v.kind) && !VEH_AIRBOAT.has(v.kind) && !vehPool.includes(v.kind) && vehPool.length < 8) vehPool.push(v.kind); }
+            const vehZoneCache = new Map<string, any>();
+            const vehZoneAt = (x: number, y: number, segLen: number) => {
+              const key = Math.floor(x / 50) + ',' + Math.floor(y / 50) + ',' + (segLen >= 120 ? 'h' : '');
+              const hit = vehZoneCache.get(key); if (hit) return hit;
+              const near2 = (list: any[], r: number) => list.some((b) => { const dx = b.x - x, dy = b.y - y; return dx * dx + dy * dy < r * r; });
+              const terrNear = (kinds: string[], r: number) => terrainRef.current.some((tr) => kinds.includes(tr.kind) && tr.polygon?.some(([px3, py3]) => { const dx = px3 - x, dy = py3 - y; return dx * dx + dy * dy < r * r; }));
+              let bld = 0, tall = 0;
+              for (const b of buildingsRef.current as any[]) { if (!b.polygon?.length) continue; const dx = b.polygon[0][0] - x, dy = b.polygon[0][1] - y; const d2 = dx * dx + dy * dy; if (d2 < 150 * 150) bld++; if (b.height >= 15 && d2 < 180 * 180) tall++; }
+              const lat = originRef.current.lat + y / 110540;
+              const lng = originRef.current.lng + x / (111320 * Math.cos(originRef.current.lat * Math.PI / 180));
+              const gangArea = VEH_GANG.some(([gla, glo]) => Math.abs(gla - lat) < 0.0055 && Math.abs(glo - lng) < 0.0075);
+              const downtownPlaces = [bankRef.current, hotelRef.current, mallRef.current, casinoRef.current, courtRef.current, theaterRef.current].filter((l) => near2(l, 150)).length;
+              const lowIncome = near2(dollarRef.current, 140) || near2(barRef.current, 140) || near2(clubRef.current, 140) || near2(trailerRef.current, 240);
+              // scripted/static kind for this spot (closest POI wins)
+              let staticKind: string | null = null;
+              if (near2(policeRef.current, 110)) staticKind = ['policesuv','policesuv','policemotorcycle','swattruck'][Math.floor(vehHash(Math.floor(x) * 7 + Math.floor(y) * 13) * 4)];
+              else if (near2(fireRef.current, 110)) staticKind = 'firechiefsuv';
+              else if (near2(hospitalRef.current, 110)) staticKind = 'coronervan';
+              else if (near2(schoolRef.current, 120)) staticKind = 'schoolbus';
+              else if (near2(airportRef.current, 150) || near2(hotelRef.current, 110)) staticKind = vehHash(Math.floor(x) + Math.floor(y) * 3) < 0.7 ? 'taxi' : 'citybus';
+              else if (near2(militaryRef.current, 200) || terrNear(['military'], 200)) staticKind = ['militarytruck','humvee','militaryjeep'][Math.floor(vehHash(Math.floor(x) * 3 + Math.floor(y)) * 3)];
+              else if (terrNear(['quarry','landfill'], 170)) staticKind = ['excavator','bulldozer','dumptruck','wheelloader'][Math.floor(vehHash(Math.floor(x) + Math.floor(y) * 5) * 4)];
+              else if (near2(churchRef.current, 100) || terrNear(['cemetery'], 130)) staticKind = 'hearse';
+              let zone = 'suburb';
+              if (near2(militaryRef.current, 330) || terrNear(['military'], 260)) zone = 'military';
+              else if (near2(airportRef.current, 330)) zone = 'airport';
+              else if (near2(prisonRef.current, 220)) zone = 'prison';
+              else if (near2(schoolRef.current, 190) || near2(collegeRef.current, 190)) zone = 'school';
+              else if (near2(policeRef.current, 190) || near2(hospitalRef.current, 190) || near2(fireRef.current, 190)) zone = 'emergency';
+              else if (terrNear(['industrial','quarry','landfill','railway'], 170) || near2(wareRef.current, 210) || near2(railroadRef.current, 210)) zone = 'industrial';
+              else if (near2(marinaRef.current, 220)) zone = 'marina';
+              else if (terrNear(['beach','sand'], 200)) zone = 'beach';
+              else if (near2(carLotRef.current, 170) || near2(autoRef.current, 170)) zone = 'carlot';
+              else if (near2(casinoRef.current, 180) || near2(clubRef.current, 150) || near2(barRef.current, 130)) zone = vehNight ? 'nightlife' : 'commercial';
+              else if (gangArea || (lowIncome && bld >= 5)) zone = 'gang';
+              else if (near2(trailerRef.current, 230)) zone = 'trailer';
+              else if (tall >= 3 || (tall >= 1 && downtownPlaces >= 2) || downtownPlaces >= 4) zone = 'downtown';
+              else if (terrNear(['farmland'], 230) || near2(farmRef.current, 230) || bld <= 3) zone = 'rural';
+              else if (terrNear(['commercial','retail'], 160) || near2(mallRef.current, 200) || near2(groceryRef.current, 170) || near2(dollarRef.current, 150)) zone = 'commercial';
+              else if (terrNear(['park','pitch','playground','grass'], 160) || near2(funParkRef.current, 220) || near2(zooRef.current, 220) || near2(stadiumRef.current, 240) || near2(arenaRef.current, 240)) zone = 'park';
+              else if (segLen >= 120) zone = 'highway';
+              const info = { zone, staticKind };
+              vehZoneCache.set(key, info);
+              return info;
+            };
+            const pickVehKind = (c: { x: number; y: number; segLen?: number }, spawnedN: number) => {
+              const info = vehZoneAt(c.x, c.y, c.segLen || 0);
+              const roll = vehHash(spawnedN * 31 + Math.floor(c.x) * 7 + Math.floor(c.y) * 17); // static roll
+              const mode = vehHash(spawnedN * 131 + Math.floor(c.x) * 11 + Math.floor(c.y) * 3); // rare/pool/zone roll
+              let kind: string;
+              // 4) static/scripted: tied to the place, one per spot
+              if (info.staticKind && roll < 0.55 && !allVehicles().some((v: any) => v.kind === info.staticKind && Math.hypot(v.x - c.x, v.y - c.y) < 60)) {
+                kind = info.staticKind;
+              } else if (mode < 0.08 && (() => { const rn = ((trucks as any)._vehRare || 0) + 1; const rk = VEH_RARE[(rn * 37) % VEH_RARE.length]; return !VEH_HEAVY.has(rk) || ['military','industrial','emergency','prison','airport','school','commercial','marina'].includes(info.zone); })()) {
+                // 1) global rare rotation: every rare kind stays reachable;
+                // heavy rares (tank/SWAT/semi...) only rotate into home zones
+                const rareN = ((trucks as any)._vehRare = ((trucks as any)._vehRare || 0) + 1);
+                kind = VEH_RARE[(rareN * 37) % VEH_RARE.length];
+              } else if (mode < 0.22 && vehPool.length) {
+                // 3) memory pool direct pick: same-car clustering
+                const playerKind = carRef.current?.kind;
+                const poolKinds = playerKind && !VEH_HEAVY.has(playerKind) && !VEH_AIRBOAT.has(playerKind) && !vehPool.includes(playerKind) ? [...vehPool, playerKind] : vehPool;
+                kind = poolKinds[Math.floor(vehHash(spawnedN * 101 + 7) * poolKinds.length)];
+              } else {
+                // 1)+2)+3) zone pool x time-of-day x memory-pool bias
+                const table = VEH_ZONES[info.zone] || VEH_ZONES.suburb;
+                let total = 0; const weights: number[] = [];
+                for (const [k, w] of table) { const ww = w * vehTimeFactor(k) * (vehPool.includes(k) ? 3 : 1) * (carRef.current?.kind === k ? 2 : 1); weights.push(ww); total += ww; }
+                for (const [k, w] of VEH_BG) { const ww = w * 0.35 * vehTimeFactor(k) * (vehPool.includes(k) ? 3 : 1); weights.push(ww); total += ww; }
+                let r = vehHash(spawnedN * 57 + Math.floor(c.x) * 3) * total;
+                kind = table[0][0];
+                const all = [...table, ...VEH_BG];
+                for (let i = 0; i < all.length; i++) { r -= weights[i]; if (r < 0) { kind = all[i][0]; break; } }
+              }
+              if (!VEH_HEAVY.has(kind) && !VEH_AIRBOAT.has(kind)) { const at = vehPool.indexOf(kind); if (at >= 0) vehPool.splice(at, 1); vehPool.push(kind); if (vehPool.length > 8) vehPool.shift(); }
+              return kind;
+            };
+            let vehAdded = 0;
+            for (const c of vehUseCand) {
+              if (vehAdded >= 24 && !vehFirstFill) break; // v484 bounded refill per scan (perf)
               if (trucks.length >= 518) break; // v473 cap 518, wing rare slot 1284 // v472 cap 514, carbon rare slot 1272 // v471 cap 510, twin-turbo rare slot 1260 // v421 cap 482, muscle wagon rare slot 1176, sleeper slot 1164 kept, muscle list done, trike later
-              if (allVehicles().some((v: any) => Math.hypot(v.x - c.x, v.y - c.y) < 18)) continue;
+              if (allVehicles().some((v: any) => !VEH_AIRBOAT.has(v.kind) && Math.hypot(v.x - c.x, v.y - c.y) < 18)) continue; // v484 aircraft/boats are off-street, don't block street spots
               if ((copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - c.x, v.y - c.y) < 18)) continue;
               const spawned = ((trucks as any)._spawned = ((trucks as any)._spawned || 0) + 1); // v288: semi rarer (1 in 16), rest short/long/dually/flatbed/tow/dump/box/cargo van mix
-              const truckKind = spawned % 1296 === 0 ? 'semi' : spawned % 1296 === 12 ? 'icecream' : spawned % 1296 === 24 ? 'rv' : spawned % 1296 === 36 ? 'garbagetruck' : spawned % 1296 === 48 ? 'streetsweeper' : spawned % 1296 === 60 ? 'buckettruck' : spawned % 1296 === 72 ? 'armoredtruck' : spawned % 1296 === 84 ? 'hearse' : spawned % 1296 === 96 ? 'limousine' : spawned % 1296 === 108 ? 'golfcart' : spawned % 1296 === 120 ? 'forklift' : spawned % 1296 === 132 ? 'luxurysuv' : spawned % 1296 === 144 ? 'offroadsuv' : spawned % 1296 === 156 ? 'policesuv' : spawned % 1296 === 168 ? 'mailtruck' : spawned % 1296 === 180 ? 'deliverytruck' : spawned % 1296 === 192 ? 'schoolbus' : spawned % 1296 === 204 ? 'citybus' : spawned % 1296 === 216 ? 'foodtruck' : spawned % 1296 === 228 ? 'newsvan' : spawned % 1296 === 240 ? 'militarytruck' : spawned % 1296 === 252 ? 'luxurysedan' : spawned % 1296 === 264 ? 'sportsedan' : spawned % 1296 === 276 ? 'electricsedan' : spawned % 1296 === 288 ? 'convertible' : spawned % 1296 === 300 ? 'coupe' : spawned % 1296 === 312 ? 'musclecar' : spawned % 1296 === 324 ? 'sportscar' : spawned % 1296 === 336 ? 'supercar' : spawned % 1296 === 348 ? 'lowrider' : spawned % 1296 === 360 ? 'classiccar' : spawned % 1296 === 372 ? 'hotrod' : spawned % 1296 === 384 ? 'humvee' : spawned % 1296 === 396 ? 'militaryjeep' : spawned % 1296 === 408 ? 'apc' : spawned % 1296 === 420 ? 'tank' : spawned % 1296 === 432 ? 'militaryambulance' : spawned % 1296 === 444 ? 'missilelauncher' : spawned % 1296 === 456 ? 'militarymotorcycle' : spawned % 1296 === 468 ? 'cementmixer' : spawned % 1296 === 480 ? 'cranetruck' : spawned % 1296 === 492 ? 'bulldozer' : spawned % 1296 === 504 ? 'excavator' : spawned % 1296 === 516 ? 'wheelloader' : spawned % 1296 === 528 ? 'steamroller' : spawned % 1296 === 540 ? 'backhoe' : spawned % 1296 === 552 ? 'telehandler' : spawned % 1296 === 564 ? 'swattruck' : spawned % 1296 === 576 ? 'policemotorcycle' : spawned % 1296 === 588 ? 'firechiefsuv' : spawned % 1296 === 600 ? 'hazmattruck' : spawned % 1296 === 612 ? 'coronervan' : spawned % 1296 === 624 ? 'hardtopcoupe' : spawned % 1296 === 636 ? 'fastbackcoupe' : spawned % 1296 === 648 ? 'ttopcoupe' : spawned % 1296 === 660 ? 'liftbackcoupe' : spawned % 1296 === 672 ? 'grandtourer' : spawned % 1296 === 684 ? 'shootingbrake' : spawned % 1296 === 696 ? 'twodoorsedan' : spawned % 1296 === 708 ? 'utecoupe' : spawned % 1296 === 720 ? 'streetracer' : spawned % 1296 === 732 ? 'driftcar' : spawned % 1296 === 744 ? 'dragcar' : spawned % 1296 === 756 ? 'rallycar' : spawned % 1296 === 768 ? 'stancecar' : spawned % 1296 === 780 ? 'widebodycar' : spawned % 1296 === 792 ? 'turbocoupe' : spawned % 1296 === 804 ? 'classicroadster' : spawned % 1296 === 816 ? 'classicgt' : spawned % 1296 === 828 ? 'classicracecar' : spawned % 1296 === 840 ? 'vintagecoupe' : spawned % 1296 === 852 ? 'vintageconvertible' : spawned % 1296 === 864 ? 'classicmuscleroadster' : spawned % 1296 === 876 ? 'prewarroadster' : spawned % 1296 === 888 ? 'classicrallycar' : spawned % 1296 === 900 ? 'cruisermotorcycle' : spawned % 1296 === 912 ? 'chopper' : spawned % 1296 === 924 ? 'sportbike' : spawned % 1296 === 936 ? 'dirtbike' : spawned % 1296 === 948 ? 'scooter' : spawned % 1296 === 960 ? 'moped' : spawned % 1296 === 972 ? 'touringbicycle' : spawned % 1296 === 984 ? 'bicycle' : spawned % 1296 === 996 ? 'atv' : spawned % 1296 === 1008 ? 'sidebyside' : spawned % 1296 === 1020 ? 'dunebuggy' : spawned % 1296 === 1032 ? 'offroadtruck' : spawned % 1296 === 1044 ? 'rockcrawler' : spawned % 1296 === 1056 ? 'monstertruck' : spawned % 1296 === 1068 ? 'bajatruck' : spawned % 1296 === 1080 ? 'mudtruck' : spawned % 1296 === 1092 ? 'ponycar' : spawned % 1296 === 1104 ? 'bigblockcoupe' : spawned % 1296 === 1116 ? 'hemicoupe' : spawned % 1296 === 1128 ? 'streetmachine' : spawned % 1296 === 1140 ? 'prostreet' : spawned % 1296 === 1152 ? 'gasser' : spawned % 1296 === 1164 ? 'sleepersedan' : spawned % 1296 === 1176 ? 'musclewagon' : spawned % 1296 === 1188 ? 'trike' : spawned % 1296 === 1200 ? 'hypercar' : spawned % 1296 === 1212 ? 'roadstersupercar' : spawned % 1296 === 1224 ? 'tracksupercar' : spawned % 1296 === 1236 ? 'electrichypercar' : spawned % 1296 === 1248 ? 'v12supercar' : spawned % 1296 === 1260 ? 'twinturbosupercar' : spawned % 1296 === 1272 ? 'carbonsupercar' : spawned % 1296 === 1284 ? 'wingsupercar' : ['pickup', 'pickuplong', 'pickupdually', 'flatbed', 'towtruck', 'dumptruck', 'boxtruck', 'cargovan', 'passengervan', 'minivan', 'conversionvan', 'compactsuv', 'midsizesuv', 'fullsizesuv', 'crossover', 'electricsuv', 'threerowsuv', 'taxi', 'compactsedan', 'fullsizesedan', 'hatchback', 'wagon'][(spawned - 1) % 22]; // v399 sport bike rare slot 924, chopper slot 912 kept, common 22-way mix unchanged
+              const truckKind = pickVehKind(c, spawned); // v484 GTA spawn logic (zones/time/memory/static/frustum above)
               const newTruck: any = { x: c.x, y: c.y, angle: c.ang, speed: 0, driving: false, kind: truckKind, color: truckKind === 'musclewagon' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'sleepersedan' ? ['beige','grey','white','darkblue','black'][(spawned >> 2) % 5] : truckKind === 'gasser' ? ['red','blue','black','orange','green'][(spawned >> 2) % 5] : truckKind === 'prostreet' ? ['red','blue','black','orange','green'][(spawned >> 2) % 5] : truckKind === 'streetmachine' ? ['black','red','blue','green','purple'][(spawned >> 2) % 5] : truckKind === 'hemicoupe' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'bigblockcoupe' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'ponycar' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'mudtruck' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'bajatruck' ? ['white','red','blue','black','yellow'][(spawned >> 2) % 5] : truckKind === 'monstertruck' ? ['purple','red','blue','green','black'][(spawned >> 2) % 5] : truckKind === 'rockcrawler' ? ['red','blue','green','orange','yellow'][(spawned >> 2) % 5] : truckKind === 'offroadtruck' ? ['olive','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'dunebuggy' ? ['orange','red','blue','green','yellow'][(spawned >> 2) % 5] : truckKind === 'sidebyside' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'atv' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'bicycle' ? ['red','blue','black','mint','yellow'][(spawned >> 2) % 5] : truckKind === 'touringbicycle' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'moped' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'scooter' ? ['mint','red','cream','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'dirtbike' ? ['red','blue','green','orange','yellow'][(spawned >> 2) % 5] : truckKind === 'sportbike' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'chopper' ? ['black','red','purple','orange','green'][(spawned >> 2) % 5] : truckKind === 'trike' ? ['red','black','blue','cream','green'][(spawned >> 2) % 5] : truckKind === 'cruisermotorcycle' ? ['black','red','darkblue','cream','green'][(spawned >> 2) % 5] : truckKind === 'classicrallycar' ? ['white','red','blue','green','yellow'][(spawned >> 2) % 5] : truckKind === 'prewarroadster' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'classicmuscleroadster' ? ['red','black','blue','orange','green'][(spawned >> 2) % 5] : truckKind === 'vintageconvertible' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'vintagecoupe' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'classicracecar' ? ['green','red','blue','white','silver'][(spawned >> 2) % 5] : truckKind === 'classicgt' ? ['green','red','silver','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'classicroadster' ? ['green','red','cream','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'turbocoupe' ? ['red','blue','white','black','silver'][(spawned >> 2) % 5] : truckKind === 'widebodycar' ? ['red','blue','white','black','yellow'][(spawned >> 2) % 5] : truckKind === 'stancecar' ? ['white','black','burgundy','purple','gold'][(spawned >> 2) % 5] : truckKind === 'rallycar' ? ['white','red','blue','green','black'][(spawned >> 2) % 5] : truckKind === 'dragcar' ? ['red','black','blue','yellow','green'][(spawned >> 2) % 5] : truckKind === 'driftcar' ? ['white','red','black','yellow','blue'][(spawned >> 2) % 5] : truckKind === 'streetracer' ? ['purple','orange','green','blue','pink'][(spawned >> 2) % 5] : truckKind === 'utecoupe' ? ['red','black','blue','white','gold'][(spawned >> 2) % 5] : truckKind === 'twodoorsedan' ? ['blue','black','white','silver','burgundy'][(spawned >> 2) % 5] : truckKind === 'shootingbrake' ? ['green','black','burgundy','silver','darkblue'][(spawned >> 2) % 5] : truckKind === 'grandtourer' ? ['burgundy','black','silver','darkblue','white'][(spawned >> 2) % 5] : truckKind === 'liftbackcoupe' ? ['red','black','blue','white','silver'][(spawned >> 2) % 5] : truckKind === 'ttopcoupe' ? ['red','black','blue','white','gold'][(spawned >> 2) % 5] : truckKind === 'fastbackcoupe' ? ['red','black','blue','green','orange'][(spawned >> 2) % 5] : truckKind === 'hardtopcoupe' ? ['burgundy','black','white','darkblue','silver'][(spawned >> 2) % 5] : truckKind === 'coronervan' ? ['white','white','black','grey'][(spawned >> 2) % 4] : truckKind === 'hazmattruck' ? ['white','white','yellow','grey'][(spawned >> 2) % 4] : truckKind === 'firechiefsuv' ? ['red','red','white','black','burgundy'][(spawned >> 2) % 5] : truckKind === 'policemotorcycle' ? ['white','white','black','grey'][(spawned >> 2) % 4] : truckKind === 'swattruck' ? ['black','black','grey','darkblue'][(spawned >> 2) % 4] : truckKind === 'telehandler' ? ['yellow','orange','red','yellow'][(spawned >> 2) % 4] : truckKind === 'backhoe' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'steamroller' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'wheelloader' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'excavator' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'bulldozer' ? ['yellow','yellow','orange','red'][(spawned >> 2) % 4] : truckKind === 'cranetruck' ? ['yellow','orange','white','red'][(spawned >> 2) % 4] : truckKind === 'cementmixer' ? ['white','yellow','red','blue'][(spawned >> 2) % 4] : truckKind === 'militarymotorcycle' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'missilelauncher' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'militaryambulance' ? ['olive','tan'][(spawned >> 2) % 2] : truckKind === 'tank' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'apc' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'militaryjeep' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'humvee' ? ['olive','tan','camo','grey'][(spawned >> 2) % 4] : truckKind === 'hotrod' ? ['black','red','blue','purple','green'][(spawned >> 2) % 5] : truckKind === 'classiccar' ? ['turquoise','red','pink','black','mint'][(spawned >> 2) % 5] : truckKind === 'lowrider' ? ['purple','teal','red','gold','pink'][(spawned >> 2) % 5] : truckKind === 'wingsupercar' ? ['violet','yellow','white','teal','black'][(spawned >> 2) % 5] : truckKind === 'carbonsupercar' ? ['red','gold','cyan','lime','orange'][(spawned >> 2) % 5] : truckKind === 'twinturbosupercar' ? ['blue','red','silver','purple','teal'][(spawned >> 2) % 5] : truckKind === 'v12supercar' ? ['orange','yellow','green','white','black'][(spawned >> 2) % 5] : truckKind === 'electrichypercar' ? ['cyan','silver','white','purple','lime'][(spawned >> 2) % 5] : truckKind === 'tracksupercar' ? ['red','blue','green','orange','black'][(spawned >> 2) % 5] : truckKind === 'roadstersupercar' ? ['red','blue','green','gold','purple'][(spawned >> 2) % 5] : truckKind === 'hypercar' ? ['yellow','teal','magenta','silver','white'][(spawned >> 2) % 5] : truckKind === 'supercar' ? ['orange','lime','purple','red','black'][(spawned >> 2) % 5] : truckKind === 'sportscar' ? ['red','yellow','blue','black','green'][(spawned >> 2) % 5] : truckKind === 'musclecar' ? ['red','black','blue','orange','green'][(spawned >> 2) % 5] : truckKind === 'coupe' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'convertible' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'wagon' ? ['black','white','grey','blue','red'][(spawned >> 2) % 5] : truckKind === 'hatchback' ? ['black','white','grey','blue','red'][(spawned >> 2) % 5] : truckKind === 'electricsedan' ? ['white','black','silver','blue','grey'][(spawned >> 2) % 5] : truckKind === 'sportsedan' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'luxurysedan' ? ['black','white','silver','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'fullsizesedan' ? ['black','white','grey','blue','red','silver'][(spawned >> 2) % 6] : truckKind === 'compactsedan' ? ['black','white','grey','blue','red','silver'][(spawned >> 2) % 6] : truckKind === 'militarytruck' ? ['olive','olive','olive','tan'][(spawned >> 2) % 4] : truckKind === 'newsvan' ? ['blue','red','blue','red'][(spawned >> 2) % 4] : truckKind === 'foodtruck' ? ['red','blue','green','red'][(spawned >> 2) % 4] : truckKind === 'citybus' ? ['white','white','blue','green'][(spawned >> 2) % 4] : truckKind === 'schoolbus' ? ['yellow','yellow','yellow','white'][(spawned >> 2) % 4] : truckKind === 'deliverytruck' ? ['white','white','white','grey'][(spawned >> 2) % 4] : truckKind === 'mailtruck' ? ['white','white','white','grey'][(spawned >> 2) % 4] : truckKind === 'taxi' ? ['yellow','yellow','yellow','white','black'][(spawned >> 2) % 5] : truckKind === 'threerowsuv' ? ['black', 'white', 'grey', 'blue', 'red'][(spawned >> 2) % 5] : truckKind === 'electricsuv' ? ['white', 'black', 'silver', 'blue', 'grey'][(spawned >> 2) % 5] : truckKind === 'policesuv' ? ['blackwhite', 'blackwhite', 'white', 'black', 'blue'][(spawned >> 2) % 5] : truckKind === 'offroadsuv' ? ['green', 'black', 'white', 'red', 'tan'][(spawned >> 2) % 5] : truckKind === 'luxurysuv' ? ['black', 'white', 'silver', 'darkblue', 'burgundy'][(spawned >> 2) % 5] : (truckKind === 'crossover' || truckKind === 'compactsuv' || truckKind === 'midsizesuv' || truckKind === 'fullsizesuv') ? ['black', 'white', 'grey', 'blue', 'red'][(spawned >> 2) % 5] : truckKind === 'forklift' ? ['yellow', 'orange', 'green', 'red'][(spawned >> 2) % 4] : truckKind === 'golfcart' ? ['white', 'green', 'blue', 'red'][(spawned >> 2) % 4] : (truckKind === 'limousine' || truckKind === 'hearse') ? ['black', 'white', 'grey', 'darkblue'][(spawned >> 2) % 4] : truckKind === 'icecream' ? ['pink', 'blue', 'mint', 'purple'][(spawned >> 2) % 4] : truckKind === 'garbagetruck' ? ['green', 'white', 'orange', 'blue'][(spawned >> 2) % 4] : truckKind === 'armoredtruck' ? ['white', 'grey', 'black', 'blue'][(spawned >> 2) % 4] : truckKind === 'buckettruck' ? ['white', 'orange', 'yellow', 'blue'][(spawned >> 2) % 4] : truckKind === 'streetsweeper' ? ['white', 'orange', 'yellow', 'blue'][(spawned >> 2) % 4] : colors[(spawned - 1) % 4], health: truckKind === 'musclewagon' ? 158 : truckKind === 'sleepersedan' ? 154 : truckKind === 'gasser' ? 158 : truckKind === 'prostreet' ? 162 : truckKind === 'streetmachine' ? 156 : truckKind === 'hemicoupe' ? 160 : truckKind === 'bigblockcoupe' ? 158 : truckKind === 'ponycar' ? 142 : truckKind === 'mudtruck' ? 210 : truckKind === 'bajatruck' ? 175 : truckKind === 'monstertruck' ? 240 : truckKind === 'rockcrawler' ? 190 : truckKind === 'offroadtruck' ? 185 : truckKind === 'dunebuggy' ? 115 : truckKind === 'sidebyside' ? 125 : truckKind === 'atv' ? 110 : truckKind === 'bicycle' ? 50 : truckKind === 'touringbicycle' ? 55 : truckKind === 'moped' ? 65 : truckKind === 'scooter' ? 75 : truckKind === 'dirtbike' ? 88 : truckKind === 'sportbike' ? 92 : truckKind === 'chopper' ? 100 : truckKind === 'trike' ? 120 : truckKind === 'cruisermotorcycle' ? 105 : truckKind === 'classicrallycar' ? 140 : truckKind === 'prewarroadster' ? 144 : truckKind === 'classicmuscleroadster' ? 150 : truckKind === 'vintageconvertible' ? 146 : truckKind === 'vintagecoupe' ? 148 : truckKind === 'classicracecar' ? 138 : truckKind === 'classicgt' ? 140 : truckKind === 'classicroadster' ? 132 : truckKind === 'turbocoupe' ? 139 : truckKind === 'widebodycar' ? 141 : truckKind === 'stancecar' ? 143 : truckKind === 'rallycar' ? 148 : truckKind === 'dragcar' ? 135 : truckKind === 'driftcar' ? 136 : truckKind === 'streetracer' ? 138 : truckKind === 'utecoupe' ? 145 : truckKind === 'twodoorsedan' ? 142 : truckKind === 'shootingbrake' ? 146 : truckKind === 'grandtourer' ? 150 : truckKind === 'liftbackcoupe' ? 141 : truckKind === 'ttopcoupe' ? 140 : truckKind === 'fastbackcoupe' ? 142 : truckKind === 'hardtopcoupe' ? 145 : truckKind === 'coronervan' ? 175 : truckKind === 'hazmattruck' ? 320 : truckKind === 'firechiefsuv' ? 210 : truckKind === 'policemotorcycle' ? 95 : truckKind === 'swattruck' ? 340 : truckKind === 'telehandler' ? 300 : truckKind === 'backhoe' ? 320 : truckKind === 'steamroller' ? 380 : truckKind === 'wheelloader' ? 360 : truckKind === 'excavator' ? 400 : truckKind === 'bulldozer' ? 420 : truckKind === 'cranetruck' ? 270 : truckKind === 'cementmixer' ? 260 : truckKind === 'militarymotorcycle' ? 90 : truckKind === 'missilelauncher' ? 280 : truckKind === 'militaryambulance' ? 230 : truckKind === 'tank' ? 600 : truckKind === 'apc' ? 380 : truckKind === 'militaryjeep' ? 165 : truckKind === 'humvee' ? 240 : truckKind === 'hotrod' ? 145 : truckKind === 'classiccar' ? 155 : truckKind === 'lowrider' ? 150 : truckKind === 'wingsupercar' ? 150 : truckKind === 'carbonsupercar' ? 146 : truckKind === 'twinturbosupercar' ? 153 : truckKind === 'v12supercar' ? 154 : truckKind === 'electrichypercar' ? 150 : truckKind === 'tracksupercar' ? 152 : truckKind === 'roadstersupercar' ? 148 : truckKind === 'hypercar' ? 155 : truckKind === 'supercar' ? 150 : truckKind === 'sportscar' ? 140 : truckKind === 'musclecar' ? 155 : truckKind === 'coupe' ? 140 : truckKind === 'convertible' ? 135 : truckKind === 'wagon' ? 130 : truckKind === 'hatchback' ? 120 : truckKind === 'electricsedan' ? 140 : truckKind === 'sportsedan' ? 145 : truckKind === 'luxurysedan' ? 150 : truckKind === 'fullsizesedan' ? 145 : truckKind === 'compactsedan' ? 115 : truckKind === 'militarytruck' ? 260 : truckKind === 'newsvan' ? 155 : truckKind === 'foodtruck' ? 165 : truckKind === 'citybus' ? 225 : truckKind === 'schoolbus' ? 220 : truckKind === 'deliverytruck' ? 165 : truckKind === 'mailtruck' ? 145 : truckKind === 'taxi' ? 130 : truckKind === 'threerowsuv' ? 175 : truckKind === 'electricsuv' ? 150 : truckKind === 'crossover' ? 135 : truckKind === 'policesuv' ? 190 : truckKind === 'offroadsuv' ? 165 : truckKind === 'luxurysuv' ? 170 : truckKind === 'fullsizesuv' ? 185 : truckKind === 'midsizesuv' ? 155 : truckKind === 'compactsuv' ? 140 : truckKind === 'forklift' ? 110 : truckKind === 'golfcart' ? 60 : truckKind === 'limousine' ? 160 : truckKind === 'hearse' ? 150 : truckKind === 'armoredtruck' ? 320 : truckKind === 'buckettruck' ? 180 : truckKind === 'streetsweeper' ? 175 : truckKind === 'garbagetruck' ? 195 : truckKind === 'rv' ? 200 : truckKind === 'minivan' ? 125 : truckKind === 'icecream' ? 150 : truckKind === 'conversionvan' ? 165 : (truckKind === 'cargovan' || truckKind === 'passengervan') ? 155 : truckKind === 'semi' ? 230 : truckKind === 'boxtruck' ? 185 : truckKind === 'dumptruck' ? 190 : truckKind === 'flatbed' ? 180 : truckKind === 'towtruck' ? 175 : truckKind === 'pickupdually' ? 160 : truckKind === 'pickuplong' ? 145 : 130, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, trX: c.x - Math.cos(c.ang) * 7.65, trY: c.y - Math.sin(c.ang) * 7.65, trAngle: c.ang };
               // v316 occupied cars: about 1 in 4 everyday parked
               // vehicles has a driver sitting in it (visible), who
@@ -3758,7 +4059,7 @@ export const StreetBoard: React.FC = () => {
                   (peopleRef.current as any[]).push(pas);
                 }
               }
-              trucks.push(newTruck);
+              trucks.push(newTruck); vehAdded++;
             }
           }
           // v422 ROWBOAT: rare water spawn, one at a time, floating just
@@ -5131,7 +5432,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; harassTarget?: any; harassCooldownUntil?: number; harassedUntil?: number; scaredBy?: any; gang?: string; gun?: number; lastShot?: number; burst?: number; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; violatedUntil?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; flattened?: boolean; flatAngle?: number; onFire?: boolean; fireAt?: number; smoking?: boolean; dropDone?: boolean; copCar?: any; doorSide?: number; seatF?: number; seatL?: number; exitFromX?: number; exitFromY?: number; exitX?: number; exitY?: number; drowned?: boolean; drownUntil?: number; shoreX?: number; shoreY?: number };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; harassTarget?: any; harassCooldownUntil?: number; harassedUntil?: number; scaredBy?: any; gang?: string; gun?: number; lastShot?: number; burst?: number; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; violatedUntil?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; flattened?: boolean; flatAngle?: number; onFire?: boolean; fireAt?: number; smoking?: boolean; dropDone?: boolean; copCar?: any; doorSide?: number; seatF?: number; seatL?: number; exitFromX?: number; exitFromY?: number; exitX?: number; exitY?: number; drowned?: boolean; drownUntil?: number; shoreX?: number; shoreY?: number; wantedRole?: string; searchSeed?: number };
           const people = peopleRef.current as Person[];
 
           // ---- v275 KILL DROPS: money + gun ----
@@ -5645,9 +5946,27 @@ export const StreetBoard: React.FC = () => {
             else if (rural) add(126, 2);
             if (park || beach || terrainNear(['residential'], 130)) add(130, 4); // jogger
             if (downtown || poiNear([hotelRef.current, busRef.current, busStopRef.current, subwayRef.current, airportRef.current, marinaRef.current, collegeRef.current], 170)) add(132, 4); // backpacker
-            if (poiNear([militaryRef.current], 240)) { add(134, 40); add(136, 40); add(138, 40); add(140, 40); add(142, 40); add(144, 40); add(146, 40); add(148, 40); } // v474 army + v475 marine + v476 navy + v477 air force + v478 coast guard + v479 special forces + v480 military police + v481 military officer male/female at military bases
-            if (poiNear([marinaRef.current], 240)) { add(138, 40); add(142, 40); } // v476 navy + v478 coast guard at ports/marinas
-            if (poiNear([airportRef.current], 240)) add(140, 40); // v477 air force at airports
+            // v482 military in their proper areas, worldwide: the map's military
+            // land is unnamed, so branch is picked by what the base sits by --
+            // Army/Special/MP/Officer at military land (army bases), Marines
+            // heavy at coastal military land + ports, Navy at ports/coastal
+            // bases, Air Force at airports/air bases, Coast Guard at
+            // ports/coast/lighthouses. Inland bases get no Navy/Coast Guard.
+            const milBase = poiNear([militaryRef.current], 300);
+            const port = poiNear([marinaRef.current], 300);
+            const airfield = poiNear([airportRef.current], 300);
+            const coast = port || poiNear([lightRef.current], 350) || terrainNear(['beach','sand','water'], 350);
+            if (milBase) {
+              add(134, 44); // army -- army bases
+              add(136, coast ? 44 : 12); // marine -- coastal marine bases heavy, inland few
+              if (coast) add(138, 36); // navy -- only coastal/naval bases
+              add(140, airfield ? 44 : 12); // air force -- air bases heavy
+              if (coast) add(142, 30); // coast guard -- only coastal stations
+              add(144, 16); add(146, 22); add(148, 12); // special forces + MP + officer at bases
+            }
+            if (port) { add(138, 44); add(142, 44); add(136, 18); } // navy + coast guard at ports, marines near ports
+            if (airfield) { add(140, 44); add(148, 6); } // air force at airports
+            if (poiNear([lightRef.current], 350)) { add(142, 36); add(138, 12); } // coast guard at lighthouses/coast
             const total = pool.reduce((a, [, w]) => a + w, 0);
             civPickCount++;
             let roll = ((civPickCount * 2654435761) % 1000) / 1000 * total;
@@ -6177,7 +6496,7 @@ export const StreetBoard: React.FC = () => {
           // punch damage, once per punch
           if (weaponRef.current.slot === 0 && inputRef.current.punchAt && inputRef.current.punchAt !== lastPunchRef.current && !carRef.current.driving) {
             lastPunchRef.current = inputRef.current.punchAt;
-            let hit: Person | null = null; let hitD = weaponRef.current.melee === 'chainsaw' ? 5.8 : weaponRef.current.melee === 'golf club' ? 5.8 : weaponRef.current.melee === 'nightstick' ? 5.4 : weaponRef.current.melee === 'crowbar' ? 5.6 : weaponRef.current.melee === 'bat' ? 5.6 : weaponRef.current.melee === 'machete' ? 5.4 : weaponRef.current.melee === 'knife' ? 5.0 : 4.5; // melee reaches farther than fist
+            let hit: Person | null = null; let hitD = weaponRef.current.melee === 'chainsaw' ? 3.2 : weaponRef.current.melee === 'golf club' ? 3.2 : weaponRef.current.melee === 'nightstick' ? 2.9 : weaponRef.current.melee === 'crowbar' ? 3.0 : weaponRef.current.melee === 'bat' ? 2.9 : weaponRef.current.melee === 'machete' ? 2.9 : weaponRef.current.melee === 'knife' ? 2.5 : 2.1; // v485 touch only: punch/melee must touch the person, no far hits
             for (const q of people) {
               if (q.dead) continue;
               const d = Math.hypot(q.x - hero.x, q.y - hero.y);
@@ -6450,7 +6769,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'BAT'; wp.msgUntil = nowMs + 2500;
                   } else { // one melee only: equal/weaker stays in the world
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'BAT';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'BAT';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6462,7 +6781,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'KNIFE'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'KNIFE';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'KNIFE';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6474,7 +6793,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'MACHETE'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'MACHETE';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'MACHETE';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6486,7 +6805,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'CROWBAR'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'CROWBAR';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'CROWBAR';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6498,7 +6817,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'NIGHTSTICK'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'NIGHTSTICK';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'NIGHTSTICK';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6510,7 +6829,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'GOLF CLUB'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'GOLF CLUB';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'GOLF CLUB';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -6522,7 +6841,7 @@ export const StreetBoard: React.FC = () => {
                     wp.takenPickups[pk.key] = nowMs + 60000;
                     wp.msg = 'CHAINSAW'; wp.msgUntil = nowMs + 2500;
                   } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'CHAINSAW';
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'CHAINSAW';
                     wp.msgUntil = nowMs + 2500;
                   }
                   break;
@@ -7017,15 +7336,19 @@ export const StreetBoard: React.FC = () => {
             // Pistol: a shot every ~750ms. Machine gun: bursts of
             // 6 every 110ms, then a ~900ms pause.
             for (const q of people) {
-              if (q.dead || !q.gang) continue;
-              const gun = q.gun || (q.kind % 2 === 0 ? 1 : 2); q.gun = gun;
+              // v485 police + military SHOOT at wanted level 2+
+              // (not level 1), on sight, bullet dots + animation.
+              const lawShooter = wantedRef.current.level >= 2 && !q.chaseTarget && (q.act === 'copChase' || q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149));
+              if (q.dead || (!q.gang && !lawShooter)) continue;
+              const gun = lawShooter ? ((q.wantedRole === 'military' || q.wantedRole === 'swat' || (q.kind >= 134 && q.kind <= 149)) ? 2 : 1) : (q.gun || (q.kind % 2 === 0 ? 1 : 2)); q.gun = gun;
               let tx2: number | null = null, ty2 = 0, targetPerson: Person | null = null, targetHero = false;
-              if (q.act === 'hostile' && playerRef.current.deadUntil <= nowMs) { tx2 = hero.x; ty2 = hero.y; targetHero = true; }
+              if ((q.act === 'hostile' || lawShooter) && playerRef.current.deadUntil <= nowMs) { tx2 = hero.x; ty2 = hero.y; targetHero = true; }
               else if (q.act === 'fight' && q.fightWith && !q.fightWith.dead) { targetPerson = q.fightWith as Person; tx2 = targetPerson.x; ty2 = targetPerson.y; }
               if (tx2 === null) continue;
               const tdx = tx2 - q.x, tdy = ty2 - q.y, td = Math.hypot(tdx, tdy);
               const RANGE = gun === 2 ? 52 : 42;
               if (td < 4 || td > RANGE) continue;
+              if (lawShooter && q.act !== 'copChase' && td > 13) { let da2 = Math.atan2(tdy, tdx) - (q.angle || 0); while (da2 > Math.PI) da2 -= Math.PI * 2; while (da2 < -Math.PI) da2 += Math.PI * 2; if (Math.abs(da2) > 1.05) continue; } // invisible sight cone
               let blocked = false;
               for (let d = 4; d < td - 2; d += 3) { if (inAnyBuilding(q.x + tdx / td * d, q.y + tdy / td * d)) { blocked = true; break; } }
               if (blocked) continue;
@@ -7036,7 +7359,7 @@ export const StreetBoard: React.FC = () => {
                 if (q.burst > 5) { q.burst = 0; q.lastShot = nowMs + 1200; continue; } // burst pause
               }
               q.lastShot = nowMs + Math.random() * (gun === 2 ? 40 : 350);
-              q.violatedUntil = nowMs + 30000; // v341 shooting = violation, officers may chase THIS member
+              if (q.gang) q.violatedUntil = nowMs + 30000; // v341 shooting = violation, officers may chase THIS member
               const baseAim = Math.atan2(tdy, tdx);
               q.angle = baseAim;
               const spread = (Math.random() - 0.5) * 2 * (gun === 2 ? 0.085 : 0.07) * (0.5 + td / RANGE);
@@ -7561,11 +7884,11 @@ export const StreetBoard: React.FC = () => {
                 // on foot -- player, criminal, gang, dealer, anybody
                 const crime = crimeRef.current;
                 const tgt: any = q.chaseTarget;
-                const tx2 = tgt ? tgt.x : hero.x, ty2 = tgt ? tgt.y : hero.y;
+                const wSeen2 = wantedRef.current.level === 0 || nowMs - wantedRef.current.lastSeenAt < 4000; const tx2 = tgt ? tgt.x : wSeen2 ? hero.x : wantedRef.current.hotX + Math.cos(nowMs / 8000 + q.kind * 1.7 + (q.searchSeed || 0)) * wantedRef.current.hotR * 0.5, ty2 = tgt ? tgt.y : wSeen2 ? hero.y : wantedRef.current.hotY + Math.sin(nowMs / 8000 + q.kind * 1.7 + (q.searchSeed || 0)) * wantedRef.current.hotR * 0.5; // v485 search hot circle if (!tgt && wantedRef.current.level > 0) q.actUntil = Math.max(q.actUntil, nowMs + 20000);
                 const dx = tx2 - q.x, dy = ty2 - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
                 const done = nowMs >= q.actUntil || (tgt && tgt.dead) || (!tgt && playerRef.current.deadUntil > nowMs) || d > 110 || !crime || crime.until <= nowMs || (tgt?.gang && (tgt.violatedUntil || 0) <= nowMs); // v341 peaceful gang: officer returns to car
-                if (done) { q.act = 'copReturn'; q.actUntil = nowMs + 30000; }
+                if (done) { if (!q.copCar) { const ix = people.indexOf(q); if (ix >= 0) people.splice(ix, 1); } else { q.act = 'copReturn'; q.actUntil = nowMs + 30000; } }
                 else if (d > 3.1) { q.x += dx / d * 6.8 * dt; q.y += dy / d * 6.8 * dt; }
                 else if (!q.lastHit || nowMs - q.lastHit > 800) {
                   q.lastHit = nowMs;
@@ -7936,11 +8259,11 @@ export const StreetBoard: React.FC = () => {
             } else {
               ctx.drawImage(img, frame * 128, row * 128, 128, 128, sx - size / 2, sy - size / 2, size, size);
             }
-            if (q.gang && !q.dead) {
-              // v269: gun in his hand, pointed where he faces --
+            if (!q.dead && (q.gang || (wantedRef.current.level >= 2 && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149))))) {
+              // v269/v485: gun in his hand, pointed where he faces --
               // pistol (half the set) or machine gun (other half),
               // same small shapes as the player's guns
-              const ggun = q.gun || (q.kind % 2 === 0 ? 1 : 2);
+              const ggun = q.gun || ((q.wantedRole === 'military' || q.wantedRole === 'swat' || (q.kind >= 134 && q.kind <= 149)) ? 2 : q.gang && q.kind % 2 !== 0 ? 2 : 1);
               const gx2 = sx + Math.cos(q.angle) * size * 0.13, gy2 = sy - Math.sin(q.angle) * size * 0.13;
               ctx.save(); ctx.translate(gx2, gy2); ctx.rotate(-q.angle);
               const u = size / 200;
@@ -8569,9 +8892,12 @@ export const StreetBoard: React.FC = () => {
             }
             // the fast bullet itself, flame first, no line behind it
             for (const b of wp.bullets) {
+              const [sx, sy] = toScreen(b.x, b.y);
+              // v485 bullet DOTS flying with the animation
+              ctx.fillStyle = '#ffe45e'; ctx.strokeStyle = 'rgba(255,120,0,0.95)'; ctx.lineWidth = 1.6;
+              ctx.beginPath(); ctx.arc(sx, sy, Math.max(2.4, 0.20 * pxPerM), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
               const img = images.get(b.kind === 5 ? 'shotgun-pellet' : b.kind === 2 ? 'mg-bullet' : 'bullet-anim-1'); // v263: shotgun pellets are the streak from his shotgun picture; v258 MG bullet from his MG picture
               if (!img || !img.complete || !img.naturalWidth) continue;
-              const [sx, sy] = toScreen(b.x, b.y);
               const bw = (b.kind === 5 ? 0.85 : 1.15) * pxPerM; // v256 flying bullet half size; shotgun pellets smaller
               const bh = bw * img.naturalHeight / img.naturalWidth;
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(-b.angle);
@@ -10012,40 +10338,7 @@ export const StreetBoard: React.FC = () => {
           }
         }
       }
-      // pinpoint every gas station (Open Map fuel POIs, whole world)
-      let nearestGas: { d: number; name: string; sx: number; sy: number } | null = null;
-      for (const g of undergroundRef.current ? [] : gasRef.current) {
-        const [sx, sy] = toScreen(g.x, g.y);
-        const d = Math.hypot(g.x - heroRef.current.x, g.y - heroRef.current.y);
-        if (!nearestGas || d < nearestGas.d) nearestGas = { d, name: g.name, sx, sy };
-        if (sx < -40 || sy < -40 || sx > w + 40 || sy > h + 40) continue;
-        ctx.fillStyle = '#c81e1e';
-        ctx.beginPath();
-        ctx.arc(sx, sy - 18, 13, 0, Math.PI * 2);
-        ctx.moveTo(sx - 8, sy - 8); ctx.lineTo(sx + 8, sy - 8); ctx.lineTo(sx, sy + 6);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('⛽', sx, sy - 18);
-        ctx.font = 'bold 13px sans-serif';
-        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.8)';
-        ctx.strokeText(g.name.toUpperCase(), sx, sy + 18);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(g.name.toUpperCase(), sx, sy + 18);
-      }
-      // edge arrow to nearest gas station when off-screen
-      if (nearestGas && (nearestGas.sx < 0 || nearestGas.sy < 0 || nearestGas.sx > w || nearestGas.sy > h)) {
-        const ex = Math.max(44, Math.min(w - 44, nearestGas.sx));
-        const ey = Math.max(120, Math.min(h - 220, nearestGas.sy));
-        ctx.fillStyle = '#c81e1e';
-        ctx.beginPath(); ctx.arc(ex, ey, 20, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText('⛽', ex, ey - 4);
-        ctx.font = 'bold 11px sans-serif';
-        ctx.fillText(`${Math.round(nearestGas.d)}m`, ex, ey + 12);
-      }
+      // v486: red gas station pin/edge icon removed (stations stay)
       // v280 DAY-TO-NIGHT: tint over the world (dawn/day/dusk/
       // night), then streetlights, lit windows and headlights
       // glow on top. Night is dark blue but people/cars/streets
@@ -10261,15 +10554,13 @@ export const StreetBoard: React.FC = () => {
             });
             hctx.stroke();
           }
-          for (const g of gasRef.current) {
-            const gx = S / 2 + (g.x - cx) * scale;
-            const gy = S / 2 - (g.y - cy) * scale;
-            if (gx < 4 || gy < 4 || gx > S - 4 || gy > S - 4) continue;
-            hctx.fillStyle = '#c81e1e';
-            hctx.beginPath(); hctx.arc(gx, gy, 7, 0, Math.PI * 2); hctx.fill();
-            hctx.fillStyle = '#ffffff';
-            hctx.font = 'bold 9px sans-serif'; hctx.textAlign = 'center'; hctx.textBaseline = 'middle';
-            hctx.fillText('⛽', gx, gy);
+          // v486: red gas station minimap icon removed
+          // v485 hot circle on the minimap: shrinks while he stays out
+          if (wantedRef.current.level > 0 && wantedRef.current.hotR > 2) {
+            const hx2 = S / 2 + (wantedRef.current.hotX - cx) * scale;
+            const hy2 = S / 2 - (wantedRef.current.hotY - cy) * scale;
+            hctx.fillStyle = 'rgba(255,40,40,0.16)'; hctx.beginPath(); hctx.arc(hx2, hy2, wantedRef.current.hotR * scale, 0, Math.PI * 2); hctx.fill();
+            hctx.strokeStyle = '#ff2e2e'; hctx.lineWidth = 3; hctx.beginPath(); hctx.arc(hx2, hy2, wantedRef.current.hotR * scale, 0, Math.PI * 2); hctx.stroke();
           }
           const vw = (w / pxPerM) * scale;
           const vh = (h / pxPerM) * scale;
@@ -10516,6 +10807,15 @@ export const StreetBoard: React.FC = () => {
         </div>
       </button>
       <div ref={vehNameRef} className="shop-hide fixed left-4 top-[140px] leading-tight whitespace-nowrap pointer-events-none" style={{ display: 'none', textShadow: '0 2px 0 rgba(0,0,0,0.9), 0 0 14px rgba(0,0,0,0.75), 2px 0 0 rgba(0,0,0,0.55), -2px 0 0 rgba(0,0,0,0.55)' }} aria-label="Current vehicle name"></div>
+      <div ref={sirenRef} className="shop-hide fixed right-3 top-[232px] bg-black/55 rounded-full px-2.5 py-1 pointer-events-none" style={{ display: 'none', gap: 4 }} aria-label="Wanted level: cop, police car, SWAT van, helicopter, tank">
+        {[0,1,2,3,4].map((i) => (<svg key={i} width="34" height="27" viewBox="0 0 34 27" aria-hidden="true">
+          {i === 0 && (<g><circle cx="17" cy="8" r="5.2" fill="#f2c79b" stroke="#fff" strokeWidth="1.4" /><path d="M10.5 7 A6.5 6.5 0 0 1 23.5 7 L23.5 8.5 L10.5 8.5 Z" fill="#173a7d" stroke="#fff" strokeWidth="1.2" /><rect x="13.8" y="3.2" width="6.4" height="3" rx="1" fill="#ffd94d" /><path d="M8 25 L10 15 Q17 12 24 15 L26 25 Z" fill="#1d4f9c" stroke="#fff" strokeWidth="1.4" /><circle cx="21.5" cy="18.5" r="2" fill="#ffd94d" stroke="#fff" /></g>)}
+          {i === 1 && (<g><path d="M3 19 L6 12 L11 11 L14 6 L23 6 L27 11 L31 13 L31 19 Z" fill="#eef1f6" stroke="#fff" strokeWidth="1.3" /><rect x="14.5" y="7.5" width="7" height="4.5" fill="#7fd4ff" /><rect x="10" y="13.5" width="14" height="3.6" fill="#173a7d" /><rect x="13" y="3.4" width="4" height="3" fill="#ff2e2e" /><rect x="17.4" y="3.4" width="4" height="3" fill="#2f6bff" /><circle cx="10" cy="20.5" r="3.4" fill="#15181e" stroke="#fff" /><circle cx="25" cy="20.5" r="3.4" fill="#15181e" stroke="#fff" /></g>)}
+          {i === 2 && (<g><path d="M3 20 L3 8 L24 8 L31 14 L31 20 Z" fill="#20242c" stroke="#fff" strokeWidth="1.3" /><rect x="24.5" y="10.5" width="5" height="4" fill="#7fd4ff" /><text x="13" y="17.5" textAnchor="middle" fontSize="7.5" fontWeight="bold" fill="#fff">SWAT</text><rect x="8" y="4.8" width="4" height="3" fill="#ff2e2e" /><rect x="12.4" y="4.8" width="4" height="3" fill="#2f6bff" /><circle cx="10" cy="21" r="3.4" fill="#15181e" stroke="#fff" /><circle cx="25" cy="21" r="3.4" fill="#15181e" stroke="#fff" /></g>)}
+          {i === 3 && (<g><line x1="3" y1="4" x2="31" y2="4" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /><rect x="15.8" y="4" width="2.4" height="4" fill="#dfe6f2" /><ellipse cx="15" cy="14" rx="9" ry="6" fill="#1d4f9c" stroke="#fff" strokeWidth="1.3" /><ellipse cx="11.5" cy="13.5" rx="4.6" ry="4" fill="#7fd4ff" /><path d="M23 13 L32 10 L32 15 L23.5 16 Z" fill="#173a7d" stroke="#fff" strokeWidth="1.1" /><line x1="8" y1="23" x2="22" y2="23" stroke="#fff" strokeWidth="2" strokeLinecap="round" /><line x1="11" y1="19" x2="10" y2="23" stroke="#fff" strokeWidth="1.6" /><line x1="19" y1="19" x2="20" y2="23" stroke="#fff" strokeWidth="1.6" /></g>)}
+          {i === 4 && (<g><rect x="17" y="8.5" width="15" height="3.4" fill="#3d4a2a" stroke="#fff" strokeWidth="1" /><path d="M9 16 L12 10 L21 10 L24 16 Z" fill="#55663a" stroke="#fff" strokeWidth="1.3" /><rect x="2.5" y="16" width="27" height="7.5" rx="3.6" fill="#46552f" stroke="#fff" strokeWidth="1.3" /><circle cx="8" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="14" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="20" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="26" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><path d="M14.5 5.5 L15.6 8 L18.2 8 L16.1 9.6 L16.9 12.1 L14.5 10.6 L12.1 12.1 L12.9 9.6 L10.8 8 L13.4 8 Z" fill="#ffd94d" /></g>)}
+        </svg>))}
+      </div>
       <div ref={clockRef} className="shop-hide fixed right-3 top-[150px] bg-black/70 text-white font-bold px-3 py-1 rounded-full border-2 border-white/40 pointer-events-none" aria-label="Time of day clock">☀ 10:00</div>
       <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="shop-hide fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ BACK TO PLAYER</button>
       <button
@@ -10526,7 +10826,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.481
+        OpenStreetMap · BUILD v2026.12.26.486
       </div>
     </div>
   );
