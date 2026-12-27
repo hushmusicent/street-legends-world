@@ -130,6 +130,11 @@ export const StreetBoard: React.FC = () => {
   const houseRectsRef = useRef<Array<{ x: number; y: number; half: number }>>([]);
   const houseGridRef = useRef<Map<string, Array<{ x: number; y: number; half: number }>>>(new Map());
   const houseRectsSigRef = useRef('');
+  // v490: driveway + mid-block parking-lot car spots, recorded
+  // during the static bake (where the concrete/asphalt is drawn
+  // beside/behind the lined-up houses) so the parked-vehicle
+  // spawner can put cars in them. kind: 'driveway' | 'lot'.
+  const parkSpotsRef = useRef<Array<{ x: number; y: number; ang: number; kind: string; ex: number; ey: number }>>([]);
   const gasRef = useRef<GasStation[]>([]);
   const whackRef = useRef<GasStation[]>([]);
   const burgerRef = useRef<GasStation[]>([]);
@@ -198,7 +203,7 @@ export const StreetBoard: React.FC = () => {
   // downgrades him. Selling the melee brings the fist back.
   // L2 weapon wheel: hold L2, stick picks any of the 8 slots,
   // release L2 to equip; touch L2 pill + joystick, keyboard E).
-  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; hasBat: boolean; melee: string; meleePower: number; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; takenPickups: Record<string, number>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, hasBat: false, melee: '', meleePower: 0, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], takenPickups: {}, drops: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
+  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; hasBat: boolean; melee: string; meleePower: number; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; takenPickups: Record<string, number>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; blood: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; seed: number; size: number; drip?: boolean /* v489 falling teardrop */ }>; bloodTrail: Array<{ x: number; y: number; at: number; seed: number; size: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, hasBat: false, melee: '', meleePower: 0, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], takenPickups: {}, drops: [], blood: [], bloodTrail: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
   // v437 melee ranking: fist = 0, bat = 1, knife = 2, machete = 3, crowbar = 4, nightstick = 5, golf club = 6 (v444), chainsaw = 7 (v445, last melee). Later melee
   // slot in by strength here; equipMelee only ever upgrades.
   const MELEE_POWER: Record<string, number> = { bat: 1, knife: 2, machete: 3, crowbar: 4, nightstick: 5, 'golf club': 6, chainsaw: 7 };
@@ -216,7 +221,7 @@ export const StreetBoard: React.FC = () => {
   // shoot him now). WASTED at 0, respawn at hospital full life.
   // v274: money + armor + health/food inventory for the clerk
   // buy/sell window. Starts with $500 cash.
-  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0 });
+  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0, bleedShotAt: 0, nextDripAt: 0 }); // v487 bleedShotAt: shot wound drips till healed full or dead
   const lifeBarRef = useRef<HTMLDivElement | null>(null);
   const lifeTextRef = useRef<HTMLDivElement | null>(null);
   const armorBarRef = useRef<HTMLDivElement | null>(null);
@@ -329,7 +334,7 @@ export const StreetBoard: React.FC = () => {
   // purchases, distance traveled, weapons/cash held) and persist
   // in localStorage. Online/friends are NOT built yet -- honest
   // not-connected screens, no fake players or friends.
-  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false });
+  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false, mapZoom: 1, mapPanX: 0, mapPanY: 0, mapScale: 0.2 }); // v489 map zoom/pan
   const statsRef = useRef((() => {
     const base = { kills: 0, gangKills: 0, moneyEarned: 0, storesVisited: 0, purchases: 0, distanceM: 0, weaponsMax: 0, cashMax: 500, lastX: null as number | null, lastY: null as number | null, saveAt: 0 };
     try {
@@ -373,8 +378,9 @@ export const StreetBoard: React.FC = () => {
   const carRef = useRef<any>({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false, kind: 'sedan', color: 'red', health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false });
   const sedanRef = useRef<any>(null);
   const pickupsRef = useRef<any[]>([]);
+  const trafficRef = useRef<any[]>([]); // v489 ambient traffic driving the roads (right-hand lanes)
   if (!sedanRef.current) { sedanRef.current = carRef.current; (carFireRef as any).current = carRef.current; }
-  const allVehicles = () => [sedanRef.current, ...pickupsRef.current].filter(Boolean);
+  const allVehicles = () => [sedanRef.current, ...pickupsRef.current, ...trafficRef.current].filter(Boolean); // v489 traffic cars enter/draw/collide like parked
   // v289 DOORS: door swings open on the side the person uses,
   // person steps in/out, door closes. 1400ms: open 0-500, step
   // 350-900, close 900-1400. side +1 = local +y side of sprite.
@@ -1116,6 +1122,8 @@ export const StreetBoard: React.FC = () => {
             if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
             if (up && !pz.upWas && rowCount > 0) pz.sel = (pz.sel + rowCount - 1) % rowCount;
             if (down && !pz.downWas && rowCount > 0) pz.sel = (pz.sel + 1) % rowCount;
+            if (pz.tab === 1 && up && !pz.upWas) pz.mapZoom = Math.min(6, pz.mapZoom * 1.35); // v489 map zoom in
+            if (pz.tab === 1 && down && !pz.downWas) pz.mapZoom = Math.max(0.35, pz.mapZoom / 1.35); // v489 map zoom out
             const useHealth = () => {
               if (pl.hp >= 100) pz.msg = 'LIFE FULL';
               else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); pz.msg = 'HEALTH +50 · LIFE ' + Math.round(pl.hp); }
@@ -1159,8 +1167,8 @@ export const StreetBoard: React.FC = () => {
             }
             ctx.drawImage(pz.snap, 0, 0, w, h);
             ctx.fillStyle = 'rgba(5,8,16,0.72)'; ctx.fillRect(0, 0, w, h);
-            const pw = Math.min(680, w - 20), ph = Math.min(800, h - 84);
-            const px = (w - pw) / 2, py = (h - ph) / 2 + 30;
+            const pw = Math.min(780, w - 8), ph = Math.min(900, h - 14); // v489 pause menu bigger, near full screen
+            const px = (w - pw) / 2, py = (h - ph) / 2;
             const rr = (x: number, y: number, rw: number, rh: number, r: number) => {
               ctx.beginPath();
               ctx.moveTo(x + r, y); ctx.arcTo(x + rw, y, x + rw, y + rh, r); ctx.arcTo(x + rw, y + rh, x, y + rh, r);
@@ -1169,9 +1177,10 @@ export const StreetBoard: React.FC = () => {
             rr(px, py, pw, ph, 18);
             ctx.fillStyle = 'rgba(13,18,30,0.97)'; ctx.fill();
             ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3; ctx.stroke();
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; // v489 title left: pause pill sits top-center
             ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 26px sans-serif';
-            ctx.fillText('⏸ PAUSED', px + pw / 2, py + 30);
+            ctx.fillText('⏸ PAUSED', px + 18, py + 30);
+            ctx.textAlign = 'center';
             pz.rects = [{ x: px + pw - 52, y: py + 8, w: 44, h: 44, close: true }];
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif';
             ctx.fillText('✕', px + pw - 30, py + 30);
@@ -1251,42 +1260,70 @@ export const StreetBoard: React.FC = () => {
               ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.font = 'bold 13px sans-serif';
               ctx.fillText('KILLS ' + st.kills + '   ·   GANG KILLS ' + st.gangKills + '   ·   STORES ' + st.storesVisited + '   ·   ' + (st.distanceM >= 1000 ? (st.distanceM / 1000).toFixed(1) + ' km' : Math.floor(st.distanceM) + ' m') + ' TRAVELED', px + pw / 2, py + ph - 78);
             } else if (pz.tab === 1) {
-              // MAP: real streets around the player, player marker,
-              // gas stations + places that really exist nearby.
-              // No gang territory on the map (his order v278).
+              // v489 MAP: bigger, zoom in/out (+/- buttons, pinch,
+              // wheel, up/down), drag to pan, ◎ recenters on YOU.
+              // Markers for every placed location type + a legend
+              // that matches exactly what is drawn. No gas icon
+              // (removed v486, stays removed). No real-world names.
               const hero = heroRef.current;
-              const mx = cx0, my = cy0, mw = cw, mh = py + ph - 118 - cy0 - 126; // room for legend list below
+              const mapPlaces: Array<{ list: any[]; color: string; glyph: string; ink: string; label: string }> = [
+                { list: groceryRef.current, color: '#1d9e4b', glyph: '🛒', ink: '#ffffff', label: 'STORE' },
+                { list: hospitalRef.current, color: '#ffffff', glyph: '✚', ink: '#d61f1f', label: 'HOSPITAL' },
+                { list: policeRef.current, color: '#2456d6', glyph: '★', ink: '#ffffff', label: 'POLICE' },
+                { list: fireRef.current, color: '#e63b1f', glyph: '🔥', ink: '#ffffff', label: 'FIRE' },
+                { list: bankRef.current, color: '#0f7a4d', glyph: '$', ink: '#ffffff', label: 'BANK' },
+                { list: casinoRef.current, color: '#7b2d9e', glyph: '♠', ink: '#ffd23c', label: 'CASINO' },
+                { list: airportRef.current, color: '#1f8ac9', glyph: '✈', ink: '#ffffff', label: 'AIRPORT' },
+                { list: militaryRef.current, color: '#55663a', glyph: '✪', ink: '#ffffff', label: 'MILITARY' },
+                { list: schoolRef.current, color: '#e08a00', glyph: '✎', ink: '#ffffff', label: 'SCHOOL' },
+                { list: [...hotelRef.current, ...motelRef.current], color: '#c94f8a', glyph: 'H', ink: '#ffffff', label: 'HOTEL' },
+                { list: [...barRef.current, ...clubRef.current], color: '#8a2be2', glyph: '🍸', ink: '#ffffff', label: 'BAR/CLUB' },
+                { list: mallRef.current, color: '#d6336c', glyph: '🛍', ink: '#ffffff', label: 'MALL' },
+                { list: prisonRef.current, color: '#4a4a55', glyph: '▦', ink: '#ffffff', label: 'PRISON' },
+                { list: marinaRef.current, color: '#0e7c86', glyph: '⚓', ink: '#ffffff', label: 'MARINA' },
+                { list: [...stadiumRef.current, ...arenaRef.current, ...ballparkRef.current], color: '#2e7d32', glyph: '⚾', ink: '#ffffff', label: 'STADIUM' },
+                { list: pharmacyRef.current, color: '#12b76a', glyph: '✚', ink: '#ffffff', label: 'PHARMACY' },
+                { list: libraryRef.current, color: '#6d4c2f', glyph: '📚', ink: '#ffffff', label: 'LIBRARY' },
+                { list: churchRef.current, color: '#f2e3c6', glyph: '✝', ink: '#6d4c2f', label: 'CHURCH' },
+                { list: [...funParkRef.current, ...zooRef.current], color: '#43a047', glyph: '🌳', ink: '#ffffff', label: 'PARK' },
+              ];
+              const legendCols = cw > 330 ? 3 : 2;
+              const legendRows = Math.ceil((mapPlaces.length + 1) / legendCols);
+              const lgH = 30 + legendRows * 23 + 6;
+              const mx = cx0, my = cy0, mw = cw;
+              const mh = Math.max(180, (py + ph - 64) - cy0 - 26 - lgH);
+              const range = 1700 / pz.mapZoom;
+              const scale = mw / range;
+              pz.mapScale = scale;
+              const mapCx = hero.x + pz.mapPanX, mapCy = hero.y + pz.mapPanY;
+              const toMap = (x: number, y: number): [number, number] => [mx + mw / 2 + (x - mapCx) * scale, my + mh / 2 - (y - mapCy) * scale];
               rr(mx, my, mw, mh, 12); ctx.fillStyle = '#ddd3b8'; ctx.fill();
               ctx.save(); rr(mx, my, mw, mh, 12); ctx.clip();
-              const range = 1700, scale = mw / range;
-              const toMap = (x: number, y: number): [number, number] => [mx + mw / 2 + (x - hero.x) * scale, my + mh / 2 - (y - hero.y) * scale];
-              ctx.strokeStyle = '#7a7f72'; ctx.lineWidth = 1.6;
+              ctx.strokeStyle = '#7a7f72'; ctx.lineWidth = Math.max(1, Math.min(3.2, scale * 9));
               for (const line of roadsRef.current) {
                 ctx.beginPath();
                 let started = false;
                 for (const [x, y] of line) {
-                  if (Math.abs(x - hero.x) > range || Math.abs(y - hero.y) > range) { started = false; continue; }
+                  if (Math.abs(x - mapCx) > range * 0.72 || Math.abs(y - mapCy) > range * 0.72) { started = false; continue; }
                   const [sx, sy] = toMap(x, y);
                   if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
                 }
                 ctx.stroke();
               }
-              const place = (list: any[], color: string, glyph: string, ink = '#ffffff', r = 10) => {
-                for (const g of list) {
-                  if (Math.hypot(g.x - hero.x, g.y - hero.y) > range * 0.75) continue;
+              const markerR = pz.mapZoom >= 2.2 ? 11 : 9;
+              for (const mp of mapPlaces) {
+                for (const g of mp.list) {
+                  if (Math.hypot(g.x - mapCx, g.y - mapCy) > range * 0.72) continue;
                   const [sx, sy] = toMap(g.x, g.y);
-                  ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+                  if (sx < mx - 14 || sx > mx + mw + 14 || sy < my - 14 || sy > my + mh + 14) continue;
+                  ctx.beginPath(); ctx.arc(sx, sy, markerR, 0, Math.PI * 2); ctx.fillStyle = mp.color; ctx.fill();
                   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                   ctx.strokeStyle = 'rgba(20,20,26,0.55)'; ctx.lineWidth = 1; ctx.stroke();
-                  ctx.fillStyle = ink; ctx.font = 'bold ' + (r + 2) + 'px sans-serif'; ctx.fillText(glyph, sx, sy + 0.5);
+                  ctx.textAlign = 'center'; ctx.fillStyle = mp.ink; ctx.font = 'bold ' + (markerR + 1) + 'px sans-serif'; ctx.fillText(mp.glyph, sx, sy + 0.5);
                 }
-              };
-              // v486: red gas station icon removed (stations stay)
-              place(groceryRef.current, '#1d9e4b', '🛒');
-              place(hospitalRef.current, '#ffffff', '✚', '#d61f1f');
-              place(policeRef.current, '#2456d6', '★');
-              // player marker, dead center, pointing where he faces
-              const pcx = mx + mw / 2, pcy = my + mh / 2;
+              }
+              // player marker where he really is, pointing where he faces
+              const [pcx, pcy] = toMap(hero.x, hero.y);
               ctx.beginPath(); ctx.arc(pcx, pcy, 15, 0, Math.PI * 2);
               ctx.fillStyle = 'rgba(255,210,60,0.35)'; ctx.fill();
               ctx.beginPath();
@@ -1297,38 +1334,48 @@ export const StreetBoard: React.FC = () => {
               ctx.closePath(); ctx.fillStyle = '#ffd23c'; ctx.fill();
               ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2.4; ctx.stroke();
               ctx.beginPath(); ctx.arc(pcx, pcy, 4, 0, Math.PI * 2); ctx.fillStyle = '#14141a'; ctx.fill();
-              ctx.fillStyle = '#14141a'; ctx.font = 'bold 13px sans-serif';
+              ctx.fillStyle = '#14141a'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
               ctx.fillText('YOU', pcx, pcy + 30);
-              ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'right';
-              ctx.fillText('N ↑', mx + mw - 12, my + 18);
+              ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'left';
+              ctx.fillText('N ↑', mx + 12, my + 18);
               ctx.restore();
               rr(mx, my, mw, mh, 12); ctx.strokeStyle = 'rgba(20,20,26,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+              // zoom controls: + / - / recenter, big touch targets
+              const zb = 46;
+              const zoomBtn = (bx: number, by: number, label: string, rect: any) => {
+                pz.rects.push({ x: bx, y: by, w: zb, h: zb, ...rect });
+                rr(bx, by, zb, zb, 12); ctx.fillStyle = 'rgba(13,18,30,0.92)'; ctx.fill();
+                ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2.4; ctx.stroke();
+                ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 28px sans-serif';
+                ctx.fillText(label, bx + zb / 2, by + zb / 2 + 1);
+              };
+              zoomBtn(mx + mw - zb - 10, my + 10, '+', { mapZoom: 1 });
+              zoomBtn(mx + mw - zb - 10, my + 10 + zb + 8, '−', { mapZoom: -1 });
+              zoomBtn(mx + mw - zb - 10, my + 10 + (zb + 8) * 2, '◎', { mapCenter: true });
+              pz.rects.push({ x: mx, y: my, w: mw, h: mh, mapDrag: true }); // after buttons: buttons win the tap
+              ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(20,20,26,0.75)'; ctx.font = 'bold 12px sans-serif';
+              ctx.fillText('DRAG MAP · PINCH / + − ZOOM', mx + 10, my + mh - 14);
               const lat = originRef.current.lat + hero.y / 110540;
               const lng = originRef.current.lng + hero.x / (111320 * Math.cos(originRef.current.lat * Math.PI / 180));
               ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
               ctx.font = 'bold 12px sans-serif';
-              ctx.fillText(lat.toFixed(5) + ', ' + lng.toFixed(5), px + pw / 2, my + mh + 18);
-              // LEGEND list: exactly the markers drawn above, nothing else
-              const legend: Array<{ color: string; glyph: string; ink: string; label: string }> = [
-                { color: '#ffd23c', glyph: '▲', ink: '#14141a', label: 'YOU' },
-                { color: '#1d9e4b', glyph: '🛒', ink: '#ffffff', label: 'STORE' },
-                { color: '#ffffff', glyph: '✚', ink: '#d61f1f', label: 'HOSPITAL' },
-                { color: '#2456d6', glyph: '★', ink: '#ffffff', label: 'POLICE' },
-              ];
-              const lgY = my + mh + 30, lgH = 96;
+              ctx.fillText(lat.toFixed(5) + ', ' + lng.toFixed(5), px + pw / 2, my + mh + 16);
+              // LEGEND: YOU + every location type drawn above
+              const legend = [{ color: '#ffd23c', glyph: '▲', ink: '#14141a', label: 'YOU' }, ...mapPlaces];
+              const lgY = my + mh + 26;
               rr(mx, lgY, mw, lgH, 10); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
               ctx.strokeStyle = 'rgba(255,210,60,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
               ctx.textAlign = 'left'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 13px sans-serif';
-              ctx.fillText('LEGEND', mx + 14, lgY + 16);
+              ctx.fillText('LEGEND', mx + 14, lgY + 15);
               legend.forEach((e, i) => {
-                const col = i % 2, row = Math.floor(i / 2);
-                const ex = mx + 14 + col * (mw / 2), ey = lgY + 36 + row * 24;
+                const col = i % legendCols, row = Math.floor(i / legendCols);
+                const ex = mx + 12 + col * (mw / legendCols), ey = lgY + 38 + row * 23;
                 ctx.beginPath(); ctx.arc(ex + 10, ey, 10, 0, Math.PI * 2); ctx.fillStyle = e.color; ctx.fill();
                 ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                 ctx.textAlign = 'center'; ctx.fillStyle = e.ink; ctx.font = 'bold 11px sans-serif';
                 ctx.fillText(e.glyph, ex + 10, ey + 0.5);
-                ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif';
-                ctx.fillText(e.label, ex + 28, ey);
+                ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(e.label, ex + 27, ey);
               });
             } else if (pz.tab === 2) {
               const unlocked = achievements.filter((a) => a.cur >= a.goal).length;
@@ -1382,7 +1429,7 @@ export const StreetBoard: React.FC = () => {
             ctx.textAlign = 'center';
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
-            ctx.fillText('← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
+            ctx.fillText(pz.tab === 1 ? '← → tab   ·   ↑ ↓ zoom   ·   drag map   ·   ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
           }
@@ -1991,7 +2038,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.486', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.491', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2055,6 +2102,11 @@ export const StreetBoard: React.FC = () => {
                 reportCrime('player', hero.x, hero.y, 'carjack');
               } else if (bestV.kind !== 'sedan' && bestV.kind !== 'rowboat' && bestV.kind !== 'fishingboat' && bestV.kind !== 'speedboat' && bestV.kind !== 'pontoon' && bestV.kind !== 'yacht' && bestV.kind !== 'sailboat' && bestV.kind !== 'tugboat' && bestV.kind !== 'cargoship' && !(bestV.playerUsedAt && performance.now() - bestV.playerUsedAt < 120000)) {
                 reportCrime('player', hero.x, hero.y, 'steal'); // stealing a parked car is a violation
+              }
+              if (bestV.traffic) { // v489 carjack a driving traffic car: it stops, leaves traffic, stays his parked car after
+                bestV.traffic = false; bestV.speed = 0;
+                const ti = trafficRef.current.indexOf(bestV); if (ti >= 0) trafficRef.current.splice(ti, 1);
+                pickupsRef.current.push(bestV);
               }
               bestV.playerUsedAt = performance.now();
               carRef.current = bestV;
@@ -2513,14 +2565,14 @@ export const StreetBoard: React.FC = () => {
           const shiftY = hero.y;
           hero.x = 0; hero.y = 0;
           car.x -= shiftX; car.y -= shiftY;
-          for (const v of allVehicles()) if (v !== car) { v.x -= shiftX; v.y -= shiftY; if (v.trX !== undefined) { v.trX -= shiftX; v.trY -= shiftY; } } if (car.trX !== undefined) { car.trX -= shiftX; car.trY -= shiftY; } // v280 parked sedan/pickups, v287 semi trailer shifts too
+          for (const v of allVehicles()) if (v !== car) { v.x -= shiftX; v.y -= shiftY; if (v.trX !== undefined) { v.trX -= shiftX; v.trY -= shiftY; } if (v.traffic) { v.tCur = undefined; v.tPrev = undefined; } } (trafficRef.current as any)._graph = null; // v489 traffic re-routes after origin shift if (car.trX !== undefined) { car.trX -= shiftX; car.trY -= shiftY; } // v280 parked sedan/pickups, v287 semi trailer shifts too
           // people (incl. dead bodies) and the ambulance live in the
           // same coordinates: shift them too, or a dead body is left
           // ~900m behind in the old origin and the medic walks to it
           for (const q of peopleRef.current) { q.x -= shiftX; q.y -= shiftY; q.tx -= shiftX; q.ty -= shiftY; if (q.homeX !== undefined) { q.homeX -= shiftX; q.homeY -= shiftY; } }
           if (ambulanceRef.current) { const a = ambulanceRef.current; a.x -= shiftX; a.y -= shiftY; a.medicX -= shiftX; a.medicY -= shiftY; a.homeX -= shiftX; a.homeY -= shiftY; }
           for (const c of copCarsRef.current as any[]) { c.x -= shiftX; c.y -= shiftY; c.tx -= shiftX; c.ty -= shiftY; }
-          for (const b of weaponRef.current.bullets) { b.x -= shiftX; b.y -= shiftY; } for (const sh of weaponRef.current.shots) { sh.x -= shiftX; sh.y -= shiftY; } for (const fl of weaponRef.current.flames) { fl.x -= shiftX; fl.y -= shiftY; fl.ox -= shiftX; fl.oy -= shiftY; } for (const sm of weaponRef.current.smokes) { sm.x -= shiftX; sm.y -= shiftY; } for (const rk of weaponRef.current.rockets) { rk.x -= shiftX; rk.y -= shiftY; } for (const bl of weaponRef.current.blasts) { bl.x -= shiftX; bl.y -= shiftY; } for (const gr of weaponRef.current.grenades) { gr.x -= shiftX; gr.y -= shiftY; } for (const dr of weaponRef.current.drops) { dr.x -= shiftX; dr.y -= shiftY; } weaponRef.current.tankTargetX -= shiftX; weaponRef.current.tankTargetY -= shiftY; for (const ms of weaponRef.current.missiles) { ms.sx -= shiftX; ms.sy -= shiftY; ms.tx -= shiftX; ms.ty -= shiftY; }
+          for (const b of weaponRef.current.bullets) { b.x -= shiftX; b.y -= shiftY; } for (const sh of weaponRef.current.shots) { sh.x -= shiftX; sh.y -= shiftY; } for (const fl of weaponRef.current.flames) { fl.x -= shiftX; fl.y -= shiftY; fl.ox -= shiftX; fl.oy -= shiftY; } for (const sm of weaponRef.current.smokes) { sm.x -= shiftX; sm.y -= shiftY; } for (const rk of weaponRef.current.rockets) { rk.x -= shiftX; rk.y -= shiftY; } for (const bl of weaponRef.current.blasts) { bl.x -= shiftX; bl.y -= shiftY; } for (const gr of weaponRef.current.grenades) { gr.x -= shiftX; gr.y -= shiftY; } for (const dr of weaponRef.current.drops) { dr.x -= shiftX; dr.y -= shiftY; } for (const bl2 of weaponRef.current.blood) { bl2.x -= shiftX; bl2.y -= shiftY; } for (const bt of weaponRef.current.bloodTrail) { bt.x -= shiftX; bt.y -= shiftY; } weaponRef.current.tankTargetX -= shiftX; weaponRef.current.tankTargetY -= shiftY; for (const ms of weaponRef.current.missiles) { ms.sx -= shiftX; ms.sy -= shiftY; ms.tx -= shiftX; ms.ty -= shiftY; }
           if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
           viewRef.current.cx = 0; viewRef.current.cy = 0;
           // clear old-area data so car doesn't get stuck in old buildings
@@ -3200,20 +3252,98 @@ export const StreetBoard: React.FC = () => {
               }
               return true;
             };
-            const tryHouse = (gx: number, gy: number) => {
-              if (Math.abs(gx - drawCx) > viewHalfW || Math.abs(gy - drawCy) > viewHalfH) return;
-              if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23)) return;
-              if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12)) return;
-              if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27))) return;
-              if (inNoFill(gx, gy)) return;
-              if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) return;
-              if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) return;
-              if (!clearOfStreets(gx, gy)) return;
+            // v490 DRIVEWAYS + MID-BLOCK PARKING LOTS (his order:
+            // "Put driveways on the side of some houses and parking
+            // lot in the middle of the blocks with houses that have
+            // room behind the houses"). A driveway takes the lot
+            // beside a house (that house slot stays empty, concrete
+            // strip runs from the curb, over the sidewalk, back
+            // beside the house). A parking lot sits in the middle
+            // of the block BEHIND the house row, only where the
+            // block is deep enough (far from every street, no house
+            // in the way), with an entrance drive through a gap in
+            // the row. Car spots are recorded for the spawner.
+            const hash2 = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
+            const streetDist = (x: number, y: number) => {
+              let best = 1e9;
+              const gx2 = Math.floor(x / CELL), gy2 = Math.floor(y / CELL);
+              for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+                for (const sg of segGrid.get((gx2 + a) + ',' + (gy2 + b)) ?? []) {
+                  const vx = sg.bx - sg.ax, vy = sg.by - sg.ay; const vv = vx * vx + vy * vy || 1;
+                  const tt = Math.max(0, Math.min(1, ((x - sg.ax) * vx + (y - sg.ay) * vy) / vv));
+                  const dd = Math.hypot(sg.ax + vx * tt - x, sg.ay + vy * tt - y);
+                  if (dd < best) best = dd;
+                }
+              }
+              return best;
+            };
+            const lotRects: any[] = []; // mid-block lots placed this bake
+            const driveCenters: { x: number; y: number }[] = [];
+            const parkSpots: Array<{ x: number; y: number; ang: number; kind: string; ex: number; ey: number }> = [];
+            const polyWorld = (pts: Array<[number, number]>, fill: string, stroke?: string) => {
+              ctx.beginPath();
+              pts.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+              ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+              if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = Math.max(1, 0.3 * pxPerM); ctx.stroke(); }
+            };
+            const lineWorld = (x1: number, y1: number, x2: number, y2: number, style: string, wM: number) => {
+              const [ax2, ay2] = toScreen(x1, y1); const [bx2, by2] = toScreen(x2, y2);
+              ctx.beginPath(); ctx.moveTo(ax2, ay2); ctx.lineTo(bx2, by2);
+              ctx.strokeStyle = style; ctx.lineWidth = Math.max(1, wM * pxPerM); ctx.stroke();
+            };
+            // run-local point: a = along the street, d = depth from centerline on `side`
+            const runPt = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, a: number, d: number): [number, number] =>
+              [ax + ux * a + nx * side * d, ay + uy * a + ny * side * d];
+            const drawDriveway = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, aC: number, offset: number) => {
+              const P = (a: number, d: number) => runPt(ax, ay, ux, uy, nx, ny, side, a, d);
+              // concrete strip: curb apron -> over sidewalk -> beside the house to near its back
+              polyWorld([P(aC - 2.9, 8.5), P(aC + 2.9, 8.5), P(aC + 2.9, offset + 9.5), P(aC - 2.9, offset + 9.5)], '#a39a86', 'rgba(74,68,54,0.65)');
+              polyWorld([P(aC - 2.9, 8.5), P(aC + 2.9, 8.5), P(aC + 2.9, 10.6), P(aC - 2.9, 10.6)], '#8f8672'); // curb apron
+              for (const d of [15, 21, 27, offset + 3]) {
+                if (d > offset + 8.5) continue;
+                const [x1, y1] = P(aC - 2.9, d); const [x2, y2] = P(aC + 2.9, d);
+                lineWorld(x1, y1, x2, y2, 'rgba(90,84,70,0.40)', 0.16); // expansion joints
+              }
+            };
+            const drawLot = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, aC: number, depthC: number) => {
+              const P = (a: number, d: number) => runPt(ax, ay, ux, uy, nx, ny, side, a, d);
+              // entrance drive through the gap in the house row
+              polyWorld([P(aC - 3.6, 8.5), P(aC + 3.6, 8.5), P(aC + 3.6, depthC - 8.5), P(aC - 3.6, depthC - 8.5)], '#6a7076', 'rgba(40,44,48,0.5)');
+              // lot asphalt behind the houses
+              polyWorld([P(aC - 19, depthC - 8.5), P(aC + 19, depthC - 8.5), P(aC + 19, depthC + 8.5), P(aC - 19, depthC + 8.5)], '#596066', 'rgba(40,44,48,0.65)');
+              // stall lines both rows, center aisle between
+              for (let si = -5; si <= 5; si++) {
+                const a = aC + si * 3.6;
+                let [x1, y1] = P(a, depthC - 8.5); let [x2, y2] = P(a, depthC - 2.6);
+                lineWorld(x1, y1, x2, y2, 'rgba(245,247,244,0.55)', 0.15);
+                [x1, y1] = P(a, depthC + 2.6); [x2, y2] = P(a, depthC + 8.5);
+                lineWorld(x1, y1, x2, y2, 'rgba(245,247,244,0.55)', 0.15);
+              }
+              const [ax1, ay1] = P(aC - 17, depthC); const [ax2, ay2] = P(aC + 17, depthC);
+              lineWorld(ax1, ay1, ax2, ay2, 'rgba(232,185,58,0.35)', 0.16); // aisle line
+            };
+            const tryHouse = (gx: number, gy: number): boolean => {
+              if (Math.abs(gx - drawCx) > viewHalfW || Math.abs(gy - drawCy) > viewHalfH) return false;
+              if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23)) return false;
+              if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12)) return false;
+              if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27))) return false;
+              if (inNoFill(gx, gy)) return false;
+              if (trailerRef.current.some((g) => Math.hypot(g.x - gx, g.y - gy) < 260)) return false;
+              if (inParkGrounds(gx, gy) || nearFunPark(gx, gy)) return false;
+              if (!clearOfStreets(gx, gy)) return false;
+              // v490: never put a house in a mid-block lot or on a driveway
+              for (const r of lotRects) {
+                const a = (gx - r.ax) * r.ux + (gy - r.ay) * r.uy;
+                const d = ((gx - r.ax) * r.nx + (gy - r.ay) * r.ny) * r.side;
+                if (Math.abs(a - r.alongC) < r.halfAlong + 10 && d > r.depthC - r.halfDepth - 10 && d < r.depthC + r.halfDepth + 10) return false;
+              }
+              if (driveCenters.some((q) => Math.hypot(q.x - gx, q.y - gy) < 17)) return false;
               fillPlaced.push({ x: gx, y: gy });
               drawnHouseRects.push({ x: gx, y: gy, half: 11 });
               const [hx, hy] = toScreen(gx, gy);
               const unit = 22 * pxPerM;
               drawBuilding3D(sq, hx, hy, unit, 0.12, true); // face south, front down, clean base, no slabs
+              return true;
             };
             // Merge each street into straight runs; a run breaks where the
             // street curves (direction change or sideways drift), and only
@@ -3226,9 +3356,80 @@ export const StreetBoard: React.FC = () => {
                 const nx = -uy, ny = ux;
                 const offset = 13.5 + 11 * (Math.abs(nx) + Math.abs(ny));
                 const spacing = 23 / Math.max(Math.abs(ux), Math.abs(uy));
+                // v490 mid-block parking lots first (so the house row
+                // leaves the entrance gap and no house lands in a lot):
+                // behind the houses, only where the block has room --
+                // lot center 40m+ from every street, corners 27m+,
+                // no house/business/park/water in the way.
+                const lots: Array<{ along: number; side: number }> = [];
+                if (len > 130) {
+                  for (const side of [1, -1]) {
+                    for (let along0 = 62; along0 < len - 42; along0 += 118) {
+                      const lotAlong = along0 + hash2(ax + along0 * side, ay - side * 17) * 34 - 17;
+                      if (hash2(ax * 0.37 + lotAlong, ay * 0.37 + side * 91) > 0.62) continue;
+                      const depthC = offset + 24;
+                      const [cxL, cyL] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong, depthC);
+                      if (Math.abs(cxL - drawCx) > viewHalfW || Math.abs(cyL - drawCy) > viewHalfH) continue;
+                      if (streetDist(cxL, cyL) < 40) continue; // shallow block: no room behind the houses
+                      let roomOk = true;
+                      for (const [da, dd] of [[-19, -8.5], [19, -8.5], [-19, 8.5], [19, 8.5], [0, 8.5]] as const) {
+                        const [qx, qy] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong + da, depthC + dd);
+                        if (streetDist(qx, qy) < 27 || inNoFill(qx, qy)) { roomOk = false; break; }
+                      }
+                      if (!roomOk || inNoFill(cxL, cyL)) continue;
+                      if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - cxL, g.y - cyL) < 46))) continue;
+                      if (trailerRef.current.some((g) => Math.hypot(g.x - cxL, g.y - cyL) < 260)) continue;
+                      if (inParkGrounds(cxL, cyL) || nearFunPark(cxL, cyL)) continue;
+                      const houseInLot = (hx: number, hy: number, pad: number) => {
+                        const a = (hx - ax) * ux + (hy - ay) * uy;
+                        const d = ((hx - ax) * nx + (hy - ay) * ny) * side;
+                        return Math.abs(a - lotAlong) < 19 + pad && d > depthC - 8.5 - pad && d < depthC + 8.5 + pad;
+                      };
+                      if (fillPlaced.some((q) => houseInLot(q.x, q.y, 11))) continue;
+                      if (housePlaced.some((q) => houseInLot(q.x, q.y, q.s / 2))) continue;
+                      if (lotRects.some((r) => Math.hypot(r.cx - cxL, r.cy - cyL) < 46)) continue; // one lot per mid-block
+                      lotRects.push({ ax, ay, ux, uy, nx, ny, side, alongC: lotAlong, depthC, halfAlong: 19, halfDepth: 8.5, cx: cxL, cy: cyL });
+                      lots.push({ along: lotAlong, side });
+                      drawLot(ax, ay, ux, uy, nx, ny, side, lotAlong, depthC);
+                      const [ex, ey] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong, 8.4);
+                      for (let si = -5; si < 5; si++) {
+                        for (const rowSide of [-1, 1]) {
+                          const [sx2, sy2] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong + (si + 0.5) * 3.6, depthC + rowSide * 5.4);
+                          // nose toward the aisle, some backed in
+                          const faceAisle = Math.atan2(-ny * side * rowSide, -nx * side * rowSide);
+                          parkSpots.push({ x: sx2, y: sy2, ang: faceAisle + (hash2(sx2, sy2) < 0.4 ? Math.PI : 0), kind: 'lot', ex, ey });
+                        }
+                      }
+                    }
+                  }
+                }
+                const skipSlot: Record<number, number> = { 1: 0, [-1]: 0 };
                 for (let along = spacing / 2; along < len - 8; along += spacing) {
                   for (const side of [1, -1]) {
-                    tryHouse(ax + ux * along + nx * side * offset, ay + uy * along + ny * side * offset);
+                    if (skipSlot[side] > 0) { skipSlot[side]--; continue; } // driveway lot beside the last house
+                    if (lots.some((l) => l.side === side && Math.abs(l.along - along) < 13)) continue; // lot entrance gap
+                    const gx = ax + ux * along + nx * side * offset;
+                    const gy = ay + uy * along + ny * side * offset;
+                    if (!tryHouse(gx, gy)) continue;
+                    // v490 driveway on the side of some houses: the
+                    // next lot over stays empty, concrete beside this
+                    // house, car spot recorded for the spawner.
+                    const dAlong = along + spacing;
+                    if (dAlong >= len - 8) continue;
+                    if (hash2(Math.round(gx) * 3.1, Math.round(gy) * 7.7) >= 0.34) continue;
+                    if (lots.some((l) => l.side === side && Math.abs(l.along - dAlong) < 17)) continue;
+                    const [dx, dy] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong, offset);
+                    if (!clearOfStreets(dx, dy) || inNoFill(dx, dy)) continue;
+                    if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - dx, g.y - dy) < 27))) continue;
+                    if (housePlaced.some((q) => Math.hypot(q.x - dx, q.y - dy) < q.s / 2 + 14)) continue;
+                    if (fillPlaced.some((q) => Math.hypot(q.x - dx, q.y - dy) < 19)) continue;
+                    drawDriveway(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, offset); // strip hugs the house side
+                    driveCenters.push({ x: dx, y: dy });
+                    const [px3, py3] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, offset + 1);
+                    const [ex, ey] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, 8.4);
+                    const faceStreet = Math.atan2(-ny * side, -nx * side);
+                    parkSpots.push({ x: px3, y: py3, ang: faceStreet + (hash2(dx, dy) < 0.5 ? 0 : Math.PI), kind: 'driveway', ex, ey });
+                    skipSlot[side] = 1;
                   }
                 }
                 run = null;
@@ -3250,6 +3451,7 @@ export const StreetBoard: React.FC = () => {
               }
               flush();
             }
+            parkSpotsRef.current = parkSpots; // v490 driveway/lot car spots for the spawner
           }
         }
         // v270: mobile homes are houses too -- record their drawn
@@ -3623,7 +3825,7 @@ export const StreetBoard: React.FC = () => {
                 if (!u) {
                   let spot: number[] | null = null;
                   for (let tr = 0; tr < 40 && !spot; tr++) { const a = Math.random() * Math.PI * 2; const d = 55 + Math.random() * 45; const px = heroC.x + Math.cos(a) * d, py = heroC.y + Math.sin(a) * d; const waterUnit = spec.type.startsWith('boat') || spec.type === 'coast' || spec.type === 'navy'; if (spec.type === 'heli' || (waterUnit ? rawInWater(px, py) : !rawInWater(px, py))) spot = [px, py]; }
-                  if (!spot) continue;
+                if (!spot) continue;
                   u = { ...spec, x: spot[0], y: spot[1], angle: Math.atan2(heroC.y - spot[1], heroC.x - spot[0]) };
                   units.push(u);
                 }
@@ -3824,33 +4026,47 @@ export const StreetBoard: React.FC = () => {
         if (!undergroundRef.current) {
           const heroP = heroRef.current;
           const trucks = pickupsRef.current as any[];
+          // v491: NO parked cars on the street (his order) -- his
+          // sedan starts in the nearest driveway / parking-lot spot,
+          // never at the curb. Waits until spots are baked; if he
+          // touches it first, it stays his.
+          const sedan0 = sedanRef.current;
+          if (sedan0 && !sedan0._spotParked && !sedan0.driving && !sedan0.stolen && parkSpotsRef.current.length) {
+            let bestSp: any = null; let bestSpD = 170;
+            for (const sp of parkSpotsRef.current) {
+              const dd = Math.hypot(sp.x - heroP.x, sp.y - heroP.y);
+              if (dd > 12 && dd < bestSpD) { bestSpD = dd; bestSp = sp; }
+            }
+            if (bestSp) {
+              sedan0._spotParked = true;
+              sedan0.x = bestSp.x; sedan0.y = bestSp.y; sedan0.angle = bestSp.ang;
+            }
+          }
           for (let i = trucks.length - 1; i >= 0; i--) {
             const t = trucks[i];
             const tDist = Math.hypot(t.x - heroP.x, t.y - heroP.y);
             const tOffScreen = Math.abs(t.x - cx) > w / 2 / pxPerM + 20 || Math.abs(t.y - cy) > h / 2 / pxPerM + 20; // v484 frustum: never recycle on screen
             if (t !== carRef.current && !t.stolen && !t.onFire && (tDist > 320 || (tDist > 260 && tOffScreen))) trucks.splice(i, 1);
           }
-          if (trucks.length < 20 && performance.now() - ((trucks as any)._scanAt || 0) > 2000) { // v484 GTA spawn: refill sooner, adds capped per scan below
+          if (trucks.length < 75 && performance.now() - ((trucks as any)._scanAt || 0) > 2000) { // v491 driveway/lot spots only keep filling after first fill (adds capped 24/scan below)
             (trucks as any)._scanAt = performance.now();
             // nearest street segments first, spread around the player
             const colors = ['blue', 'red', 'white', 'black'];
-            const cand: Array<{ x: number; y: number; ang: number; d: number; segLen: number }> = []; // v484 segLen: long straight segment = highway zone
-            for (const line of roadsRef.current) {
-              for (let seg = 0; seg + 1 < line.length; seg++) {
-                const [ax, ay] = line[seg]; const [bx, by] = line[seg + 1];
-                const segLen = Math.hypot(bx - ax, by - ay);
-                if (segLen < 14) continue;
-                const ang = Math.atan2(by - ay, bx - ax);
-                const steps = Math.max(1, Math.floor(segLen / 20)); // sample along the street, not just midpoints
-                for (let st = 0; st <= steps; st++) {
-                  const tt = st / steps;
-                  const mx = ax + (bx - ax) * tt, my = ay + (by - ay) * tt;
-                  const d = Math.hypot(mx - heroP.x, my - heroP.y);
-                  if (d < 14 || d > 170) continue;
-                  const side = ((seg + st) % 4 < 2) ? 1 : -1; // park on the street edge
-                  cand.push({ x: mx + Math.cos(ang + Math.PI / 2) * 6.2 * side, y: my + Math.sin(ang + Math.PI / 2) * 6.2 * side, ang: side > 0 ? ang : ang + Math.PI, d, segLen });
-                }
-              }
+            // v491: NO parked cars on the street -- the curb-row
+            // candidates are gone. Parked vehicles spawn ONLY in
+            // driveway and parking-lot spots (below). Traffic still
+            // drives the streets; nothing sits parked on them.
+            const cand: Array<{ x: number; y: number; ang: number; d: number; segLen: number; spot?: string }> = [];
+            // v490 driveway + mid-block lot spots near the player:
+            // same spot keeps its car (deterministic hash), some
+            // driveways/stalls stay empty like real life.
+            const nearSpots = parkSpotsRef.current.filter((sp) => Math.hypot(sp.x - heroP.x, sp.y - heroP.y) < 190);
+            for (const sp of nearSpots) {
+              const d = Math.hypot(sp.x - heroP.x, sp.y - heroP.y);
+              if (d < 14 || d > 170) continue;
+              const hh = (() => { const n = Math.sin(sp.x * 127.1 + sp.y * 311.7) * 43758.5453; return n - Math.floor(n); })();
+              if (hh > (sp.kind === 'driveway' ? 0.76 : 0.60)) continue; // v491 spots are the only parked source now
+              cand.push({ x: sp.x, y: sp.y, ang: sp.ang, d, segLen: 0, spot: sp.kind });
             }
             cand.sort((a, b) => a.d - b.d);
             // v484 frustum culling: after the first fill, spawn only
@@ -4038,15 +4254,29 @@ export const StreetBoard: React.FC = () => {
             for (const c of vehUseCand) {
               if (vehAdded >= 24 && !vehFirstFill) break; // v484 bounded refill per scan (perf)
               if (trucks.length >= 518) break; // v473 cap 518, wing rare slot 1284 // v472 cap 514, carbon rare slot 1272 // v471 cap 510, twin-turbo rare slot 1260 // v421 cap 482, muscle wagon rare slot 1176, sleeper slot 1164 kept, muscle list done, trike later
-              if (allVehicles().some((v: any) => !VEH_AIRBOAT.has(v.kind) && Math.hypot(v.x - c.x, v.y - c.y) < 18)) continue; // v484 aircraft/boats are off-street, don't block street spots
-              if ((copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - c.x, v.y - c.y) < 18)) continue;
+              if (allVehicles().some((v: any) => !VEH_AIRBOAT.has(v.kind) && Math.hypot(v.x - c.x, v.y - c.y) < 3.3)) continue; // v491 driveway/lot spots only; aircraft/boats off-street don't block
+              if ((copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - c.x, v.y - c.y) < 7)) continue;
               const spawned = ((trucks as any)._spawned = ((trucks as any)._spawned || 0) + 1); // v288: semi rarer (1 in 16), rest short/long/dually/flatbed/tow/dump/box/cargo van mix
-              const truckKind = pickVehKind(c, spawned); // v484 GTA spawn logic (zones/time/memory/static/frustum above)
+              let truckKind = pickVehKind(c, spawned); // v484 GTA spawn logic (zones/time/memory/static/frustum above)
+              { // v491 driveway/lot: everyday home cars, no tank in the
+                // driveway -- but a spot beside its place (police /
+                // military / industrial / airport / school / prison /
+                // car lot / emergency) keeps that place's zone kind,
+                // so those vehicles still park off-street at their lot.
+                const spotZone = vehZoneAt(c.x, c.y, 0);
+                const placeZone = spotZone.staticKind || ['military','industrial','emergency','airport','school','prison','carlot','marina'].includes(spotZone.zone);
+                if (!placeZone) {
+                  const homeKinds = ['compactsedan','fullsizesedan','hatchback','wagon','compactsuv','midsizesuv','crossover','minivan','pickup','electricsuv','threerowsuv','coupe','musclecar','classiccar','lowrider','convertible','sportsedan','luxurysedan','fullsizesuv','electricsedan'];
+                  const hh = (() => { const n = Math.sin(c.x * 269.5 + c.y * 183.3) * 28001.8384; return n - Math.floor(n); })();
+                  truckKind = homeKinds[Math.floor(hh * homeKinds.length)];
+                }
+              }
               const newTruck: any = { x: c.x, y: c.y, angle: c.ang, speed: 0, driving: false, kind: truckKind, color: truckKind === 'musclewagon' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'sleepersedan' ? ['beige','grey','white','darkblue','black'][(spawned >> 2) % 5] : truckKind === 'gasser' ? ['red','blue','black','orange','green'][(spawned >> 2) % 5] : truckKind === 'prostreet' ? ['red','blue','black','orange','green'][(spawned >> 2) % 5] : truckKind === 'streetmachine' ? ['black','red','blue','green','purple'][(spawned >> 2) % 5] : truckKind === 'hemicoupe' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'bigblockcoupe' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'ponycar' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'mudtruck' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'bajatruck' ? ['white','red','blue','black','yellow'][(spawned >> 2) % 5] : truckKind === 'monstertruck' ? ['purple','red','blue','green','black'][(spawned >> 2) % 5] : truckKind === 'rockcrawler' ? ['red','blue','green','orange','yellow'][(spawned >> 2) % 5] : truckKind === 'offroadtruck' ? ['olive','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'dunebuggy' ? ['orange','red','blue','green','yellow'][(spawned >> 2) % 5] : truckKind === 'sidebyside' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'atv' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'bicycle' ? ['red','blue','black','mint','yellow'][(spawned >> 2) % 5] : truckKind === 'touringbicycle' ? ['green','red','blue','black','orange'][(spawned >> 2) % 5] : truckKind === 'moped' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'scooter' ? ['mint','red','cream','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'dirtbike' ? ['red','blue','green','orange','yellow'][(spawned >> 2) % 5] : truckKind === 'sportbike' ? ['red','blue','green','black','orange'][(spawned >> 2) % 5] : truckKind === 'chopper' ? ['black','red','purple','orange','green'][(spawned >> 2) % 5] : truckKind === 'trike' ? ['red','black','blue','cream','green'][(spawned >> 2) % 5] : truckKind === 'cruisermotorcycle' ? ['black','red','darkblue','cream','green'][(spawned >> 2) % 5] : truckKind === 'classicrallycar' ? ['white','red','blue','green','yellow'][(spawned >> 2) % 5] : truckKind === 'prewarroadster' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'classicmuscleroadster' ? ['red','black','blue','orange','green'][(spawned >> 2) % 5] : truckKind === 'vintageconvertible' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'vintagecoupe' ? ['black','burgundy','darkblue','green','cream'][(spawned >> 2) % 5] : truckKind === 'classicracecar' ? ['green','red','blue','white','silver'][(spawned >> 2) % 5] : truckKind === 'classicgt' ? ['green','red','silver','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'classicroadster' ? ['green','red','cream','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'turbocoupe' ? ['red','blue','white','black','silver'][(spawned >> 2) % 5] : truckKind === 'widebodycar' ? ['red','blue','white','black','yellow'][(spawned >> 2) % 5] : truckKind === 'stancecar' ? ['white','black','burgundy','purple','gold'][(spawned >> 2) % 5] : truckKind === 'rallycar' ? ['white','red','blue','green','black'][(spawned >> 2) % 5] : truckKind === 'dragcar' ? ['red','black','blue','yellow','green'][(spawned >> 2) % 5] : truckKind === 'driftcar' ? ['white','red','black','yellow','blue'][(spawned >> 2) % 5] : truckKind === 'streetracer' ? ['purple','orange','green','blue','pink'][(spawned >> 2) % 5] : truckKind === 'utecoupe' ? ['red','black','blue','white','gold'][(spawned >> 2) % 5] : truckKind === 'twodoorsedan' ? ['blue','black','white','silver','burgundy'][(spawned >> 2) % 5] : truckKind === 'shootingbrake' ? ['green','black','burgundy','silver','darkblue'][(spawned >> 2) % 5] : truckKind === 'grandtourer' ? ['burgundy','black','silver','darkblue','white'][(spawned >> 2) % 5] : truckKind === 'liftbackcoupe' ? ['red','black','blue','white','silver'][(spawned >> 2) % 5] : truckKind === 'ttopcoupe' ? ['red','black','blue','white','gold'][(spawned >> 2) % 5] : truckKind === 'fastbackcoupe' ? ['red','black','blue','green','orange'][(spawned >> 2) % 5] : truckKind === 'hardtopcoupe' ? ['burgundy','black','white','darkblue','silver'][(spawned >> 2) % 5] : truckKind === 'coronervan' ? ['white','white','black','grey'][(spawned >> 2) % 4] : truckKind === 'hazmattruck' ? ['white','white','yellow','grey'][(spawned >> 2) % 4] : truckKind === 'firechiefsuv' ? ['red','red','white','black','burgundy'][(spawned >> 2) % 5] : truckKind === 'policemotorcycle' ? ['white','white','black','grey'][(spawned >> 2) % 4] : truckKind === 'swattruck' ? ['black','black','grey','darkblue'][(spawned >> 2) % 4] : truckKind === 'telehandler' ? ['yellow','orange','red','yellow'][(spawned >> 2) % 4] : truckKind === 'backhoe' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'steamroller' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'wheelloader' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'excavator' ? ['yellow','yellow','orange','orange'][(spawned >> 2) % 4] : truckKind === 'bulldozer' ? ['yellow','yellow','orange','red'][(spawned >> 2) % 4] : truckKind === 'cranetruck' ? ['yellow','orange','white','red'][(spawned >> 2) % 4] : truckKind === 'cementmixer' ? ['white','yellow','red','blue'][(spawned >> 2) % 4] : truckKind === 'militarymotorcycle' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'missilelauncher' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'militaryambulance' ? ['olive','tan'][(spawned >> 2) % 2] : truckKind === 'tank' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'apc' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'militaryjeep' ? ['olive','tan','camo'][(spawned >> 2) % 3] : truckKind === 'humvee' ? ['olive','tan','camo','grey'][(spawned >> 2) % 4] : truckKind === 'hotrod' ? ['black','red','blue','purple','green'][(spawned >> 2) % 5] : truckKind === 'classiccar' ? ['turquoise','red','pink','black','mint'][(spawned >> 2) % 5] : truckKind === 'lowrider' ? ['purple','teal','red','gold','pink'][(spawned >> 2) % 5] : truckKind === 'wingsupercar' ? ['violet','yellow','white','teal','black'][(spawned >> 2) % 5] : truckKind === 'carbonsupercar' ? ['red','gold','cyan','lime','orange'][(spawned >> 2) % 5] : truckKind === 'twinturbosupercar' ? ['blue','red','silver','purple','teal'][(spawned >> 2) % 5] : truckKind === 'v12supercar' ? ['orange','yellow','green','white','black'][(spawned >> 2) % 5] : truckKind === 'electrichypercar' ? ['cyan','silver','white','purple','lime'][(spawned >> 2) % 5] : truckKind === 'tracksupercar' ? ['red','blue','green','orange','black'][(spawned >> 2) % 5] : truckKind === 'roadstersupercar' ? ['red','blue','green','gold','purple'][(spawned >> 2) % 5] : truckKind === 'hypercar' ? ['yellow','teal','magenta','silver','white'][(spawned >> 2) % 5] : truckKind === 'supercar' ? ['orange','lime','purple','red','black'][(spawned >> 2) % 5] : truckKind === 'sportscar' ? ['red','yellow','blue','black','green'][(spawned >> 2) % 5] : truckKind === 'musclecar' ? ['red','black','blue','orange','green'][(spawned >> 2) % 5] : truckKind === 'coupe' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'convertible' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'wagon' ? ['black','white','grey','blue','red'][(spawned >> 2) % 5] : truckKind === 'hatchback' ? ['black','white','grey','blue','red'][(spawned >> 2) % 5] : truckKind === 'electricsedan' ? ['white','black','silver','blue','grey'][(spawned >> 2) % 5] : truckKind === 'sportsedan' ? ['red','black','white','blue','yellow'][(spawned >> 2) % 5] : truckKind === 'luxurysedan' ? ['black','white','silver','darkblue','burgundy'][(spawned >> 2) % 5] : truckKind === 'fullsizesedan' ? ['black','white','grey','blue','red','silver'][(spawned >> 2) % 6] : truckKind === 'compactsedan' ? ['black','white','grey','blue','red','silver'][(spawned >> 2) % 6] : truckKind === 'militarytruck' ? ['olive','olive','olive','tan'][(spawned >> 2) % 4] : truckKind === 'newsvan' ? ['blue','red','blue','red'][(spawned >> 2) % 4] : truckKind === 'foodtruck' ? ['red','blue','green','red'][(spawned >> 2) % 4] : truckKind === 'citybus' ? ['white','white','blue','green'][(spawned >> 2) % 4] : truckKind === 'schoolbus' ? ['yellow','yellow','yellow','white'][(spawned >> 2) % 4] : truckKind === 'deliverytruck' ? ['white','white','white','grey'][(spawned >> 2) % 4] : truckKind === 'mailtruck' ? ['white','white','white','grey'][(spawned >> 2) % 4] : truckKind === 'taxi' ? ['yellow','yellow','yellow','white','black'][(spawned >> 2) % 5] : truckKind === 'threerowsuv' ? ['black', 'white', 'grey', 'blue', 'red'][(spawned >> 2) % 5] : truckKind === 'electricsuv' ? ['white', 'black', 'silver', 'blue', 'grey'][(spawned >> 2) % 5] : truckKind === 'policesuv' ? ['blackwhite', 'blackwhite', 'white', 'black', 'blue'][(spawned >> 2) % 5] : truckKind === 'offroadsuv' ? ['green', 'black', 'white', 'red', 'tan'][(spawned >> 2) % 5] : truckKind === 'luxurysuv' ? ['black', 'white', 'silver', 'darkblue', 'burgundy'][(spawned >> 2) % 5] : (truckKind === 'crossover' || truckKind === 'compactsuv' || truckKind === 'midsizesuv' || truckKind === 'fullsizesuv') ? ['black', 'white', 'grey', 'blue', 'red'][(spawned >> 2) % 5] : truckKind === 'forklift' ? ['yellow', 'orange', 'green', 'red'][(spawned >> 2) % 4] : truckKind === 'golfcart' ? ['white', 'green', 'blue', 'red'][(spawned >> 2) % 4] : (truckKind === 'limousine' || truckKind === 'hearse') ? ['black', 'white', 'grey', 'darkblue'][(spawned >> 2) % 4] : truckKind === 'icecream' ? ['pink', 'blue', 'mint', 'purple'][(spawned >> 2) % 4] : truckKind === 'garbagetruck' ? ['green', 'white', 'orange', 'blue'][(spawned >> 2) % 4] : truckKind === 'armoredtruck' ? ['white', 'grey', 'black', 'blue'][(spawned >> 2) % 4] : truckKind === 'buckettruck' ? ['white', 'orange', 'yellow', 'blue'][(spawned >> 2) % 4] : truckKind === 'streetsweeper' ? ['white', 'orange', 'yellow', 'blue'][(spawned >> 2) % 4] : colors[(spawned - 1) % 4], health: truckKind === 'musclewagon' ? 158 : truckKind === 'sleepersedan' ? 154 : truckKind === 'gasser' ? 158 : truckKind === 'prostreet' ? 162 : truckKind === 'streetmachine' ? 156 : truckKind === 'hemicoupe' ? 160 : truckKind === 'bigblockcoupe' ? 158 : truckKind === 'ponycar' ? 142 : truckKind === 'mudtruck' ? 210 : truckKind === 'bajatruck' ? 175 : truckKind === 'monstertruck' ? 240 : truckKind === 'rockcrawler' ? 190 : truckKind === 'offroadtruck' ? 185 : truckKind === 'dunebuggy' ? 115 : truckKind === 'sidebyside' ? 125 : truckKind === 'atv' ? 110 : truckKind === 'bicycle' ? 50 : truckKind === 'touringbicycle' ? 55 : truckKind === 'moped' ? 65 : truckKind === 'scooter' ? 75 : truckKind === 'dirtbike' ? 88 : truckKind === 'sportbike' ? 92 : truckKind === 'chopper' ? 100 : truckKind === 'trike' ? 120 : truckKind === 'cruisermotorcycle' ? 105 : truckKind === 'classicrallycar' ? 140 : truckKind === 'prewarroadster' ? 144 : truckKind === 'classicmuscleroadster' ? 150 : truckKind === 'vintageconvertible' ? 146 : truckKind === 'vintagecoupe' ? 148 : truckKind === 'classicracecar' ? 138 : truckKind === 'classicgt' ? 140 : truckKind === 'classicroadster' ? 132 : truckKind === 'turbocoupe' ? 139 : truckKind === 'widebodycar' ? 141 : truckKind === 'stancecar' ? 143 : truckKind === 'rallycar' ? 148 : truckKind === 'dragcar' ? 135 : truckKind === 'driftcar' ? 136 : truckKind === 'streetracer' ? 138 : truckKind === 'utecoupe' ? 145 : truckKind === 'twodoorsedan' ? 142 : truckKind === 'shootingbrake' ? 146 : truckKind === 'grandtourer' ? 150 : truckKind === 'liftbackcoupe' ? 141 : truckKind === 'ttopcoupe' ? 140 : truckKind === 'fastbackcoupe' ? 142 : truckKind === 'hardtopcoupe' ? 145 : truckKind === 'coronervan' ? 175 : truckKind === 'hazmattruck' ? 320 : truckKind === 'firechiefsuv' ? 210 : truckKind === 'policemotorcycle' ? 95 : truckKind === 'swattruck' ? 340 : truckKind === 'telehandler' ? 300 : truckKind === 'backhoe' ? 320 : truckKind === 'steamroller' ? 380 : truckKind === 'wheelloader' ? 360 : truckKind === 'excavator' ? 400 : truckKind === 'bulldozer' ? 420 : truckKind === 'cranetruck' ? 270 : truckKind === 'cementmixer' ? 260 : truckKind === 'militarymotorcycle' ? 90 : truckKind === 'missilelauncher' ? 280 : truckKind === 'militaryambulance' ? 230 : truckKind === 'tank' ? 600 : truckKind === 'apc' ? 380 : truckKind === 'militaryjeep' ? 165 : truckKind === 'humvee' ? 240 : truckKind === 'hotrod' ? 145 : truckKind === 'classiccar' ? 155 : truckKind === 'lowrider' ? 150 : truckKind === 'wingsupercar' ? 150 : truckKind === 'carbonsupercar' ? 146 : truckKind === 'twinturbosupercar' ? 153 : truckKind === 'v12supercar' ? 154 : truckKind === 'electrichypercar' ? 150 : truckKind === 'tracksupercar' ? 152 : truckKind === 'roadstersupercar' ? 148 : truckKind === 'hypercar' ? 155 : truckKind === 'supercar' ? 150 : truckKind === 'sportscar' ? 140 : truckKind === 'musclecar' ? 155 : truckKind === 'coupe' ? 140 : truckKind === 'convertible' ? 135 : truckKind === 'wagon' ? 130 : truckKind === 'hatchback' ? 120 : truckKind === 'electricsedan' ? 140 : truckKind === 'sportsedan' ? 145 : truckKind === 'luxurysedan' ? 150 : truckKind === 'fullsizesedan' ? 145 : truckKind === 'compactsedan' ? 115 : truckKind === 'militarytruck' ? 260 : truckKind === 'newsvan' ? 155 : truckKind === 'foodtruck' ? 165 : truckKind === 'citybus' ? 225 : truckKind === 'schoolbus' ? 220 : truckKind === 'deliverytruck' ? 165 : truckKind === 'mailtruck' ? 145 : truckKind === 'taxi' ? 130 : truckKind === 'threerowsuv' ? 175 : truckKind === 'electricsuv' ? 150 : truckKind === 'crossover' ? 135 : truckKind === 'policesuv' ? 190 : truckKind === 'offroadsuv' ? 165 : truckKind === 'luxurysuv' ? 170 : truckKind === 'fullsizesuv' ? 185 : truckKind === 'midsizesuv' ? 155 : truckKind === 'compactsuv' ? 140 : truckKind === 'forklift' ? 110 : truckKind === 'golfcart' ? 60 : truckKind === 'limousine' ? 160 : truckKind === 'hearse' ? 150 : truckKind === 'armoredtruck' ? 320 : truckKind === 'buckettruck' ? 180 : truckKind === 'streetsweeper' ? 175 : truckKind === 'garbagetruck' ? 195 : truckKind === 'rv' ? 200 : truckKind === 'minivan' ? 125 : truckKind === 'icecream' ? 150 : truckKind === 'conversionvan' ? 165 : (truckKind === 'cargovan' || truckKind === 'passengervan') ? 155 : truckKind === 'semi' ? 230 : truckKind === 'boxtruck' ? 185 : truckKind === 'dumptruck' ? 190 : truckKind === 'flatbed' ? 180 : truckKind === 'towtruck' ? 175 : truckKind === 'pickupdually' ? 160 : truckKind === 'pickuplong' ? 145 : 130, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, trX: c.x - Math.cos(c.ang) * 7.65, trY: c.y - Math.sin(c.ang) * 7.65, trAngle: c.ang };
               // v316 occupied cars: about 1 in 4 everyday parked
               // vehicles has a driver sitting in it (visible), who
               // gets pulled out if the player carjacks it.
-              if (spawned % 4 === 2 && ['pickup','pickuplong','pickupdually','cargovan','passengervan','minivan','conversionvan','compactsuv','midsizesuv','fullsizesuv','luxurysuv','offroadsuv','crossover','electricsuv','threerowsuv','taxi','mailtruck','deliverytruck','schoolbus','citybus','foodtruck','newsvan','militarytruck','compactsedan','fullsizesedan','luxurysedan','sportsedan','electricsedan','hatchback','wagon','convertible','coupe','musclecar','sportscar','supercar','hypercar','roadstersupercar','tracksupercar','electrichypercar','v12supercar','twinturbosupercar','carbonsupercar','wingsupercar','lowrider','classiccar','hotrod','humvee','militaryjeep','apc','tank','militaryambulance','missilelauncher','militarymotorcycle','cementmixer','cranetruck','bulldozer','excavator','wheelloader','steamroller','backhoe','telehandler','swattruck','policemotorcycle','firechiefsuv','hazmattruck','coronervan','hardtopcoupe','fastbackcoupe','ttopcoupe','liftbackcoupe','grandtourer','shootingbrake','twodoorsedan','utecoupe','streetracer','driftcar','dragcar','rallycar','stancecar','widebodycar','turbocoupe','classicroadster','classicgt','classicracecar','vintagecoupe','vintageconvertible','classicmuscleroadster','prewarroadster','classicrallycar','cruisermotorcycle','trike','chopper','sportbike','scooter','dirtbike','moped','touringbicycle','bicycle','atv','sidebyside','dunebuggy','offroadtruck','rockcrawler','monstertruck','bajatruck','mudtruck','ponycar','bigblockcoupe','hemicoupe','streetmachine','prostreet','gasser','sleepersedan','musclewagon'].includes(truckKind)) {
+              if (false && spawned % 4 === 2 && // v491 no driver sitting in a driveway/lot car; carjack the driving traffic
+                 ['pickup','pickuplong','pickupdually','cargovan','passengervan','minivan','conversionvan','compactsuv','midsizesuv','fullsizesuv','luxurysuv','offroadsuv','crossover','electricsuv','threerowsuv','taxi','mailtruck','deliverytruck','schoolbus','citybus','foodtruck','newsvan','militarytruck','compactsedan','fullsizesedan','luxurysedan','sportsedan','electricsedan','hatchback','wagon','convertible','coupe','musclecar','sportscar','supercar','hypercar','roadstersupercar','tracksupercar','electrichypercar','v12supercar','twinturbosupercar','carbonsupercar','wingsupercar','lowrider','classiccar','hotrod','humvee','militaryjeep','apc','tank','militaryambulance','missilelauncher','militarymotorcycle','cementmixer','cranetruck','bulldozer','excavator','wheelloader','steamroller','backhoe','telehandler','swattruck','policemotorcycle','firechiefsuv','hazmattruck','coronervan','hardtopcoupe','fastbackcoupe','ttopcoupe','liftbackcoupe','grandtourer','shootingbrake','twodoorsedan','utecoupe','streetracer','driftcar','dragcar','rallycar','stancecar','widebodycar','turbocoupe','classicroadster','classicgt','classicracecar','vintagecoupe','vintageconvertible','classicmuscleroadster','prewarroadster','classicrallycar','cruisermotorcycle','trike','chopper','sportbike','scooter','dirtbike','moped','touringbicycle','bicycle','atv','sidebyside','dunebuggy','offroadtruck','rockcrawler','monstertruck','bajatruck','mudtruck','ponycar','bigblockcoupe','hemicoupe','streetmachine','prostreet','gasser','sleepersedan','musclewagon'].includes(truckKind)) {
                 const drv: any = { x: c.x, y: c.y, tx: c.x, ty: c.y, kind: 106 + (spawned % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'driverSit', actUntil: 0, angle: c.ang, stealCar: newTruck, doorSide: -1 };
                 newTruck.driver = drv;
                 (peopleRef.current as any[]).push(drv);
@@ -4060,6 +4290,209 @@ export const StreetBoard: React.FC = () => {
                 }
               }
               trucks.push(newTruck); vehAdded++;
+            }
+          }
+          // v489 TRAFFIC: ambient cars DRIVING the real roads, not
+          // just parked sitting there. Right-hand traffic: each car
+          // follows the road graph node to node in the right lane
+          // (3.4m right of centerline), turns at intersections
+          // (straight preferred, no U-turn except dead end), stops
+          // for red/yellow lights at the crosswalk, slows/stops for
+          // the car ahead, parked cars, people and the player.
+          // Driver (+ sometimes passenger) sits in it, hidden in a
+          // closed car like parked occupants; Triangle carjacks it
+          // through the same pull-driver-out path. Cap 28, spawn
+          // outside the view after the first fill, recycle far
+          // off-screen. Parked cars, police/wanted responders and
+          // the v484 spawn zones are untouched.
+          {
+            const traffic = trafficRef.current as any[];
+            const tNow = performance.now();
+            // road graph: shared OSM nodes, cached per roads load
+            if (!(traffic as any)._graph || (traffic as any)._graphRoads !== roadsRef.current) {
+              const nodes = new Map<string, { x: number; y: number; nbrs: Set<string> }>();
+              const edges: Array<[string, string]> = [];
+              const keyOf = (x: number, y: number) => Math.round(x / 2) + ':' + Math.round(y / 2);
+              for (const line of roadsRef.current) {
+                for (let i = 0; i + 1 < line.length; i++) {
+                  const [ax, ay] = line[i]; const [bx, by] = line[i + 1];
+                  const segLen = Math.hypot(bx - ax, by - ay);
+                  if (segLen < 6 || segLen > 260) continue;
+                  const ka = keyOf(ax, ay), kb = keyOf(bx, by);
+                  if (ka === kb) continue;
+                  if (!nodes.has(ka)) nodes.set(ka, { x: ax, y: ay, nbrs: new Set() });
+                  if (!nodes.has(kb)) nodes.set(kb, { x: bx, y: by, nbrs: new Set() });
+                  if (!nodes.get(ka)!.nbrs.has(kb)) { nodes.get(ka)!.nbrs.add(kb); nodes.get(kb)!.nbrs.add(ka); edges.push([ka, kb]); }
+                }
+              }
+              (traffic as any)._graph = { nodes, edges };
+              (traffic as any)._graphRoads = roadsRef.current;
+            }
+            const graph = (traffic as any)._graph as { nodes: Map<string, { x: number; y: number; nbrs: Set<string> }>; edges: Array<[string, string]> };
+            const laneOff = 3.4; // right lane center
+            const pickNextNode = (v: any) => {
+              const cur = graph.nodes.get(v.tCur);
+              if (!cur) { v.tCur = undefined; return; }
+              const opts = [...cur.nbrs].filter((k) => k !== v.tPrev);
+              const pool = opts.length ? opts : [...cur.nbrs]; // dead end: U-turn
+              if (!pool.length) { v.tCur = undefined; return; }
+              let bestK = pool[0]; let bestScore = -Infinity;
+              for (const k of pool) {
+                const n = graph.nodes.get(k)!;
+                const dx = n.x - cur.x, dy = n.y - cur.y; const dl = Math.hypot(dx, dy) || 1;
+                const straight = (dx / dl) * Math.cos(v.angle) + (dy / dl) * Math.sin(v.angle); // 1 = straight on
+                const score = straight * 2.2 + Math.random() * 1.6 - (straight < -0.5 ? 2.5 : 0);
+                if (score > bestScore) { bestScore = score; bestK = k; }
+              }
+              const nxt = graph.nodes.get(bestK)!;
+              const dx = nxt.x - cur.x, dy = nxt.y - cur.y; const dl = Math.hypot(dx, dy) || 1;
+              v.tPrev = v.tCur; v.tCur = bestK; v.tSegX = dx / dl; v.tSegY = dy / dl;
+            };
+            const nearestNodeKey = (x: number, y: number) => {
+              let bk: string | undefined; let bd = 90;
+              for (const [k, n] of graph.nodes) {
+                if (Math.abs(n.x - x) > 90 || Math.abs(n.y - y) > 90) continue;
+                const d = Math.hypot(n.x - x, n.y - y);
+                if (d < bd) { bd = d; bk = k; }
+              }
+              return bk;
+            };
+            // recycle far traffic (never the player's, never on screen)
+            for (let i = traffic.length - 1; i >= 0; i--) {
+              const v = traffic[i];
+              const dHero = Math.hypot(v.x - heroP.x, v.y - heroP.y);
+              const offScreen = Math.abs(v.x - cx) > w / 2 / pxPerM + 24 || Math.abs(v.y - cy) > h / 2 / pxPerM + 24;
+              if (v !== carRef.current && !v.stolen && !v.onFire && (dHero > 230 || (dHero > 165 && offScreen))) {
+                const gone = [v.driver, v.passenger].filter(Boolean);
+                if (gone.length) peopleRef.current = (peopleRef.current as any[]).filter((q: any) => !gone.includes(q));
+                traffic.splice(i, 1);
+              }
+            }
+            // spawn driving cars on road segments around the player
+            if (traffic.length < 30 && graph.edges.length && tNow - ((traffic as any)._spawnAt || 0) > 400) {
+              (traffic as any)._spawnAt = tNow;
+              const firstFill = traffic.length < 8; // streets start alive, like parked first fill
+              const TRAFFIC_KINDS: Array<[string, string[], number]> = [
+                ['compactsedan', ['red','blue','white','black','grey','silver'], 7], ['fullsizesedan', ['red','blue','white','black','grey','silver'], 6],
+                ['hatchback', ['red','blue','white','black','grey'], 5], ['wagon', ['red','blue','white','black','grey'], 3],
+                ['compactsuv', ['red','blue','white','black','grey'], 6], ['midsizesuv', ['red','blue','white','black','grey'], 6],
+                ['crossover', ['red','blue','white','black','grey'], 5], ['minivan', ['red','blue','white','black'], 4],
+                ['pickup', ['red','blue','white','black'], 5], ['taxi', ['yellow','yellow','white','black'], 3],
+                ['cargovan', ['white','white','red','blue','black'], 2.5], ['passengervan', ['white','red','blue','black'], 2],
+                ['deliverytruck', ['white','grey'], 1.6], ['citybus', ['blue','white','green'], 1.2],
+                ['sportsedan', ['red','blue','white','black','yellow'], 2], ['electricsedan', ['white','grey','silver','blue','black'], 2],
+              ];
+              const kindTotal = TRAFFIC_KINDS.reduce((a, k) => a + k[2], 0);
+              // spawn pool: road segments near the player only
+              // (picking from every loaded road almost never lands near)
+              const nearEdges = graph.edges.filter(([ka2, kb2]) => {
+                const a2 = graph.nodes.get(ka2)!; const b2 = graph.nodes.get(kb2)!;
+                const mx2 = (a2.x + b2.x) / 2, my2 = (a2.y + b2.y) / 2;
+                return Math.abs(mx2 - heroP.x) < 175 && Math.abs(my2 - heroP.y) < 175;
+              });
+              let added = 0;
+              for (let tries = 0; tries < 150 && nearEdges.length && traffic.length < 30 && added < (firstFill ? 12 : 5); tries++) {
+                const [ka, kb] = nearEdges[Math.floor(Math.random() * nearEdges.length)];
+                const a = graph.nodes.get(ka)!; const b = graph.nodes.get(kb)!;
+                const segLen = Math.hypot(b.x - a.x, b.y - a.y);
+                if (segLen < 22) continue;
+                const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+                const dHero = Math.hypot(mx - heroP.x, my - heroP.y);
+                if (dHero < 26 || dHero > 145 || (dHero > 95 && Math.random() < 0.6)) continue; // traffic lives near the player, GTA-style
+                const dir = Math.random() < 0.5 ? 1 : -1;
+                const from = dir > 0 ? a : b; const to = dir > 0 ? b : a;
+                const ux = (to.x - from.x) / segLen, uy = (to.y - from.y) / segLen;
+                const tPos = 0.25 + Math.random() * 0.5;
+                // right-hand lane: right of travel = (uy, -ux)
+                const sx = from.x + (to.x - from.x) * tPos + uy * laneOff;
+                const sy = from.y + (to.y - from.y) * tPos - ux * laneOff;
+                if (Math.hypot(sx - heroP.x, sy - heroP.y) < 30) continue;
+                const inView = Math.abs(sx - cx) <= w / 2 / pxPerM + 14 && Math.abs(sy - cy) <= h / 2 / pxPerM + 14;
+                if (inView && !firstFill) continue; // no pop-in after first fill
+                if (allVehicles().some((v: any) => Math.hypot(v.x - sx, v.y - sy) < 14)) continue;
+                if ((copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - sx, v.y - sy) < 17)) continue;
+                let roll = Math.random() * kindTotal; let kind = 'compactsedan'; let colors = TRAFFIC_KINDS[0][1];
+                for (const [k, cols, wt] of TRAFFIC_KINDS) { roll -= wt; if (roll < 0) { kind = k; colors = cols; break; } }
+                const tN = ((traffic as any)._n = ((traffic as any)._n || 0) + 1);
+                const cruise = kind === 'citybus' || kind === 'deliverytruck' ? 7 + Math.random() * 2 : 8.5 + Math.random() * 4;
+                const carT: any = { x: sx, y: sy, angle: Math.atan2(uy, ux), speed: cruise * 0.75, driving: false, kind, color: colors[tN % colors.length], health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, traffic: true, cruise, tPrev: dir > 0 ? ka : kb, tCur: dir > 0 ? kb : ka, tSegX: ux, tSegY: uy };
+                const drv: any = { x: sx, y: sy, tx: sx, ty: sy, kind: 106 + (tN % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'driverSit', actUntil: 0, angle: carT.angle, stealCar: carT, doorSide: -1 };
+                carT.driver = drv;
+                (peopleRef.current as any[]).push(drv);
+                if (tN % 3 === 1 && kind !== 'deliverytruck') { // some carry a passenger too
+                  const pas: any = { x: sx, y: sy, tx: sx, ty: sy, kind: 106 + ((tN + 9) % 28), officer: false, personality: 'shy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: carT.angle, stealCar: carT, doorSide: 1 };
+                  carT.passenger = pas;
+                  (peopleRef.current as any[]).push(pas);
+                }
+                traffic.push(carT); added++;
+              }
+            }
+            // drive
+            const lightPhaseT = (Date.now() / 1000) % 22; // same cycle as the traffic lights
+            const nsLightT = lightPhaseT < 8 ? 'green' : lightPhaseT < 10 ? 'yellow' : 'red';
+            const ewLightT = lightPhaseT < 11 ? 'red' : lightPhaseT < 19 ? 'green' : lightPhaseT < 21 ? 'yellow' : 'red';
+            for (const v of traffic) {
+              if (v === carRef.current || v.driving || v.stolen) continue; // player/criminal has it
+              if (v.explodedAt || v.onFire) { v.speed = Math.max(0, (v.speed || 0) - 8 * dt); continue; }
+              if (!v.tCur || !graph.nodes.get(v.tCur)) { // re-route (origin shift, abandoned)
+                const nk = nearestNodeKey(v.x, v.y);
+                if (!nk) { v.speed = 0; continue; }
+                v.tCur = nk; v.tPrev = undefined;
+                const n0 = graph.nodes.get(nk)!;
+                const dl0 = Math.hypot(n0.x - v.x, n0.y - v.y) || 1;
+                v.tSegX = (n0.x - v.x) / dl0; v.tSegY = (n0.y - v.y) / dl0;
+              }
+              const node = graph.nodes.get(v.tCur)!;
+              const distNode = Math.hypot(node.x - v.x, node.y - v.y);
+              const passed = (node.x - v.x) * (v.tSegX || 0) + (node.y - v.y) * (v.tSegY || 0) < -2;
+              if (distNode < 6.5 || (passed && distNode < 14)) { pickNextNode(v); continue; }
+              // target: node center shifted into the right lane
+              const tx2 = node.x + (v.tSegY || 0) * laneOff;
+              const ty2 = node.y - (v.tSegX || 0) * laneOff;
+              const wantAng = Math.atan2(ty2 - v.y, tx2 - v.x);
+              let dAng = wantAng - v.angle;
+              while (dAng > Math.PI) dAng -= Math.PI * 2;
+              while (dAng < -Math.PI) dAng += Math.PI * 2;
+              const turnRate = 1.5 * dt * (v.speed < 4 ? 1.5 : 1);
+              v.angle += Math.max(-turnRate, Math.min(turnRate, dAng));
+              let targetSpeed = v.cruise || 9;
+              if (Math.abs(dAng) > 0.45) targetSpeed = Math.min(targetSpeed, 4.2); // slow for the turn
+              const fx = Math.cos(v.angle), fy = Math.sin(v.angle);
+              // red/yellow light at the junction ahead: stop at crosswalk
+              if (node.nbrs.size >= 3 && distNode > 8 && distNode < 30) {
+                const myLight = Math.abs(v.tSegY || 0) > Math.abs(v.tSegX || 0) ? nsLightT : ewLightT;
+                if (myLight === 'red' || (myLight === 'yellow' && distNode > 15)) {
+                  targetSpeed = Math.min(targetSpeed, Math.max(0, (distNode - 10.5) * 0.85));
+                }
+              }
+              // obstacle ahead: other vehicles (traffic, parked, player, cops)
+              for (const o of [...allVehicles(), ...(copCarsRef.current as any[])]) {
+                if (o === v || o.explodedAt) continue;
+                const dx = o.x - v.x, dy = o.y - v.y;
+                if (dx * dx + dy * dy > 30 * 30) continue;
+                const fwd = dx * fx + dy * fy;
+                const side = Math.abs(dx * fy - dy * fx);
+                if (fwd > 0 && fwd < 27 && side < 2.25) { // v489 same-lane only: parked at the edge (2.8m over) is passed, not queued behind
+                  targetSpeed = Math.min(targetSpeed, fwd < 11.5 ? 0 : (fwd - 11.5) * 0.85);
+                }
+              }
+              // people / player on foot ahead: brake, do not run them down
+              const footPts: Array<[number, number]> = carRef.current.driving ? [] : [[heroP.x, heroP.y]];
+              for (const q of peopleRef.current as any[]) {
+                if (q.dead || q.act === 'driverSit' || q.act === 'passengerSit' || q.act === 'drive') continue;
+                if (Math.abs(q.x - v.x) < 16 && Math.abs(q.y - v.y) < 16) footPts.push([q.x, q.y]);
+              }
+              for (const [px3, py3] of footPts) {
+                const dx = px3 - v.x, dy = py3 - v.y;
+                const fwd = dx * fx + dy * fy;
+                const side = Math.abs(dx * fy - dy * fx);
+                if (fwd > 0 && fwd < 15 && side < 2.9) targetSpeed = Math.min(targetSpeed, fwd < 8.5 ? 0 : (fwd - 8.5) * 0.8);
+              }
+              const accel = targetSpeed > v.speed ? 4.6 : 9.5; // brake harder than go
+              v.speed += Math.max(-accel * dt, Math.min(accel * dt, targetSpeed - v.speed));
+              if (v.speed < 0.02 && targetSpeed === 0) v.speed = 0;
+              v.x += Math.cos(v.angle) * v.speed * dt;
+              v.y += Math.sin(v.angle) * v.speed * dt;
             }
           }
           // v422 ROWBOAT: rare water spawn, one at a time, floating just
@@ -4127,543 +4560,176 @@ export const StreetBoard: React.FC = () => {
               trucks.push(boat);
             }
           }
-          // v447 POLICE HELICOPTER: one at a time, landed on open ground
-          // near the player (field / parking / helipad-clear spot, never
-          // in the street, water or a building). Crew aboard cycle
-          // 2 -> 1 -> empty like boats; they get out and flee if taken.
-          // Taking it is stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'policehelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._heliScanAt || 0) > 3000) {
-            (trucks as any)._heliScanAt = performance.now();
-            let heliSpot: any = null;
-            for (let ring = 0; ring < 6 && !heliSpot; ring++) {
-              const dist = 28 + ring * 7;
-              for (let ai = 0; ai < 16 && !heliSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.37;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                heliSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
+          // v488 HELICOPTERS + PLANES IN THEIR PROPER PLACES (his
+          // order: "put the helicopters and planes where they go,
+          // you got them laying all over the place"). The old
+          // v447-v462 spawners dropped every aircraft on any open
+          // ground near the player. Now each kind only spawns at
+          // its own place, one at a time, parked clear of streets,
+          // water and buildings beside that place:
+          //   police heli   -> police stations (helipad-clear spot)
+          //                    + airports
+          //   news heli     -> stadiums / arenas / ballparks /
+          //                    downtown hotels + airports
+          //   medical heli  -> hospitals only
+          //   military heli -> military bases only
+          //   tour heli     -> hotels / marinas / fun parks / zoos /
+          //                    theaters + airports
+          //   cargo heli    -> warehouses / ports (marinas) /
+          //                    airports
+          //   small plane / jet / glider -> airports only
+          //   cargo plane   -> airports + military bases
+          //   fighter jet   -> military bases + airports
+          //   crop duster   -> farms + airports
+          //   biplane       -> airports + fun parks
+          //   seaplane      -> on the water off a marina / port
+          //                    shoreline (step in from the bank)
+          // No proper place near the player = no aircraft laying
+          // around. Crew aboard cycle 2 -> 1 -> empty like before;
+          // they get out and flee if taken; taking one is stealing.
+          // Parked strays from the old spawners (no home place, not
+          // taken by the player) are cleaned up; an aircraft the
+          // player flew and landed stays where he left it.
+          {
+            const AIR_HOME: Array<{ kind: string; colors: string[]; health: number; officer: boolean; places: any[][]; clear: number; space: number; reach: number }> = [
+              { kind: 'policehelicopter', colors: ['blackwhite','blue','darkblue','white','grey'], health: 240, officer: true, places: [policeRef.current, airportRef.current], clear: 6, space: 19, reach: 200 },
+              { kind: 'newshelicopter', colors: ['red','blue','orange','teal','black'], health: 210, officer: false, places: [stadiumRef.current, arenaRef.current, ballparkRef.current, hotelRef.current, airportRef.current], clear: 6, space: 19, reach: 220 },
+              { kind: 'medicalhelicopter', colors: ['red','blue','orange','teal','green'], health: 225, officer: false, places: [hospitalRef.current], clear: 6, space: 19, reach: 220 },
+              { kind: 'militaryhelicopter', colors: ['olive','darkolive','tan','grey','black'], health: 320, officer: false, places: [militaryRef.current], clear: 7, space: 20, reach: 1000 },
+              { kind: 'tourhelicopter', colors: ['orange','teal','pink','yellow','purple'], health: 200, officer: false, places: [hotelRef.current, marinaRef.current, funParkRef.current, zooRef.current, theaterRef.current, airportRef.current], clear: 6, space: 19, reach: 260 },
+              { kind: 'cargohelicopter', colors: ['red','blue','yellow','green','grey'], health: 300, officer: false, places: [wareRef.current, marinaRef.current, airportRef.current], clear: 7, space: 21, reach: 320 },
+              { kind: 'smallplane', colors: ['red','blue','green','yellow','orange'], health: 180, officer: false, places: [airportRef.current], clear: 7, space: 20, reach: 1000 },
+              { kind: 'jet', colors: ['red','blue','teal','gold','black'], health: 220, officer: false, places: [airportRef.current], clear: 9, space: 21, reach: 1000 },
+              { kind: 'cargoplane', colors: ['olive','grey','tan','blue','orange'], health: 300, officer: false, places: [airportRef.current, militaryRef.current], clear: 11, space: 24, reach: 1000 },
+              { kind: 'fighterjet', colors: ['grey','olive','blue','tan','black'], health: 240, officer: false, places: [militaryRef.current, airportRef.current], clear: 10, space: 22, reach: 1000 },
+              { kind: 'cropduster', colors: ['yellow','green','red','blue','white'], health: 170, officer: false, places: [farmRef.current, airportRef.current], clear: 9, space: 20, reach: 1000 },
+              { kind: 'glider', colors: ['white','red','blue','yellow','green'], health: 150, officer: false, places: [airportRef.current], clear: 12, space: 24, reach: 1000 },
+              { kind: 'biplane', colors: ['red','yellow','blue','green','cream'], health: 165, officer: false, places: [airportRef.current, funParkRef.current], clear: 10, space: 21, reach: 1000 },
+            ];
+            const AIR_KINDS = [...AIR_HOME.map((a) => a.kind), 'seaplane'];
+            // clean up strays the old spawners left laying around
+            for (let i = trucks.length - 1; i >= 0; i--) {
+              const t = trucks[i];
+              if (!AIR_KINDS.includes(t.kind) || t === carRef.current || t.stolen || t.driving || t.onFire || (t.alt || 0) > 1) continue;
+              if (t.airHome && Math.hypot(t.x - t.airHome.x, t.y - t.airHome.y) < (t.airReach || 220) + 240) continue; // parked at its place
+              if (t.kind === 'seaplane' && t.airHome) continue; // floating at its marina
+              if (t.occupants) peopleRef.current = (peopleRef.current as any[]).filter((q: any) => !t.occupants.includes(q));
+              trucks.splice(i, 1);
             }
-            if (heliSpot) {
-              const heliN = ((trucks as any)._helis = ((trucks as any)._helis || 0) + 1);
-              const heli: any = { x: heliSpot.x, y: heliSpot.y, angle: heliSpot.ang, speed: 0, driving: false, kind: 'policehelicopter',
-                color: ['blackwhite','blue','darkblue','white','grey'][(heliN - 1) % 5],
-                health: 240, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = heliN % 3 === 1 ? 2 : heliN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                heli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: heli.x, y: heli.y, tx: heli.x, ty: heli.y, kind: 106 + ((heliN * 3 + oi * 7) % 28), officer: true, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: heli.angle, stealCar: heli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.8 : 0.8 };
-                  heli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
+            // spawn scan: a few kinds per tick, rotating, so the
+            // spot search never hitches a frame
+            if (performance.now() - ((trucks as any)._airScanAt || 0) > 600) {
+              (trucks as any)._airScanAt = performance.now();
+              const startIdx = ((trucks as any)._airScanIdx = (((trucks as any)._airScanIdx || 0) + 3) % AIR_HOME.length);
+              for (let n = 0; n < 3; n++) {
+                const spec = AIR_HOME[(startIdx + n) % AIR_HOME.length];
+                if (trucks.some((t: any) => t.kind === spec.kind && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)) continue;
+                // nearest proper place to the player (earlier list
+                // = more proper, small distance bonus per list)
+                let home: any = null;
+                spec.places.forEach((list, li) => {
+                  for (const g of list) {
+                    const d = Math.hypot(g.x - heroP.x, g.y - heroP.y);
+                    if (d > spec.reach + 120) continue; // big places (airport/base grounds) reach far from their label point
+                    const score = d + li * 60;
+                    if (!home || score < home.score) home = { x: g.x, y: g.y, d, score };
+                  }
+                });
+                if (!home) continue; // no proper place here: none spawn
+                // parked spot beside the place: rings around it,
+                // clear of water/buildings/streets/other vehicles,
+                // inside recycle range of the player, preferring a
+                // spot a little way off so it does not pop in
+                // under his nose
+                let spot: any = null;
+                const kindSeed = AIR_HOME.indexOf(spec) * 0.83;
+                for (let ring = 0; ring < 10; ring++) {
+                  const dist = 36 + ring * 17;
+                  for (let ai = 0; ai < 24; ai++) {
+                    const aa = ai * Math.PI / 12 + ring * 0.29 + kindSeed;
+                    const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
+                    const dHome = Math.hypot(cx3 - home.x, cy3 - home.y);
+                    if (dHome < 20 || dHome > spec.reach) continue; // on its own grounds, not on the building
+                    if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
+                    if (nearestRoadPt(cx3, cy3, roadsRef.current).d < (spec.reach > 500 ? 9 : 6)) continue; // not in the street (helipad-clear spot may sit by a parking-lot edge)
+                    const c = spec.clear * 0.6;
+                    if ([[c,0],[-c,0],[0,c],[0,-c]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
+                    if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < spec.space)) continue;
+                    const score = Math.abs(dist - (spec.reach > 500 ? 115 : 80)) + dHome * 0.08;
+                    if (!spot || score < spot.score) spot = { x: cx3, y: cy3, ang: aa + Math.PI / 2, score };
+                  }
+                  if (spot && ring >= 4) break; // good enough apron spot found
                 }
-              }
-              trucks.push(heli);
-            }
-          }
-          // v448 NEWS HELICOPTER: one at a time, landed on open ground
-          // near the player like police (never street/water/building).
-          // Crew aboard cycle 2 -> 1 -> empty (pilot + cameraman, not
-          // officers); they get out and flee if taken. Taking it is
-          // stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'newshelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._newsHeliScanAt || 0) > 3000) {
-            (trucks as any)._newsHeliScanAt = performance.now();
-            let newsSpot: any = null;
-            for (let ring = 0; ring < 6 && !newsSpot; ring++) {
-              const dist = 34 + ring * 7;
-              for (let ai = 0; ai < 16 && !newsSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.53 + 0.9;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                newsSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (newsSpot) {
-              const newsN = ((trucks as any)._newsHelis = ((trucks as any)._newsHelis || 0) + 1);
-              const newsHeli: any = { x: newsSpot.x, y: newsSpot.y, angle: newsSpot.ang, speed: 0, driving: false, kind: 'newshelicopter',
-                color: ['red','blue','orange','teal','black'][(newsN - 1) % 5],
-                health: 210, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = newsN % 3 === 1 ? 2 : newsN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                newsHeli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: newsHeli.x, y: newsHeli.y, tx: newsHeli.x, ty: newsHeli.y, kind: 106 + ((newsN * 5 + oi * 11) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: newsHeli.angle, stealCar: newsHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.7 : 0.7 };
-                  newsHeli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
+                if (!spot) continue;
+                const airN = ((trucks as any)['_air_' + spec.kind] = ((trucks as any)['_air_' + spec.kind] || 0) + 1);
+                const craft: any = { x: spot.x, y: spot.y, angle: spot.ang, speed: 0, driving: false, kind: spec.kind,
+                  color: spec.colors[(airN - 1) % 5],
+                  health: spec.health, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0,
+                  airHome: { x: home.x, y: home.y }, airReach: spec.reach };
+                const crew = airN % 3 === 1 ? 2 : airN % 3 === 2 ? 1 : 0;
+                if (crew) {
+                  craft.occupants = [];
+                  for (let oi = 0; oi < crew; oi++) {
+                    const oc: any = { x: craft.x, y: craft.y, tx: craft.x, ty: craft.y, kind: 106 + ((airN * 7 + oi * 13) % 28), officer: spec.officer, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: craft.angle, stealCar: craft, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                    craft.occupants.push(oc);
+                    (peopleRef.current as any[]).push(oc);
+                  }
                 }
-              }
-              trucks.push(newsHeli);
-            }
-          }
-          // v449 MEDICAL HELICOPTER: one at a time, landed on open ground
-          // near the player like police/news (never street/water/building).
-          // Crew aboard cycle 2 -> 1 -> empty (pilot + medic, not
-          // officers); they get out and flee if taken. Taking it is
-          // stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'medicalhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._medicalHeliScanAt || 0) > 3000) {
-            (trucks as any)._medicalHeliScanAt = performance.now();
-            let medicalSpot: any = null;
-            for (let ring = 0; ring < 6 && !medicalSpot; ring++) {
-              const dist = 40 + ring * 7;
-              for (let ai = 0; ai < 16 && !medicalSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 1.8;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                medicalSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
+                trucks.push(craft);
               }
             }
-            if (medicalSpot) {
-              const medicalN = ((trucks as any)._medicalHelis = ((trucks as any)._medicalHelis || 0) + 1);
-              const medicalHeli: any = { x: medicalSpot.x, y: medicalSpot.y, angle: medicalSpot.ang, speed: 0, driving: false, kind: 'medicalhelicopter',
-                color: ['red','blue','orange','teal','green'][(medicalN - 1) % 5],
-                health: 225, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = medicalN % 3 === 1 ? 2 : medicalN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                medicalHeli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: medicalHeli.x, y: medicalHeli.y, tx: medicalHeli.x, ty: medicalHeli.y, kind: 106 + ((medicalN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: medicalHeli.angle, stealCar: medicalHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  medicalHeli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(medicalHeli);
-            }
-          }
-          // v451 MILITARY HELICOPTER: one at a time, landed on open ground
-          // near the player like police/news (never street/water/building).
-          // Crew aboard cycle 2 -> 1 -> empty (pilot + crew chief, not
-          // officers); they get out and flee if taken. Taking it is
-          // stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'militaryhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._militaryHeliScanAt || 0) > 3000) {
-            (trucks as any)._militaryHeliScanAt = performance.now();
-            let militarySpot: any = null;
-            for (let ring = 0; ring < 6 && !militarySpot; ring++) {
-              const dist = 40 + ring * 7;
-              for (let ai = 0; ai < 16 && !militarySpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 2.6;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                militarySpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (militarySpot) {
-              const militaryN = ((trucks as any)._militaryHelis = ((trucks as any)._militaryHelis || 0) + 1);
-              const militaryHeli: any = { x: militarySpot.x, y: militarySpot.y, angle: militarySpot.ang, speed: 0, driving: false, kind: 'militaryhelicopter',
-                color: ['olive','darkolive','tan','grey','black'][(militaryN - 1) % 5],
-                health: 320, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = militaryN % 3 === 1 ? 2 : militaryN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                militaryHeli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: militaryHeli.x, y: militaryHeli.y, tx: militaryHeli.x, ty: militaryHeli.y, kind: 106 + ((militaryN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: militaryHeli.angle, stealCar: militaryHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  militaryHeli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(militaryHeli);
-            }
-          }
-          // v453 TOUR HELICOPTER: one at a time, landed on open ground
-          // near the player like police/news (never street/water/building).
-          // Crew aboard cycle 2 -> 1 -> empty (pilot + tourist, not
-          // officers); they get out and flee if taken. Taking it is
-          // stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'tourhelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._tourHeliScanAt || 0) > 3000) {
-            (trucks as any)._tourHeliScanAt = performance.now();
-            let tourSpot: any = null;
-            for (let ring = 0; ring < 6 && !tourSpot; ring++) {
-              const dist = 40 + ring * 7;
-              for (let ai = 0; ai < 16 && !tourSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 3.4;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                tourSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (tourSpot) {
-              const tourN = ((trucks as any)._tourHelis = ((trucks as any)._tourHelis || 0) + 1);
-              const tourHeli: any = { x: tourSpot.x, y: tourSpot.y, angle: tourSpot.ang, speed: 0, driving: false, kind: 'tourhelicopter',
-                color: ['orange','teal','pink','yellow','purple'][(tourN - 1) % 5],
-                health: 200, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = tourN % 3 === 1 ? 2 : tourN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                tourHeli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: tourHeli.x, y: tourHeli.y, tx: tourHeli.x, ty: tourHeli.y, kind: 106 + ((tourN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: tourHeli.angle, stealCar: tourHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  tourHeli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(tourHeli);
-            }
-          }
-          // v454 CARGO HELICOPTER: one at a time, landed on open ground
-          // near the player like police/news (never street/water/building).
-          // Crew aboard cycle 2 -> 1 -> empty (pilot + loadmaster, not
-          // officers); they get out and flee if taken. Taking it is
-          // stealing (police dispatch), same as a parked car.
-          if (!trucks.some((t: any) => t.kind === 'cargohelicopter' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._cargoHeliScanAt || 0) > 3000) {
-            (trucks as any)._cargoHeliScanAt = performance.now();
-            let cargoSpot: any = null;
-            for (let ring = 0; ring < 6 && !cargoSpot; ring++) {
-              const dist = 40 + ring * 7;
-              for (let ai = 0; ai < 16 && !cargoSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 5.1;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[6,0],[-6,0],[0,6],[0,-6]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 17)) continue;
-                cargoSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (cargoSpot) {
-              const cargoN = ((trucks as any)._cargoHelis = ((trucks as any)._cargoHelis || 0) + 1);
-              const cargoHeli: any = { x: cargoSpot.x, y: cargoSpot.y, angle: cargoSpot.ang, speed: 0, driving: false, kind: 'cargohelicopter',
-                color: ['red','blue','yellow','green','grey'][(cargoN - 1) % 5],
-                health: 300, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = cargoN % 3 === 1 ? 2 : cargoN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                cargoHeli.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: cargoHeli.x, y: cargoHeli.y, tx: cargoHeli.x, ty: cargoHeli.y, kind: 106 + ((cargoN * 7 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: cargoHeli.angle, stealCar: cargoHeli, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  cargoHeli.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(cargoHeli);
-            }
-          }
-          // v455 SMALL PLANE: one at a time, parked on open ground near
-          // the player (never street/water/building), like the helis.
-          // Pilot + passenger aboard cycle 2 -> 1 -> empty; they get out
-          // and flee if taken. Taking it is stealing (police dispatch).
-          if (!trucks.some((t: any) => t.kind === 'smallplane' || t.kind === 'seaplane' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._smallPlaneScanAt || 0) > 3000) {
-            (trucks as any)._smallPlaneScanAt = performance.now();
-            let planeSpot: any = null;
-            for (let ring = 0; ring < 6 && !planeSpot; ring++) {
-              const dist = 42 + ring * 7;
-              for (let ai = 0; ai < 16 && !planeSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 2.4;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 17) continue; // not in the street
-                if ([[7,0],[-7,0],[0,7],[0,-7]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 18)) continue;
-                planeSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (planeSpot) {
-              const planeN = ((trucks as any)._smallPlanes = ((trucks as any)._smallPlanes || 0) + 1);
-              const plane: any = { x: planeSpot.x, y: planeSpot.y, angle: planeSpot.ang, speed: 0, driving: false, kind: 'smallplane',
-                color: ['red','blue','green','yellow','orange'][(planeN - 1) % 5],
-                health: 180, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = planeN % 3 === 1 ? 2 : planeN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                plane.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: plane.x, y: plane.y, tx: plane.x, ty: plane.y, kind: 106 + ((planeN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: plane.angle, stealCar: plane, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  plane.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(plane);
-            }
-          }
-          // v456 SEAPLANE: one at a time, floating just off a real
-          // shoreline so he can step in from the bank, taxi on the
-          // water, take off and land back on the water. Pilot +
-          // passenger aboard cycle 2 -> 1 -> empty; they get out to
-          // shore and flee if taken. Taking it is stealing.
-          if (!trucks.some((t: any) => t.kind === 'seaplane' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._seaplaneScanAt || 0) > 4000) {
-            (trucks as any)._seaplaneScanAt = performance.now();
-            const inPolyS = (poly: any, x: number, y: number) => { let ins = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xi, yi] = poly[a]; const [xj, yj] = poly[b]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; };
-            const inAnyWaterS = (x: number, y: number) => terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && inPolyS(tt.polygon, x, y));
-            let bestSea: any = null;
-            for (const tt of terrainRef.current) {
-              if (!['water','river','lake','pond','ocean'].includes(tt.kind)) continue;
-              const poly = tt.polygon;
-              for (let a = 0; a < poly.length; a++) {
-                const [ax, ay] = poly[a]; const [bx, by] = poly[(a + 1) % poly.length];
-                const segLen = Math.hypot(bx - ax, by - ay); if (segLen < 10) continue;
-                const steps = Math.max(1, Math.floor(segLen / 15));
-                for (let st = 0; st <= steps; st++) {
-                  const mx = ax + (bx - ax) * (st / steps), my = ay + (by - ay) * (st / steps);
-                  const dHero = Math.hypot(mx - heroP.x, my - heroP.y);
-                  if (dHero < 18 || dHero > 60) continue;
-                  const nx2 = -(by - ay) / segLen, ny2 = (bx - ax) / segLen;
-                  for (const side of [1, -1]) {
-                    const cx2 = mx + nx2 * 5.5 * side, cy2 = my + ny2 * 5.5 * side;
-                    const shoreX = mx - nx2 * 2.5 * side, shoreY = my - ny2 * 2.5 * side;
-                    if (!inAnyWaterS(cx2, cy2) || inAnyWaterS(shoreX, shoreY)) continue;
-                    const angS = Math.atan2(by - ay, bx - ax);
-                    if (![[6,0],[-6,0],[0,4],[0,-4]].every(([ox,oy]) => inAnyWaterS(cx2 + Math.cos(angS) * ox - Math.sin(angS) * oy, cy2 + Math.sin(angS) * ox + Math.cos(angS) * oy))) continue; // floats + wingtips over water
-                    if (allVehicles().some((v: any) => Math.hypot(v.x - cx2, v.y - cy2) < 14)) continue;
-                    if (!bestSea || Math.abs(dHero - 34) < Math.abs(bestSea.d - 34)) bestSea = { x: cx2, y: cy2, ang: angS, d: dHero, shoreX, shoreY };
+            // seaplane: on the water off a marina / port shoreline
+            // only -- no marina near, no seaplane laying on a pond
+            if (!trucks.some((t: any) => t.kind === 'seaplane' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
+                && marinaRef.current.some((m: any) => Math.hypot(m.x - heroP.x, m.y - heroP.y) < 340)
+                && performance.now() - ((trucks as any)._seaplaneScanAt || 0) > 4000) {
+              (trucks as any)._seaplaneScanAt = performance.now();
+              const inPolyS = (poly: any, x: number, y: number) => { let ins = false; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xi, yi] = poly[a]; const [xj, yj] = poly[b]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; };
+              const inAnyWaterS = (x: number, y: number) => terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && inPolyS(tt.polygon, x, y));
+              let bestSea: any = null;
+              for (const tt of terrainRef.current) {
+                if (!['water','river','lake','pond','ocean'].includes(tt.kind)) continue;
+                const poly = tt.polygon;
+                for (let a = 0; a < poly.length; a++) {
+                  const [ax, ay] = poly[a]; const [bx, by] = poly[(a + 1) % poly.length];
+                  const segLen = Math.hypot(bx - ax, by - ay); if (segLen < 10) continue;
+                  const steps = Math.max(1, Math.floor(segLen / 15));
+                  for (let st = 0; st <= steps; st++) {
+                    const mx = ax + (bx - ax) * (st / steps), my = ay + (by - ay) * (st / steps);
+                    const dHero = Math.hypot(mx - heroP.x, my - heroP.y);
+                    if (dHero < 18 || dHero > 292) continue;
+                    const marina = (marinaRef.current as any[]).find((m: any) => Math.hypot(m.x - mx, m.y - my) < 300);
+                    if (!marina) continue; // port water only
+                    const nx2 = -(by - ay) / segLen, ny2 = (bx - ax) / segLen;
+                    for (const side of [1, -1]) {
+                      const cx2 = mx + nx2 * 5.5 * side, cy2 = my + ny2 * 5.5 * side;
+                      const shoreX = mx - nx2 * 2.5 * side, shoreY = my - ny2 * 2.5 * side;
+                      if (!inAnyWaterS(cx2, cy2) || inAnyWaterS(shoreX, shoreY)) continue;
+                      const angS = Math.atan2(by - ay, bx - ax);
+                      if (![[6,0],[-6,0],[0,4],[0,-4]].every(([ox,oy]) => inAnyWaterS(cx2 + Math.cos(angS) * ox - Math.sin(angS) * oy, cy2 + Math.sin(angS) * ox + Math.cos(angS) * oy))) continue; // floats + wingtips over water
+                      if (allVehicles().some((v: any) => Math.hypot(v.x - cx2, v.y - cy2) < 16)) continue;
+                      if (!bestSea || Math.abs(dHero - 90) < Math.abs(bestSea.d - 90)) bestSea = { x: cx2, y: cy2, ang: angS, d: dHero, shoreX, shoreY, marina };
+                    }
                   }
                 }
               }
-            }
-            if (bestSea) {
-              const seaN = ((trucks as any)._seaplanes = ((trucks as any)._seaplanes || 0) + 1);
-              const sea: any = { x: bestSea.x, y: bestSea.y, angle: bestSea.ang, speed: 0, driving: false, kind: 'seaplane',
-                color: ['teal','orange','red','blue','yellow'][(seaN - 1) % 5],
-                health: 190, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0, shoreX: bestSea.shoreX, shoreY: bestSea.shoreY };
-              const crew = seaN % 3 === 1 ? 2 : seaN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                sea.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: sea.x, y: sea.y, tx: sea.x, ty: sea.y, kind: 106 + ((seaN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: sea.angle, stealCar: sea, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  sea.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
+              if (bestSea) {
+                const seaN = ((trucks as any)._seaplanes = ((trucks as any)._seaplanes || 0) + 1);
+                const sea: any = { x: bestSea.x, y: bestSea.y, angle: bestSea.ang, speed: 0, driving: false, kind: 'seaplane',
+                  color: ['teal','orange','red','blue','yellow'][(seaN - 1) % 5],
+                  health: 190, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0, shoreX: bestSea.shoreX, shoreY: bestSea.shoreY,
+                  airHome: { x: bestSea.marina.x, y: bestSea.marina.y } };
+                const crew = seaN % 3 === 1 ? 2 : seaN % 3 === 2 ? 1 : 0;
+                if (crew) {
+                  sea.occupants = [];
+                  for (let oi = 0; oi < crew; oi++) {
+                    const oc: any = { x: sea.x, y: sea.y, tx: sea.x, ty: sea.y, kind: 106 + ((seaN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: sea.angle, stealCar: sea, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
+                    sea.occupants.push(oc);
+                    (peopleRef.current as any[]).push(oc);
+                  }
                 }
+                trucks.push(sea);
               }
-              trucks.push(sea);
-            }
-          }
-          // v457 JET: one at a time, parked on open ground near the
-          // player (never street/water/building), like the small plane
-          // but with more clearance. Pilot + passenger aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'jet' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._jetScanAt || 0) > 3000) {
-            (trucks as any)._jetScanAt = performance.now();
-            let jetSpot: any = null;
-            for (let ring = 0; ring < 7 && !jetSpot; ring++) {
-              const dist = 44 + ring * 7;
-              for (let ai = 0; ai < 16 && !jetSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 4.1;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[9,0],[-9,0],[0,9],[0,-9],[7,7],[-7,-7]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 18)) continue;
-                jetSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (jetSpot) {
-              const jetN = ((trucks as any)._jets = ((trucks as any)._jets || 0) + 1);
-              const jet: any = { x: jetSpot.x, y: jetSpot.y, angle: jetSpot.ang, speed: 0, driving: false, kind: 'jet',
-                color: ['red','blue','teal','gold','black'][(jetN - 1) % 5],
-                health: 220, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = jetN % 3 === 1 ? 2 : jetN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                jet.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: jet.x, y: jet.y, tx: jet.x, ty: jet.y, kind: 106 + ((jetN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: jet.angle, stealCar: jet, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  jet.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(jet);
-            }
-          }
-          // v458 CARGO PLANE: one at a time, parked on open ground near the
-          // player (never street/water/building), biggest plane
-          // more clearance. Pilot + loadmaster aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'cargoplane' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._cargoPlaneScanAt || 0) > 3000) {
-            (trucks as any)._cargoPlaneScanAt = performance.now();
-            let cargoSpot: any = null;
-            for (let ring = 0; ring < 7 && !cargoSpot; ring++) {
-              const dist = 52 + ring * 8;
-              for (let ai = 0; ai < 16 && !cargoSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 5.3;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 20) continue; // not in the street
-                if ([[11,0],[-11,0],[0,11],[0,-11],[8,8],[-8,-8]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 22)) continue;
-                cargoSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (cargoSpot) {
-              const cargoN = ((trucks as any)._cargoPlanes = ((trucks as any)._cargoPlanes || 0) + 1);
-              const cargoPlane: any = { x: cargoSpot.x, y: cargoSpot.y, angle: cargoSpot.ang, speed: 0, driving: false, kind: 'cargoplane',
-                color: ['olive','grey','tan','blue','orange'][(cargoN - 1) % 5],
-                health: 300, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = cargoN % 3 === 1 ? 2 : cargoN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                cargoPlane.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: cargoPlane.x, y: cargoPlane.y, tx: cargoPlane.x, ty: cargoPlane.y, kind: 106 + ((cargoN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: cargoPlane.angle, stealCar: cargoPlane, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  cargoPlane.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(cargoPlane);
-            }
-          }
-          // v459 FIGHTER JET: one at a time, parked on open ground near the
-          // player (never street/water/building), fastest plane
-          // Pilot + weapons officer aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'fighterjet' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._fighterJetScanAt || 0) > 3000) {
-            (trucks as any)._fighterJetScanAt = performance.now();
-            let fighterSpot: any = null;
-            for (let ring = 0; ring < 7 && !fighterSpot; ring++) {
-              const dist = 48 + ring * 8;
-              for (let ai = 0; ai < 16 && !fighterSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 6.4;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 18) continue; // not in the street
-                if ([[10,0],[-10,0],[0,10],[0,-10],[7,7],[-7,-7]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 20)) continue;
-                fighterSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (fighterSpot) {
-              const fighterN = ((trucks as any)._fighterJets = ((trucks as any)._fighterJets || 0) + 1);
-              const fighterJet: any = { x: fighterSpot.x, y: fighterSpot.y, angle: fighterSpot.ang, speed: 0, driving: false, kind: 'fighterjet',
-                color: ['grey','olive','blue','tan','black'][(fighterN - 1) % 5],
-                health: 240, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = fighterN % 3 === 1 ? 2 : fighterN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                fighterJet.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: fighterJet.x, y: fighterJet.y, tx: fighterJet.x, ty: fighterJet.y, kind: 106 + ((fighterN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: fighterJet.angle, stealCar: fighterJet, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  fighterJet.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(fighterJet);
-            }
-          }
-          // v460 CROP DUSTER: one at a time, parked on open ground near the
-          // player (never street/water/building), slow ag plane
-          // Pilot + loader aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'cropduster' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._cropDusterScanAt || 0) > 3000) {
-            (trucks as any)._cropDusterScanAt = performance.now();
-            let cropSpot: any = null;
-            for (let ring = 0; ring < 7 && !cropSpot; ring++) {
-              const dist = 44 + ring * 7;
-              for (let ai = 0; ai < 16 && !cropSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 2.2;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 16) continue; // not in the street
-                if ([[9,0],[-9,0],[0,9],[0,-9],[7,7],[-7,-7]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 18)) continue;
-                cropSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (cropSpot) {
-              const cropN = ((trucks as any)._cropDusters = ((trucks as any)._cropDusters || 0) + 1);
-              const cropDuster: any = { x: cropSpot.x, y: cropSpot.y, angle: cropSpot.ang, speed: 0, driving: false, kind: 'cropduster',
-                color: ['yellow','green','red','blue','white'][(cropN - 1) % 5],
-                health: 170, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = cropN % 3 === 1 ? 2 : cropN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                cropDuster.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: cropDuster.x, y: cropDuster.y, tx: cropDuster.x, ty: cropDuster.y, kind: 106 + ((cropN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: cropDuster.angle, stealCar: cropDuster, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  cropDuster.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(cropDuster);
-            }
-          }
-          // v461 GLIDER: one at a time, parked on open ground near the
-          // player (never street/water/building), long-wing sailplane
-          // Pilot + passenger aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'glider' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._gliderScanAt || 0) > 3000) {
-            (trucks as any)._gliderScanAt = performance.now();
-            let gliderSpot: any = null;
-            for (let ring = 0; ring < 7 && !gliderSpot; ring++) {
-              const dist = 52 + ring * 8;
-              for (let ai = 0; ai < 16 && !gliderSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 3.6;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 20) continue; // not in the street
-                if ([[12,0],[-12,0],[0,12],[0,-12],[8,8],[-8,-8]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 22)) continue;
-                gliderSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (gliderSpot) {
-              const gliderN = ((trucks as any)._gliders = ((trucks as any)._gliders || 0) + 1);
-              const glider: any = { x: gliderSpot.x, y: gliderSpot.y, angle: gliderSpot.ang, speed: 0, driving: false, kind: 'glider',
-                color: ['white','red','blue','yellow','green'][(gliderN - 1) % 5],
-                health: 150, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = gliderN % 3 === 1 ? 2 : gliderN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                glider.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: glider.x, y: glider.y, tx: glider.x, ty: glider.y, kind: 106 + ((gliderN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: glider.angle, stealCar: glider, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  glider.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(glider);
-            }
-          }
-          // v462 BIPLANE: one at a time, parked on open ground near the
-          // player (never street/water/building), two-wing barnstormer
-          // Pilot + passenger aboard cycle
-          // 2 -> 1 -> empty; they get out and flee if taken. Stealing.
-          if (!trucks.some((t: any) => t.kind === 'biplane' && Math.hypot(t.x - heroP.x, t.y - heroP.y) < 320)
-              && performance.now() - ((trucks as any)._biplaneScanAt || 0) > 3000) {
-            (trucks as any)._biplaneScanAt = performance.now();
-            let biplaneSpot: any = null;
-            for (let ring = 0; ring < 7 && !biplaneSpot; ring++) {
-              const dist = 46 + ring * 7;
-              for (let ai = 0; ai < 16 && !biplaneSpot; ai++) {
-                const aa = ai * Math.PI / 8 + ring * 0.71 + 1.4;
-                const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
-                if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
-                if (nearestRoadPt(cx3, cy3, roadsRef.current).d < 17) continue; // not in the street
-                if ([[10,0],[-10,0],[0,10],[0,-10],[7,7],[-7,-7]].some(([ox,oy]) => inWater(cx3 + ox, cy3 + oy) || inAnyBuilding(cx3 + ox, cy3 + oy))) continue;
-                if (allVehicles().some((v: any) => Math.hypot(v.x - cx3, v.y - cy3) < 19)) continue;
-                biplaneSpot = { x: cx3, y: cy3, ang: aa + Math.PI / 2 };
-              }
-            }
-            if (biplaneSpot) {
-              const biplaneN = ((trucks as any)._biplanes = ((trucks as any)._biplanes || 0) + 1);
-              const biplane: any = { x: biplaneSpot.x, y: biplaneSpot.y, angle: biplaneSpot.ang, speed: 0, driving: false, kind: 'biplane',
-                color: ['red','yellow','blue','green','cream'][(biplaneN - 1) % 5],
-                health: 165, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, alt: 0, vs: 0 };
-              const crew = biplaneN % 3 === 1 ? 2 : biplaneN % 3 === 2 ? 1 : 0;
-              if (crew) {
-                biplane.occupants = [];
-                for (let oi = 0; oi < crew; oi++) {
-                  const oc: any = { x: biplane.x, y: biplane.y, tx: biplane.x, ty: biplane.y, kind: 106 + ((biplaneN * 11 + oi * 13) % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'passengerSit', actUntil: 0, angle: biplane.angle, stealCar: biplane, doorSide: oi % 2 ? -1 : 1, seatF: 1.6, seatL: oi % 2 ? -0.85 : 0.85 };
-                  biplane.occupants.push(oc);
-                  (peopleRef.current as any[]).push(oc);
-                }
-              }
-              trucks.push(biplane);
             }
           }
           // parked vehicle fire timers (active vehicle handled above)
@@ -5432,7 +5498,7 @@ export const StreetBoard: React.FC = () => {
           const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
-          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; harassTarget?: any; harassCooldownUntil?: number; harassedUntil?: number; scaredBy?: any; gang?: string; gun?: number; lastShot?: number; burst?: number; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; violatedUntil?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; flattened?: boolean; flatAngle?: number; onFire?: boolean; fireAt?: number; smoking?: boolean; dropDone?: boolean; copCar?: any; doorSide?: number; seatF?: number; seatL?: number; exitFromX?: number; exitFromY?: number; exitX?: number; exitY?: number; drowned?: boolean; drownUntil?: number; shoreX?: number; shoreY?: number; wantedRole?: string; searchSeed?: number };
+          type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; harassTarget?: any; harassCooldownUntil?: number; harassedUntil?: number; scaredBy?: any; gang?: string; gun?: number; lastShot?: number; burst?: number; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; violatedUntil?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; flattened?: boolean; flatAngle?: number; onFire?: boolean; fireAt?: number; smoking?: boolean; dropDone?: boolean; copCar?: any; doorSide?: number; seatF?: number; seatL?: number; exitFromX?: number; exitFromY?: number; exitX?: number; exitY?: number; drowned?: boolean; drownUntil?: number; shoreX?: number; shoreY?: number; wantedRole?: string; searchSeed?: number; bleedShotAt?: number; nextDripAt?: number }; // v487 shot wound: blood drips till healed or dead
           const people = peopleRef.current as Person[];
 
           // ---- v275 KILL DROPS: money + gun ----
@@ -6502,7 +6568,25 @@ export const StreetBoard: React.FC = () => {
               const d = Math.hypot(q.x - hero.x, q.y - hero.y);
               if (d < hitD) { hitD = d; hit = q; }
             }
-            if (hit) { reportCrime('player', hero.x, hero.y, 'punch'); hit.health -= weaponRef.current.melee === 'chainsaw' ? (hit.gang ? 8 : 140) : weaponRef.current.melee === 'golf club' ? (hit.gang ? 7 : 125) : weaponRef.current.melee === 'nightstick' ? (hit.gang ? 6 : 110) : weaponRef.current.melee === 'crowbar' ? (hit.gang ? 5 : 95) : weaponRef.current.melee === 'machete' ? (hit.gang ? 4 : 80) : weaponRef.current.melee === 'knife' ? (hit.gang ? 3 : 65) : weaponRef.current.melee === 'bat' ? (hit.gang ? 2 : 50) : (hit.gang ? 1 : 34); // chainsaw gang 8 others 140; golf club gang 7 others 125; nightstick 6/110; crowbar 5/95; machete 4/80; knife 3/65; bat 2/50; fist 1/34
+            if (hit) { reportCrime('player', hero.x, hero.y, 'punch');
+              // v489 SHARP melee cuts: knife/machete/chainsaw splash +
+              // wound drip like a shot. Blunt (bat/crowbar/nightstick/
+              // golf club) and fist: no blood.
+              const sharpMelee = weaponRef.current.melee === 'knife' || weaponRef.current.melee === 'machete' || weaponRef.current.melee === 'chainsaw';
+              hit.health -= weaponRef.current.melee === 'chainsaw' ? (hit.gang ? 8 : 140) : weaponRef.current.melee === 'golf club' ? (hit.gang ? 7 : 125) : weaponRef.current.melee === 'nightstick' ? (hit.gang ? 6 : 110) : weaponRef.current.melee === 'crowbar' ? (hit.gang ? 5 : 95) : weaponRef.current.melee === 'machete' ? (hit.gang ? 4 : 80) : weaponRef.current.melee === 'knife' ? (hit.gang ? 3 : 65) : weaponRef.current.melee === 'bat' ? (hit.gang ? 2 : 50) : (hit.gang ? 1 : 34); // chainsaw gang 8 others 140; golf club gang 7 others 125; nightstick 6/110; crowbar 5/95; machete 4/80; knife 3/65; bat 2/50; fist 1/34
+              if (sharpMelee) {
+                const wpB = weaponRef.current;
+                const dirB = Math.atan2(hit.y - hero.y, hit.x - hero.x);
+                const nB = weaponRef.current.melee === 'chainsaw' ? 26 : weaponRef.current.melee === 'machete' ? 18 : 13;
+                for (let bi = 0; bi < nB; bi++) {
+                  const aB = dirB + (Math.random() - 0.5) * 1.5;
+                  const spB = 1.2 + Math.random() * 3.6;
+                  wpB.blood.push({ x: hit.x, y: hit.y, vx: Math.cos(aB) * spB, vy: Math.sin(aB) * spB, z: 0.55 + Math.random() * 0.4, vz: 0.4 + Math.random() * 1.5, at: nowMs, seed: Math.random(), size: 0.11 + Math.random() * 0.14 });
+                }
+                if (wpB.blood.length > 300) wpB.blood.splice(0, wpB.blood.length - 300);
+                if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
+                else hit.bleedShotAt = 0;
+              }
               if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit.gang); }
               // danger alert: nearby civilians flee, very close cower.
               // Gang hit (even a killing blow): his whole gang --
@@ -6881,10 +6965,25 @@ export const StreetBoard: React.FC = () => {
             // 0 = WASTED, respawn at hospital + 3s protection.
             const damagePlayer = (dmg: number) => {
               const pl = playerRef.current;
-              if (pl.deadUntil > nowMs || pl.protectUntil > nowMs || dmg <= 0) return;
+              if (pl.deadUntil > nowMs || pl.protectUntil > nowMs || dmg <= 0) return 0;
               const absorbed = Math.min(pl.armor, dmg); pl.armor -= absorbed; dmg -= absorbed; // v274: body armor blocks damage first
               pl.hp = Math.max(0, pl.hp - dmg); pl.hitAt = nowMs;
               if (pl.hp <= 0) { pl.deadUntil = nowMs + 2500; wp.msg = 'WASTED'; wp.msgUntil = nowMs + 2500; }
+              return dmg; // v487 hp damage actually taken (armor ate the rest)
+            };
+            // v487 BLOOD SPLASH: a shot that hits bursts blood out
+            // of the body, mostly the way the bullet was travelling,
+            // drops arc and land as ground stains. Then the wound
+            // DRIPS (below) till the person heals or dies.
+            const spawnBloodSplash = (x: number, y: number, dir: number, kind = 1) => {
+              const n = kind === 5 ? 9 : 17; // shotgun pellet: smaller burst per pellet
+              for (let i = 0; i < n; i++) {
+                const back = i >= n - 4; // a few drops spray back out the entry
+                const a = dir + (back ? Math.PI : 0) + (Math.random() - 0.5) * (back ? 1.5 : 1.15);
+                const sp = (back ? 0.8 : 1.8) + Math.random() * (back ? 1.6 : 4.2);
+                wp.blood.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, z: 0.55 + Math.random() * 0.35, vz: 0.6 + Math.random() * 1.7, at: nowMs, seed: Math.random(), size: 0.11 + Math.random() * 0.14 });
+              }
+              if (wp.blood.length > 300) wp.blood.splice(0, wp.blood.length - 300);
             };
             // bullet lands: damage + reactions, when the fast
             // bullet actually reaches what was in front of him.
@@ -6892,13 +6991,25 @@ export const StreetBoard: React.FC = () => {
             // player, a rival, or an officer) -- reactions point
             // at the shooter, not the player.
             const applyBulletHit = (hitPerson: Person | null, hitCar: any, kind = 1, shooter?: Person, hitHero = false) => {
-              if (hitHero) { damagePlayer(kind === 2 ? 3 : 5); return; }
+              if (hitHero) { // v487 player shot: splash + drip till healed/dead (armor stopping it all = no blood)
+                if (damagePlayer(kind === 2 ? 3 : 5) > 0) {
+                  spawnBloodSplash(hero.x, hero.y, shooter ? Math.atan2(hero.y - shooter.y, hero.x - shooter.x) : hero.angle, kind);
+                  const pl2 = playerRef.current;
+                  if (pl2.hp > 0) { pl2.bleedShotAt = nowMs; pl2.nextDripAt = Math.min(pl2.nextDripAt || nowMs + 300, nowMs + 300); }
+                  else pl2.bleedShotAt = 0;
+                }
+                return;
+              }
               if (hitPerson) {
                 const hit = hitPerson;
                 if (hit.dead) return;
                 reportCrime(shooter || 'player', shooter ? shooter.x : hero.x, shooter ? shooter.y : hero.y, 'shooting');
                 hit.health -= kind === 5 ? (hit.gang ? 1 : hit.officer ? 12 : (hit.dealer || hit.criminal) ? 15 : 20) : hit.gang ? 4 : hit.officer ? 40 : (hit.dealer || hit.criminal) ? 50 : 68; // gun shots: double hit points; shotgun pellet: 8 pellets up close kill a gang member (6 HP)
-                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; if (!shooter) bumpStat('kills', 1, hit.gang); }
+                // v487 blood splash on the hit, then the wound drips
+                // till he heals or dies (dead: the blood pool takes over)
+                spawnBloodSplash(hit.x, hit.y, Math.atan2(hit.y - (shooter ? shooter.y : hero.y), hit.x - (shooter ? shooter.x : hero.x)), kind);
+                if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
+                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; hit.bleedShotAt = 0; if (!shooter) bumpStat('kills', 1, hit.gang); }
                 const srcX = shooter ? shooter.x : hero.x, srcY = shooter ? shooter.y : hero.y;
                 if (shooter) {
                   // gang bullet: rival/officer shoots back at the
@@ -6943,6 +7054,57 @@ export const StreetBoard: React.FC = () => {
               if (b.left <= 0) { wp.bullets.splice(wp.bullets.indexOf(b), 1); applyBulletHit(b.hitPerson, b.hitCar, b.kind || 1, b.shooter, !!b.hitHero); }
             }
             wp.shots = wp.shots.filter((sh) => nowMs - sh.at < (sh.kind === 4 ? 560 : sh.kind === 5 ? 360 : 280));
+            // v487 blood in the air: splash/drip drops arc, fall,
+            // and land as ground stains on the drip trail
+            for (let i = wp.blood.length - 1; i >= 0; i--) {
+              const bd = wp.blood[i];
+              bd.x += bd.vx * dt; bd.y += bd.vy * dt; bd.z += bd.vz * dt; bd.vz -= (bd.drip ? 15 : 9.5) * dt; // v489 drip falls straight down, faster as it drops
+              bd.vx *= (1 - 1.6 * dt); bd.vy *= (1 - 1.6 * dt);
+              if (bd.z <= 0 || nowMs - bd.at > 6000) { // safety only: fall is game-time, expiry must not eat drops mid-air
+                wp.blood.splice(i, 1);
+                if (bd.z <= 0) {
+                  // v489 drip stain: small spot below the feet; a
+                  // standing bleeder does not pile a red carpet --
+                  // skip if a fresh stain is already right there
+                  const stainY = bd.y - (bd.drip ? 0.25 : 0);
+                  const pileUp = bd.drip && wp.bloodTrail.some((bt) => nowMs - bt.at < 2600 && Math.hypot(bt.x - bd.x, bt.y - stainY) < 0.55);
+                  if (!pileUp) wp.bloodTrail.push({ x: bd.x, y: stainY, at: nowMs, seed: bd.seed, size: bd.size * (bd.drip ? 0.62 : 1.5) });
+                }
+              }
+            }
+            if (wp.bloodTrail.length > 420) wp.bloodTrail.splice(0, wp.bloodTrail.length - 420);
+            wp.bloodTrail = wp.bloodTrail.filter((bt) => nowMs - bt.at < 30000);
+            // v487 wound drip + heal: a shot person keeps dripping
+            // blood while wounded. 12s with no new shot hit and he
+            // starts healing; dripping stops when healed full or
+            // dead. A new hit splashes again and resets the clock.
+            for (const q of people) {
+              if (!q.bleedShotAt) continue;
+              const maxHp = q.gang ? 6 : (q.wantedRole && !q.officer) ? 170 : 100;
+              if (q.dead || q.health >= maxHp) { q.bleedShotAt = 0; continue; }
+              if (nowMs - q.bleedShotAt > 12000) {
+                q.health = Math.min(maxHp, q.health + (q.gang ? 0.3 : 4) * dt);
+                if (q.health >= maxHp) { q.bleedShotAt = 0; continue; }
+              }
+              if (nowMs >= (q.nextDripAt || 0) && q.act !== 'drive' && q.act !== 'driverSit' && q.act !== 'passengerSit' && q.act !== 'drowning') {
+                // v489 DRIP DOWN: one drop at a time from the wound
+                // (chest height), no sideways scatter, falls straight
+                // down past the body to the ground. The old round
+                // drops bubbling around him read as boiling.
+                q.nextDripAt = nowMs + 380 + Math.random() * 340;
+                wp.blood.push({ x: q.x + (Math.random() - 0.5) * 0.22, y: q.y - 0.55, vx: 0, vy: 0, z: 1.5, vz: -0.35, at: nowMs, seed: Math.random(), size: 0.21 + Math.random() * 0.04, drip: true }); // in front of the body, down past the legs
+              }
+            }
+            // v487 player wound drip: same rule, his existing regen /
+            // health pack / food is the heal; full life or dead stops it
+            {
+              const pl3 = playerRef.current;
+              if (pl3.bleedShotAt && (pl3.hp >= 100 || pl3.hp <= 0 || pl3.deadUntil > nowMs)) pl3.bleedShotAt = 0;
+              else if (pl3.bleedShotAt && nowMs >= (pl3.nextDripAt || 0) && !carRef.current.driving) {
+                pl3.nextDripAt = nowMs + 380 + Math.random() * 340; // v489 drip down, same as everybody
+                wp.blood.push({ x: hero.x + (Math.random() - 0.5) * 0.22, y: hero.y - 0.55, vx: 0, vy: 0, z: 1.5, vz: -0.35, at: nowMs, seed: Math.random(), size: 0.21 + Math.random() * 0.04, drip: true });
+              }
+            }
             // ROCKET LAUNCHER (Slot 4): rarest, most powerful.
             // One rocket loaded, Square reloads the next. Rocket
             // flies where he faces (Square aim in car), no target,
@@ -7192,7 +7354,7 @@ export const StreetBoard: React.FC = () => {
                 let target: any = carRef.current.driving ? carRef.current : null;
                 if (!target) {
                   let bestD = 9;
-                  const nearCars: any[] = [...allVehicles().filter((v: any) => !v.explodedAt && !v.onFire && !v.stolen), ...(copCarsRef.current as any[]).filter((c) => !c.stolen && !c.onFire && !c.explodedAt)]; // can't rig a wreck; pickups can be rigged
+                  const nearCars: any[] = [...allVehicles().filter((v: any) => !v.explodedAt && !v.onFire && !v.stolen && !v.traffic), /* v489 no rigging moving traffic */ ...(copCarsRef.current as any[]).filter((c) => !c.stolen && !c.onFire && !c.explodedAt)]; // can't rig a wreck; pickups can be rigged
                   for (const c of nearCars) { const dd = Math.hypot(c.x - hero.x, c.y - hero.y); if (dd < bestD) { bestD = dd; target = c; } }
                 }
                 if (target) {
@@ -7404,7 +7566,7 @@ export const StreetBoard: React.FC = () => {
             {
               const pl = playerRef.current;
               if (pl.deadUntil && nowMs >= pl.deadUntil) {
-                pl.deadUntil = 0; pl.hp = 100; pl.armor = 0; pl.hitAt = nowMs; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
+                pl.deadUntil = 0; pl.hp = 100; pl.armor = 0; pl.hitAt = nowMs; pl.bleedShotAt = 0; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
                 let hx = 0, hy = 30, bestD = Infinity;
                 for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the hospital
                 hero.x = hx; hero.y = hy; carRef.current.driving = false; carRef.current.alt = 0; carRef.current.vs = 0;
@@ -8889,6 +9051,55 @@ export const StreetBoard: React.FC = () => {
               ctx.save(); ctx.translate(sx, sy); ctx.rotate(-sh.angle);
               ctx.drawImage(img, -bw * (sh.kind === 5 ? (frame >= 3 ? 0.38 : 0.30) : 0.18), -bh / 2, bw, bh); // shotgun blast sits on the muzzle
               ctx.restore();
+            }
+            // v487 drip trail on the ground (over shadows so the
+            // blood trail reads), fading out over ~30s
+            for (const bt of wp.bloodTrail) {
+              const age = performance.now() - bt.at;
+              if (age > 30000) continue;
+              const [tx2, ty2] = toScreen(bt.x, bt.y);
+              if (tx2 < -40 || ty2 < -40 || tx2 > w + 40 || ty2 > h + 40) continue;
+              const ts = bt.size * pxPerM;
+              ctx.fillStyle = `rgba(145,8,14,${(age > 22000 ? 0.78 * (1 - (age - 22000) / 8000) : 0.78).toFixed(3)})`;
+              ctx.beginPath(); ctx.ellipse(tx2, ty2, ts, ts * 0.62, bt.seed * 3, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(105,4,9,0.55)';
+              ctx.beginPath(); ctx.ellipse(tx2 + ts * 0.55, ty2 + ts * 0.3, ts * 0.42, ts * 0.28, bt.seed * 5, 0, Math.PI * 2); ctx.fill();
+            }
+            // v487 blood splash in the air, over the bodies;
+            // v489 wound DRIP drawn as a falling teardrop: pointed
+            // top, round bottom, thin streak trailing UP to the
+            // wound, stretching longer the faster it falls. It
+            // reads dripping DOWN, never bubbling/boiling.
+            for (const bd of wp.blood) {
+              const [bx2, by2] = toScreen(bd.x, bd.y);
+              if (bx2 < -40 || by2 < -40 || bx2 > w + 40 || by2 > h + 40) continue;
+              const sy2 = by2 - bd.z * pxPerM * 0.55;
+              const br = Math.max(1.8, bd.size * pxPerM);
+              if (bd.drip) {
+                const fall = Math.min(1, Math.abs(bd.vz) / 6);
+                const streak = (0.20 + fall * 0.55) * pxPerM; // trail above the drop, toward the wound
+                const grad = ctx.createLinearGradient(bx2, sy2 - streak, bx2, sy2);
+                grad.addColorStop(0, 'rgba(150,8,14,0)');
+                grad.addColorStop(1, 'rgba(150,8,14,0.85)');
+                ctx.strokeStyle = grad; ctx.lineWidth = Math.max(1.6, br * 0.55); ctx.lineCap = 'round';
+                ctx.beginPath(); ctx.moveTo(bx2, sy2 - streak); ctx.lineTo(bx2, sy2 - br * 0.4); ctx.stroke();
+                const dw = br * 0.62, dh = br * (1.5 + fall * 0.9); // elongated teardrop
+                ctx.fillStyle = 'rgba(165,10,16,0.97)';
+                ctx.beginPath();
+                ctx.moveTo(bx2, sy2 - dh); // pointed top
+                ctx.quadraticCurveTo(bx2 + dw, sy2 - dh * 0.25, bx2 + dw * 0.92, sy2 + dh * 0.35);
+                ctx.quadraticCurveTo(bx2 + dw * 0.55, sy2 + dh * 0.85, bx2, sy2 + dh * 0.85); // round bottom
+                ctx.quadraticCurveTo(bx2 - dw * 0.55, sy2 + dh * 0.85, bx2 - dw * 0.92, sy2 + dh * 0.35);
+                ctx.quadraticCurveTo(bx2 - dw, sy2 - dh * 0.25, bx2, sy2 - dh);
+                ctx.fill();
+                ctx.fillStyle = 'rgba(225,55,60,0.85)';
+                ctx.beginPath(); ctx.ellipse(bx2 - dw * 0.32, sy2 + dh * 0.28, dw * 0.30, dh * 0.30, 0, 0, Math.PI * 2); ctx.fill();
+                continue;
+              }
+              ctx.fillStyle = bd.seed < 0.3 ? 'rgba(190,14,20,0.95)' : 'rgba(150,8,14,0.95)';
+              ctx.beginPath(); ctx.ellipse(bx2, sy2, br * (1 + Math.min(0.6, Math.abs(bd.vx) * 0.12)), br * 0.82, Math.atan2(-bd.vy, bd.vx), 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = 'rgba(220,40,45,0.8)';
+              ctx.beginPath(); ctx.arc(bx2 - br * 0.3, sy2 - br * 0.3, br * 0.34, 0, Math.PI * 2); ctx.fill();
             }
             // the fast bullet itself, flame first, no line behind it
             for (const b of wp.bullets) {
@@ -10594,6 +10805,13 @@ export const StreetBoard: React.FC = () => {
           if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
             if (r.close) pzT.open = false;
             else if (r.tab !== undefined) { pzT.tab = r.tab; pzT.sel = 0; pzT.msg = ''; }
+            else if (r.mapZoom) pzT.mapZoom = Math.max(0.35, Math.min(6, pzT.mapZoom * (r.mapZoom > 0 ? 1.45 : 1 / 1.45))); // v489 + / - zoom
+            else if (r.mapCenter) { pzT.mapPanX = 0; pzT.mapPanY = 0; } // v489 back to YOU
+            else if (r.mapDrag) { // v489 drag to pan, second finger pinches
+              canvas.setPointerCapture(e.pointerId);
+              pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+              if (pointers.size === 2) { const [a, b] = [...pointers.values()]; pinchDist = Math.hypot(a.x - b.x, a.y - b.y); }
+            }
             else if (r.row !== undefined) { if (pzT.sel === r.row) pzT.act = true; else pzT.sel = r.row; }
             return;
           }
@@ -10625,6 +10843,23 @@ export const StreetBoard: React.FC = () => {
     const onMove = (e: PointerEvent) => {
       const prev = pointers.get(e.pointerId);
       if (!prev) return;
+      const pzM = pauseRef.current;
+      if (pzM.open) { // v489 pause map: drag pans, pinch zooms, world stays frozen
+        const dxM = e.clientX - prev.x, dyM = e.clientY - prev.y;
+        pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pzM.tab === 1) {
+          if (pointers.size === 2) {
+            const [a, b] = [...pointers.values()];
+            const dist = Math.hypot(a.x - b.x, a.y - b.y);
+            if (pinchDist > 0) pzM.mapZoom = Math.max(0.35, Math.min(6, pzM.mapZoom * (dist / pinchDist)));
+            pinchDist = dist;
+          } else if (pzM.mapScale > 0) {
+            pzM.mapPanX = Math.max(-2600, Math.min(2600, pzM.mapPanX - dxM / pzM.mapScale));
+            pzM.mapPanY = Math.max(-2600, Math.min(2600, pzM.mapPanY + dyM / pzM.mapScale));
+          }
+        }
+        return;
+      }
       const dx = e.clientX - prev.x;
       const dy = e.clientY - prev.y;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -10662,6 +10897,8 @@ export const StreetBoard: React.FC = () => {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
+      const pzW = pauseRef.current;
+      if (pzW.open && pzW.tab === 1) { pzW.mapZoom = Math.max(0.35, Math.min(6, pzW.mapZoom * (e.deltaY < 0 ? 1.18 : 0.85))); return; } // v489 wheel zooms pause map
       const view = viewRef.current;
       view.tilePx = Math.min(1100, Math.max(36, view.tilePx * (e.deltaY < 0 ? 1.12 : 0.89)));
     };
@@ -10826,7 +11063,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.486
+        OpenStreetMap · BUILD v2026.12.26.491
       </div>
     </div>
   );
