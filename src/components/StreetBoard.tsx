@@ -152,9 +152,38 @@ export const StreetBoard: React.FC = () => {
   // dealers drop the most money, criminals the least; gangs
   // barely drop money, mainly pistols/machine guns; only some
   // rich and regular people drop money, the rest drop none.
+  // v436 MELEE: Bat (swing R2, ballparks/stadiums/schools/
+  // bars/dollar stores, shop $50). Heli after melee.
+  // v439 MELEE: Knife, better than bat (power 2) -- replaces
+  // fist OR bat in Slot 0; bat pickup then stays in world.
+  // Bars/clubs/warehouses/dollar stores, shop $80.
+  // v442 MELEE: Crowbar, better than machete (power 4) --
+  // replaces fist/bat/knife/machete in Slot 0. Auto shops/
+  // warehouses/car lots/dollar stores, shop $150.
+  // v443 MELEE: Nightstick, better than crowbar (power 5) --
+  // brass knuckles skipped. Police stations/prisons/dollar
+  // stores, shop $180.
+  // v445 MELEE: Chainsaw, better than golf club (power 7,
+  // last melee) -- replaces every weaker melee in Slot 0.
+  // Farms/warehouses/auto shops/dollar stores, shop $250.
+  // v437: a melee weapon REPLACES the fist in Slot 0 -- one
+  // melee only, no separate melee slot. A better melee
+  // replaces the weaker one held; a weaker/equal one never
+  // downgrades him. Selling the melee brings the fist back.
   // L2 weapon wheel: hold L2, stick picks any of the 8 slots,
   // release L2 to equip; touch L2 pill + joystick, keyboard E).
-  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; takenPickups: Record<string, number>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], takenPickups: {}, drops: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
+  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; hasBat: boolean; melee: string; meleePower: number; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; takenPickups: Record<string, number>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, hasBat: false, melee: '', meleePower: 0, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], takenPickups: {}, drops: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
+  // v437 melee ranking: fist = 0, bat = 1, knife = 2, machete = 3, crowbar = 4, nightstick = 5, golf club = 6 (v444), chainsaw = 7 (v445, last melee). Later melee
+  // slot in by strength here; equipMelee only ever upgrades.
+  const MELEE_POWER: Record<string, number> = { bat: 1, knife: 2, machete: 3, crowbar: 4, nightstick: 5, 'golf club': 6, chainsaw: 7 };
+  const equipMelee = (wp: any, id: string) => {
+    const power = MELEE_POWER[id] ?? 0;
+    if (power <= (wp.meleePower || 0)) return false; // weaker/equal: keep the stronger one, one melee only
+    wp.melee = id; wp.meleePower = power; wp.hasBat = id === 'bat';
+    wp.slot = 0; wp.reloading = false; // melee lives in the fist slot
+    return true;
+  };
+  const clearMelee = (wp: any) => { wp.melee = ''; wp.meleePower = 0; wp.hasBat = false; if (wp.slot === 0) wp.slot = 0; }; // fist comes back
   const weaponHudRef = useRef<HTMLButtonElement | null>(null);
   // v269: player life -- 100 hit points + life bar (gang guns
   // shoot him now). WASTED at 0, respawn at hospital full life.
@@ -641,7 +670,7 @@ export const StreetBoard: React.FC = () => {
         inputRef.current.ky = inTank ? (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0) : 0;
         inputRef.current.run = keys.has('shift');
       };
-      const cycleWeapon = () => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + 1) % order.length] ?? 0; wp.reloading = false; };
+      const cycleWeapon = () => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + 1) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
       const keyDown = (e: KeyboardEvent) => {
         const k = e.key.toLowerCase(); keys.add(k); syncKeys();
         if (e.repeat) return;
@@ -706,7 +735,7 @@ export const StreetBoard: React.FC = () => {
         const drawWeaponIcon = (slotI: number, ix: number, iy: number, u: number, alpha: number) => {
           ctx.save(); ctx.translate(ix, iy); ctx.globalAlpha = alpha;
           ctx.lineJoin = 'round';
-          if (slotI === 0) { // fist
+          if (slotI === 0 && !weaponRef.current.melee) { // fist (only when no melee held)
             ctx.fillStyle = '#8a5a3b'; ctx.strokeStyle = '#4a2e1a'; ctx.lineWidth = 2.4 * u;
             ctx.beginPath(); ctx.ellipse(0, 4 * u, 17 * u, 15 * u, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
             for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.ellipse((-12 + k * 8) * u, -9 * u, 4.6 * u, 6 * u, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
@@ -800,6 +829,101 @@ export const StreetBoard: React.FC = () => {
             ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2.6 * u;
             ctx.beginPath(); ctx.moveTo(28 * u, -14 * u); ctx.lineTo(28 * u, -22 * u); ctx.moveTo(28 * u, -14 * u); ctx.lineTo(35 * u, -10 * u); ctx.stroke();
             ctx.fillStyle = '#ff3228'; ctx.beginPath(); ctx.arc(28 * u, -32 * u, 4 * u, 0, Math.PI * 2); ctx.fill();
+          } else if (slotI === 0 && weaponRef.current.melee === 'chainsaw') { // v445 chainsaw: orange engine, handles, toothed guide bar
+            ctx.rotate(-0.38); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.fillStyle = '#d7dde6'; // guide bar
+            ctx.beginPath(); ctx.moveTo(-4*u,-7*u); ctx.lineTo(48*u,-7*u); ctx.quadraticCurveTo(62*u,-6*u,62*u,0); ctx.quadraticCurveTo(62*u,6*u,48*u,7*u); ctx.lineTo(-4*u,7*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#f4f8fc'; ctx.fillRect(-2*u,-5*u,52*u,3.4*u);
+            ctx.strokeStyle = '#39424f'; ctx.lineWidth = 2.4*u; // moving chain teeth
+            const toothOff = (performance.now() / 28) % 7;
+            for (let i=0;i<9;i++) { const tx=(2+i*7+toothOff)*u; ctx.beginPath(); ctx.moveTo(tx,-8.5*u); ctx.lineTo((tx/u+3)*u,-11*u); ctx.moveTo(tx,8.5*u); ctx.lineTo((tx/u+3)*u,11*u); ctx.stroke(); }
+            ctx.fillStyle = '#e85d04'; // engine body
+            ctx.beginPath(); ctx.moveTo(-43*u,-15*u); ctx.lineTo(-12*u,-17*u); ctx.quadraticCurveTo(-3*u,-16*u,-3*u,-6*u); ctx.lineTo(-3*u,12*u); ctx.quadraticCurveTo(-4*u,18*u,-13*u,18*u); ctx.lineTo(-38*u,16*u); ctx.quadraticCurveTo(-46*u,14*u,-46*u,4*u); ctx.lineTo(-45*u,-8*u); ctx.quadraticCurveTo(-45*u,-14*u,-43*u,-15*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#ff8c42'; ctx.fillRect(-42*u,-14*u,34*u,7*u);
+            ctx.fillStyle = '#7c2d12'; for (let i=0;i<4;i++) ctx.fillRect((-38+i*7)*u,2*u,4*u,11*u); // vents
+            ctx.fillStyle = '#1d1d28'; ctx.beginPath(); ctx.arc(-20*u,-4*u,7*u,0,Math.PI*2); ctx.fill(); // pull starter
+            ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(-20*u,-4*u,3*u,0,Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6*u; // front wrap handle
+            ctx.beginPath(); ctx.moveTo(-34*u,-15*u); ctx.quadraticCurveTo(-25*u,-31*u,-8*u,-25*u); ctx.quadraticCurveTo(1*u,-21*u,0*u,-9*u); ctx.stroke();
+            ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6.5*u; // rear handle
+            ctx.beginPath(); ctx.moveTo(-44*u,7*u); ctx.quadraticCurveTo(-58*u,8*u,-56*u,20*u); ctx.quadraticCurveTo(-54*u,29*u,-40*u,24*u); ctx.stroke();
+            ctx.fillStyle = '#ffd23c'; ctx.fillRect(-11*u,-13*u,5*u,8*u); // warning plate
+          } else if (slotI === 0 && weaponRef.current.melee === 'golf club') { // v444 golf club: long thin shaft, driver head, grip
+            ctx.rotate(-0.7); ctx.lineCap = 'round';
+            ctx.strokeStyle = '#9aa4b2'; ctx.lineWidth = 4.6*u;
+            ctx.beginPath(); ctx.moveTo(-40*u,0); ctx.lineTo(38*u,0); ctx.stroke(); // shaft
+            ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1.8*u;
+            ctx.beginPath(); ctx.moveTo(-40*u,-1.4*u); ctx.lineTo(38*u,-1.4*u); ctx.stroke();
+            ctx.strokeStyle = '#14141c'; ctx.lineWidth = 8*u;
+            ctx.beginPath(); ctx.moveTo(-46*u,0); ctx.lineTo(-28*u,0); ctx.stroke(); // grip
+            ctx.strokeStyle = '#3a3a48'; ctx.lineWidth = 2*u;
+            for (let i=0;i<4;i++) { ctx.beginPath(); ctx.moveTo((-43+i*4.4)*u,-4*u); ctx.lineTo((-43+i*4.4)*u,4*u); ctx.stroke(); }
+            ctx.fillStyle = '#20242e'; // driver head
+            ctx.beginPath(); ctx.moveTo(36*u,-3*u); ctx.quadraticCurveTo(52*u,-16*u,62*u,-10*u); ctx.quadraticCurveTo(66*u,2*u,56*u,10*u); ctx.quadraticCurveTo(44*u,14*u,36*u,5*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#39424f';
+            ctx.beginPath(); ctx.moveTo(40*u,-4*u); ctx.quadraticCurveTo(52*u,-13*u,60*u,-8*u); ctx.quadraticCurveTo(58*u,-2*u,44*u,0); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = '#c8d2de'; ctx.lineWidth = 2.4*u;
+            ctx.beginPath(); ctx.moveTo(56*u,-9*u); ctx.quadraticCurveTo(63*u,0,54*u,9*u); ctx.stroke(); // face
+            ctx.fillStyle = '#d63a2c'; ctx.beginPath(); ctx.arc(48*u,4*u,3*u,0,Math.PI*2); ctx.fill(); // accent
+          } else if (slotI === 0 && weaponRef.current.melee === 'nightstick') { // v443 nightstick: black baton, side handle, rounded tip
+            ctx.rotate(-0.7); ctx.lineCap = 'round';
+            ctx.strokeStyle = '#17171f'; ctx.lineWidth = 11*u;
+            ctx.beginPath(); ctx.moveTo(-42*u,0); ctx.lineTo(48*u,0); ctx.stroke(); // long shaft
+            ctx.strokeStyle = '#3d3d4d'; ctx.lineWidth = 3.6*u;
+            ctx.beginPath(); ctx.moveTo(-42*u,-2.6*u); ctx.lineTo(48*u,-2.6*u); ctx.stroke(); // highlight
+            ctx.strokeStyle = '#23232e'; ctx.lineWidth = 8*u;
+            ctx.beginPath(); ctx.moveTo(-24*u,0); ctx.lineTo(-24*u,26*u); ctx.stroke(); // side handle
+            ctx.strokeStyle = '#55556a'; ctx.lineWidth = 2.6*u;
+            ctx.beginPath(); ctx.moveTo(-26.4*u,2*u); ctx.lineTo(-26.4*u,24*u); ctx.stroke();
+            ctx.fillStyle = '#0d0d13'; ctx.beginPath(); ctx.arc(-24*u,28*u,5*u,0,Math.PI*2); ctx.fill(); // handle knob
+            ctx.fillStyle = '#2e2e3c'; for (let i=0;i<3;i++) ctx.fillRect((-40+i*6)*u,-5.5*u,2.4*u,11*u); // grip rings
+            ctx.fillStyle = '#454556'; ctx.beginPath(); ctx.ellipse(50*u,0,4*u,5.5*u,0,0,Math.PI*2); ctx.fill(); // tip cap
+          } else if (slotI === 0 && weaponRef.current.melee === 'crowbar') { // v442 crowbar: red bar, curved claw fork, chisel end
+            ctx.rotate(-0.7);
+            ctx.strokeStyle = '#c22e24'; ctx.lineWidth = 9*u; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(-38*u,0); ctx.lineTo(34*u,0); ctx.quadraticCurveTo(52*u,-1*u,54*u,-15*u); ctx.stroke(); // shaft + gooseneck
+            ctx.strokeStyle = '#e05244'; ctx.lineWidth = 3.4*u;
+            ctx.beginPath(); ctx.moveTo(-38*u,-2.2*u); ctx.lineTo(34*u,-2.2*u); ctx.quadraticCurveTo(49*u,-3*u,51*u,-13*u); ctx.stroke(); // highlight
+            ctx.strokeStyle = '#d7dde6'; ctx.lineWidth = 6*u; // silver claw fork
+            ctx.beginPath(); ctx.moveTo(54*u,-15*u); ctx.lineTo(47*u,-27*u); ctx.moveTo(54*u,-15*u); ctx.lineTo(60*u,-27*u); ctx.stroke();
+            ctx.fillStyle = '#d7dde6';
+            ctx.beginPath(); ctx.moveTo(-38*u,-4.5*u); ctx.lineTo(-52*u,-7*u); ctx.lineTo(-52*u,7*u); ctx.lineTo(-38*u,4.5*u); ctx.closePath(); ctx.fill(); // chisel end
+            ctx.fillStyle = '#8a95a5'; ctx.fillRect(-52*u,-7*u,4*u,14*u);
+          } else if (slotI === 0 && weaponRef.current.melee === 'machete') { // v441 machete: long broad blade, upswept tip, wood grip
+            ctx.rotate(-0.7);
+            ctx.fillStyle = '#c9d2dc';
+            ctx.beginPath(); ctx.moveTo(-8*u,-6.5*u); ctx.lineTo(34*u,-7.5*u); ctx.quadraticCurveTo(50*u,-7*u,56*u,-1*u); ctx.quadraticCurveTo(52*u,5*u,40*u,7.5*u); ctx.lineTo(-8*u,6.5*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#eef3f8';
+            ctx.beginPath(); ctx.moveTo(-8*u,-6.5*u); ctx.lineTo(34*u,-7.5*u); ctx.quadraticCurveTo(50*u,-7*u,56*u,-1*u); ctx.lineTo(-8*u,0.6*u); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(80,95,115,0.9)'; ctx.lineWidth = 1.6*u;
+            ctx.beginPath(); ctx.moveTo(-3*u,-2.4*u); ctx.lineTo(44*u,-3.4*u); ctx.stroke();
+            ctx.fillStyle = '#6e4520'; ctx.fillRect(-30*u,-5*u,22*u,10*u); // wood grip
+            ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-30*u,-5*u,22*u,3.4*u);
+            ctx.fillStyle = '#3a2410'; for (let i=0;i<3;i++) { ctx.beginPath(); ctx.arc((-25+i*7)*u,0,1.7*u,0,Math.PI*2); ctx.fill(); } // rivets
+            ctx.beginPath(); ctx.ellipse(-32*u,1*u,3.4*u,6.6*u,0,0,Math.PI*2); ctx.fill(); // hooked pommel
+          } else if (slotI === 0 && weaponRef.current.melee === 'knife') { // v440 knife SMALL, not a sword
+            ctx.rotate(-0.7); ctx.scale(0.62, 0.82); // v440 shrink wheel knife
+            ctx.fillStyle = '#d7dde6';
+            ctx.beginPath(); ctx.moveTo(-6*u,-5.2*u); ctx.lineTo(30*u,-4.2*u); ctx.quadraticCurveTo(46*u,-2*u,50*u,0); ctx.quadraticCurveTo(42*u,4.6*u,28*u,5.4*u); ctx.lineTo(-6*u,5.2*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#f4f8fc';
+            ctx.beginPath(); ctx.moveTo(-6*u,-5.2*u); ctx.lineTo(30*u,-4.2*u); ctx.quadraticCurveTo(46*u,-2*u,50*u,0); ctx.lineTo(-6*u,0.4*u); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(90,105,125,0.9)'; ctx.lineWidth = 1.6*u;
+            ctx.beginPath(); ctx.moveTo(-2*u,-1.4*u); ctx.lineTo(38*u,-1*u); ctx.stroke(); // fuller
+            ctx.fillStyle = '#8a6a2f'; ctx.fillRect(-11*u,-8*u,5*u,16*u); // brass guard
+            ctx.fillStyle = '#1d1d28'; ctx.fillRect(-34*u,-4.8*u,23*u,9.6*u); // grip
+            ctx.fillStyle = '#3a3a48'; for (let i=0;i<4;i++) ctx.fillRect((-31+i*5.4)*u,-4.8*u,2*u,9.6*u);
+            ctx.fillStyle = '#8a6a2f'; ctx.beginPath(); ctx.ellipse(-36*u,0,3*u,6.4*u,0,0,Math.PI*2); ctx.fill(); // pommel
+          } else if (slotI === 0) { // bat in the fist slot: wood barrel, taper, grip, knob
+            ctx.rotate(-0.7);
+            ctx.fillStyle = '#8a5a2b';
+            ctx.beginPath(); ctx.moveTo(-34*u,-3.4*u); ctx.lineTo(18*u,-8.6*u); ctx.quadraticCurveTo(40*u,-9.6*u,42*u,0); ctx.quadraticCurveTo(40*u,9.6*u,18*u,8.6*u); ctx.lineTo(-34*u,3.4*u); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#c98d4b';
+            ctx.beginPath(); ctx.moveTo(-34*u,-3.4*u); ctx.lineTo(18*u,-8.6*u); ctx.quadraticCurveTo(40*u,-9.6*u,42*u,-2*u); ctx.lineTo(-34*u,0.6*u); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(90,52,18,0.75)'; ctx.lineWidth = 1.7*u;
+            ctx.beginPath(); ctx.moveTo(-28*u,-1.6*u); ctx.quadraticCurveTo(8*u,-5.4*u,38*u,-4.2*u); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(-28*u,1.8*u); ctx.quadraticCurveTo(8*u,5.2*u,38*u,4.4*u); ctx.stroke();
+            ctx.fillStyle = '#3a2410'; ctx.fillRect(-42*u,-4.6*u,9*u,9.2*u); // grip tape
+            ctx.fillStyle = '#5e3c17'; ctx.beginPath(); ctx.ellipse(-44*u,0,3.4*u,7*u,0,0,Math.PI*2); ctx.fill(); // knob
           } else { // grenade: olive pineapple, fuse cap, lever, pull ring
             ctx.translate(0, 2 * u);
             ctx.fillStyle = '#4a5537'; ctx.beginPath(); ctx.ellipse(0, 6*u, 15*u, 18*u, 0, 0, Math.PI * 2); ctx.fill();
@@ -871,7 +995,7 @@ export const StreetBoard: React.FC = () => {
             }
             st.lastX = heroT.x; st.lastY = heroT.y;
             const wpT = weaponRef.current;
-            const ownedCount = [wpT.hasPistol, wpT.hasMG, wpT.hasFlame, wpT.hasRocket, wpT.hasShotgun, wpT.hasGrenade, wpT.hasCarBomb].filter(Boolean).length;
+            const ownedCount = [wpT.hasPistol, wpT.hasMG, wpT.hasFlame, wpT.hasRocket, wpT.hasShotgun, wpT.hasGrenade, wpT.hasCarBomb, !!wpT.melee].filter(Boolean).length;
             if (ownedCount > st.weaponsMax) { st.weaponsMax = ownedCount; saveStats(); }
             if (playerRef.current.money > st.cashMax) { st.cashMax = playerRef.current.money; saveStats(); }
             if (now - st.saveAt > 4000) { st.saveAt = now; saveStats(); }
@@ -887,7 +1011,7 @@ export const StreetBoard: React.FC = () => {
             const pl = playerRef.current;
             const st: any = statsRef.current;
             const weaponRows = [
-              { slot: 0, name: 'FIST', ammo: '', has: true },
+              { slot: 0, name: wp.melee ? wp.melee.toUpperCase() : 'FIST', ammo: wp.melee ? 'MELEE' : '', has: true }, // melee replaces fist
               { slot: 1, name: 'PISTOL', ammo: wp.mag + ' / ' + fmtN(wp.pistolAmmo), has: wp.hasPistol },
               { slot: 2, name: 'MACHINE GUN', ammo: wp.mgMag + ' / ' + fmtN(wp.mgAmmo), has: wp.hasMG },
               { slot: 3, name: 'FLAME THROWER', ammo: wp.flameTank + ' / ' + fmtN(wp.flameFuel), has: wp.hasFlame },
@@ -896,7 +1020,7 @@ export const StreetBoard: React.FC = () => {
               { slot: 6, name: 'GRENADE', ammo: wp.grenadeMag + ' / ' + fmtN(wp.grenadeAmmo), has: wp.hasGrenade },
               { slot: 7, name: 'CAR BOMB', ammo: wp.carBombArmed ? 'ARMED' : fmtN(wp.carBombAmmo), has: wp.hasCarBomb },
             ].filter((r) => r.has);
-            const ownedCount = weaponRows.length - 1;
+            const ownedCount = weaponRows.length - 1 + (wp.melee ? 1 : 0); // fist doesn't count, the melee in its slot does
             // INVENTORY separate lists (v278): GUNS / FOOD / MISC.
             // Flat row list for navigation; headers drawn between.
             const invRows = [
@@ -910,7 +1034,7 @@ export const StreetBoard: React.FC = () => {
               { name: 'FIRST BLOOD', desc: 'Kill 1 person', cur: st.kills, goal: 1 },
               { name: 'STREET SWEEPER', desc: 'Kill 10 gang members', cur: st.gangKills, goal: 10 },
               { name: 'FIRST GUN', desc: 'Own 1 weapon', cur: Math.max(st.weaponsMax, ownedCount), goal: 1 },
-              { name: 'FULL ARSENAL', desc: 'Own all 7 weapons', cur: Math.max(st.weaponsMax, ownedCount), goal: 7 },
+              { name: 'FULL ARSENAL', desc: 'Own all 8 weapons', cur: Math.max(st.weaponsMax, ownedCount), goal: 8 },
               { name: 'LOADED', desc: 'Earn $1,000', cur: st.moneyEarned, goal: 1000 },
               { name: 'STACKED', desc: 'Hold $1,000 cash', cur: Math.max(st.cashMax, pl.money), goal: 1000 },
               { name: 'SHOPPER', desc: 'Enter 1 store', cur: st.storesVisited, goal: 1 },
@@ -1233,7 +1357,7 @@ export const StreetBoard: React.FC = () => {
         inputRef.current.l2 = pads.some((pad) => pad?.buttons[6]?.pressed) || inputRef.current.l2Touch || inputRef.current.l2Key;
         {
           const wpW = weaponRef.current;
-          const wheelOwned = (sl: number) => sl === 0 || (sl === 1 && wpW.hasPistol && wpW.pistolAmmo + wpW.mag > 0) || (sl === 2 && wpW.hasMG && wpW.mgAmmo + wpW.mgMag > 0) || (sl === 3 && wpW.hasFlame && wpW.flameFuel + wpW.flameTank > 0) || (sl === 4 && wpW.hasRocket && wpW.rocketAmmo + wpW.rocketMag > 0) || (sl === 5 && wpW.hasShotgun && wpW.shotgunAmmo + wpW.shotgunMag > 0) || (sl === 6 && wpW.hasGrenade && wpW.grenadeAmmo + wpW.grenadeMag > 0) || (sl === 7 && wpW.hasCarBomb && (wpW.carBombAmmo > 0 || wpW.carBombArmed));
+          const wheelOwned = (sl: number) => sl === 0 || (sl === 1 && wpW.hasPistol && wpW.pistolAmmo + wpW.mag > 0) || (sl === 2 && wpW.hasMG && wpW.mgAmmo + wpW.mgMag > 0) || (sl === 3 && wpW.hasFlame && wpW.flameFuel + wpW.flameTank > 0) || (sl === 4 && wpW.hasRocket && wpW.rocketAmmo + wpW.rocketMag > 0) || (sl === 5 && wpW.hasShotgun && wpW.shotgunAmmo + wpW.shotgunMag > 0) || (sl === 6 && wpW.hasGrenade && wpW.grenadeAmmo + wpW.grenadeMag > 0) || (sl === 7 && wpW.hasCarBomb && (wpW.carBombAmmo > 0 || wpW.carBombArmed)); // slot 0 always owned: fist or melee
           if (inputRef.current.l2 && !wpW.wheelOpen) { wpW.wheelOpen = true; wpW.wheelSel = wpW.slot; }
           if (wpW.wheelOpen) {
             if (Math.hypot(ix, iy) > 0.35) {
@@ -1328,10 +1452,10 @@ export const StreetBoard: React.FC = () => {
             else if (plS.food > 0) { plS.food--; plS.hp = Math.min(100, plS.hp + 25); shopSay('FOOD +25 · LIFE ' + Math.round(plS.hp)); }
             else shopSay('NO HEALTH OR FOOD');
           };
-          const gunItem = (slot: number, name: string, desc: string, buy: number, refill: number, sell: number, has: () => boolean, ammo: () => string, grant: () => void, take: () => void) => ({
+          const gunItem = (slot: number, name: string, desc: string, buy: number, refill: number, sell: number, has: () => boolean, ammo: () => string, grant: () => void, take: () => void, canBuyFn?: () => boolean) => ({
             slot, name, cat: 'GUN', desc, buy: () => has() ? refill : buy, sell: () => sell,
             owned: () => has() ? ammo() : '—',
-            canBuy: () => true, // v279: no ammo cap -- refills always buyable with cash
+            canBuy: () => canBuyFn ? canBuyFn() : true, // v279: no ammo cap -- refills always buyable with cash
             canSell: () => has() && !(slot === 7 && wpS.carBombArmed),
             doBuy: () => { grant(); wpS.slot = slot; wpS.reloading = false; },
             doSell: () => { take(); if (wpS.slot === slot) wpS.slot = 0; },
@@ -1358,6 +1482,34 @@ export const StreetBoard: React.FC = () => {
             gunItem(7, 'CAR BOMB', '+3 bombs', 250, 100, 125, () => wpS.hasCarBomb, () => wpS.carBombArmed ? 'ARMED' : fmtN(wpS.carBombAmmo),
               () => { wpS.hasCarBomb = true; wpS.carBombAmmo += 3; },
               () => { wpS.hasCarBomb = false; wpS.carBombAmmo = 0; }),
+            gunItem(0, 'BAT', 'melee · replaces fist · R2', 50, 50, 25, () => wpS.hasBat, () => 'MELEE',
+              () => { equipMelee(wpS, 'bat'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.bat ?? 0) > (wpS.meleePower || 0)), // one melee only: no re-buy / downgrade
+            gunItem(0, 'KNIFE', 'melee · better than bat · R2', 80, 80, 40, () => wpS.melee === 'knife', () => 'MELEE',
+              () => { equipMelee(wpS, 'knife'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.knife ?? 0) > (wpS.meleePower || 0)), // replaces fist/bat, one melee only
+            gunItem(0, 'MACHETE', 'melee · better than knife · R2', 120, 120, 60, () => wpS.melee === 'machete', () => 'MELEE',
+              () => { equipMelee(wpS, 'machete'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.machete ?? 0) > (wpS.meleePower || 0)), // replaces fist/bat/knife, one melee only
+            gunItem(0, 'CROWBAR', 'melee · better than machete · R2', 150, 150, 75, () => wpS.melee === 'crowbar', () => 'MELEE',
+              () => { equipMelee(wpS, 'crowbar'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.crowbar ?? 0) > (wpS.meleePower || 0)), // replaces fist/bat/knife/machete, one melee only
+            gunItem(0, 'NIGHTSTICK', 'melee · better than crowbar · R2', 180, 180, 90, () => wpS.melee === 'nightstick', () => 'MELEE',
+              () => { equipMelee(wpS, 'nightstick'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.nightstick ?? 0) > (wpS.meleePower || 0)), // replaces weaker melee, one melee only
+            gunItem(0, 'GOLF CLUB', 'melee · better than nightstick · R2', 210, 210, 105, () => wpS.melee === 'golf club', () => 'MELEE',
+              () => { equipMelee(wpS, 'golf club'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER['golf club'] ?? 0) > (wpS.meleePower || 0)), // replaces weaker melee, one melee only
+            gunItem(0, 'CHAINSAW', 'melee · better than golf club · R2', 250, 250, 125, () => wpS.melee === 'chainsaw', () => 'MELEE',
+              () => { equipMelee(wpS, 'chainsaw'); },
+              () => { clearMelee(wpS); },
+              () => (MELEE_POWER.chainsaw ?? 0) > (wpS.meleePower || 0)), // strongest melee, one melee only
             { slot: -1, name: 'HEALTH PACK', cat: 'HEALTH', desc: 'use: +50 life (□ / H)', buy: () => 50, sell: () => 25,
               owned: () => 'x' + fmtN(plS.healthPacks), canBuy: () => true, canSell: () => plS.healthPacks > 0,
               doBuy: () => { plS.healthPacks++; }, doSell: () => { plS.healthPacks--; } },
@@ -1407,7 +1559,7 @@ export const StreetBoard: React.FC = () => {
             else if (circEdge) { ind.shopOpen = false; ind.shopRects = []; }
             else if (triEdge) {
               if (ind.shopTab === 0) {
-                if (!it.canBuy()) shopSay(it.name + ' FULL');
+                if (!it.canBuy()) shopSay(it.slot === 0 ? 'ONE MELEE ONLY — ' + (wpS.melee ? wpS.melee.toUpperCase() + ' KEPT' : it.name) : it.name + ' FULL');
                 else if (plS.money < it.buy()) shopSay('NOT ENOUGH CASH — $' + fmtN(plS.money));
                 else { const price = it.buy(); plS.money -= price; it.doBuy(); bumpStat('purchases', 1); shopSay('BOUGHT ' + it.name + '  -$' + fmtN(price) + '  ·  $' + fmtN(plS.money) + ' left'); }
               } else {
@@ -1782,7 +1934,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.435', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.446', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -3827,13 +3979,13 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = 'rgba(0,0,0,0.35)';
           ctx.beginPath(); ctx.ellipse(hx, hy + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
-          if (weaponRef.current.slot >= 1 && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) {
+          if ((weaponRef.current.slot >= 1 || (weaponRef.current.slot === 0 && !!weaponRef.current.melee)) && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) { // melee shows in the fist slot
             // gun in hand, pointed where he faces (pistol / machine gun)
             const pa = aimingCar ? inputRef.current.aimAngle : heroRef.current.angle;
             const gx2 = hx + Math.cos(pa) * size * 0.13, gy2 = hy - Math.sin(pa) * size * 0.13 + bob;
             ctx.save(); ctx.translate(gx2, gy2); ctx.rotate(-pa);
             const u = size / 200; // v256: pistol half size, fits his hand
-            if (weaponRef.current.slot !== 6 && weaponRef.current.slot !== 7) { // grenade/car bomb not shown in hand
+            if (weaponRef.current.slot !== 0 && weaponRef.current.slot !== 6 && weaponRef.current.slot !== 7) { // grenade/car bomb/bat: no pistol shape
             // grip (angled back) + trigger guard
             ctx.fillStyle = '#14141a';
             ctx.beginPath(); ctx.moveTo(2*u,-2*u); ctx.lineTo(11*u,-2*u); ctx.lineTo(7*u,17*u); ctx.lineTo(-2*u,17*u); ctx.closePath(); ctx.fill();
@@ -3901,6 +4053,141 @@ export const StreetBoard: React.FC = () => {
               ctx.beginPath(); ctx.moveTo(2*u,-7*u); ctx.lineTo(4*u,-12*u); ctx.lineTo(22*u,-12*u); ctx.lineTo(24*u,-7*u); ctx.stroke(); // carry handle
               ctx.fillStyle = 'rgba(255,255,255,0.3)';
               for (let i=0;i<4;i++) ctx.fillRect((26+i*3)*u, -4.6*u, 1.3*u, 3*u); // barrel vents
+              ctx.restore();
+            } else if (weaponRef.current.slot === 0) { // melee, in the fist slot
+              // v438/v439 melee IN HIS HAND at his side, never across his
+              // back: grip anchored at the right hand (screen right
+              // side vector), barrel angled out to that side in
+              // every direction; R2 swings it across the front to
+              // the other side (punchAge drives it).
+              const swingMs = weaponRef.current.melee === 'chainsaw' ? 580 : weaponRef.current.melee === 'golf club' ? 560 : weaponRef.current.melee === 'nightstick' ? 540 : weaponRef.current.melee === 'crowbar' ? 520 : weaponRef.current.melee === 'machete' ? 500 : weaponRef.current.melee === 'knife' ? 460 : 340; // knife slash held longer so it reads
+              const swing = inputRef.current.punchAt > 0 && punchAge < swingMs ? Math.sin((punchAge / swingMs) * Math.PI) : 0;
+              const fx = Math.cos(pa), fy = -Math.sin(pa); // facing, screen space
+              let rx = -fy, ry = fx; // his right side, screen space
+              // facing left-ish the right hand is the far side and
+              // the grip hides behind his head: carry it in the
+              // near-side hand instead, still at his side
+              const sideSign = ry < -0.35 ? -1 : 1; rx *= sideSign; ry *= sideSign;
+              const sway = heroRef.current.moving && swing === 0 ? Math.sin(performance.now() / 140) * 0.07 : 0;
+              let handX = hx + rx * size * 0.23 + fx * size * 0.03;
+              let handY = hy + bob + ry * size * 0.13 + fy * size * 0.03 + size * 0.05; // side offset squashed for the tilted view
+              let meleeTheta = -pa + sideSign * 0.78 + sway - sideSign * swing * 1.56;
+              if (weaponRef.current.melee === 'chainsaw') { // v446 carried in front of his torso, bar forward, both hands on the handles
+                meleeTheta = -pa + 0.52 + sway - swing * 1.55; // rest diagonal-front, R2 sweeps across
+                handX = hx + Math.cos(meleeTheta) * size * 0.07;
+                handY = hy + bob + Math.sin(meleeTheta) * size * 0.045 + size * 0.07;
+              }
+              ctx.save(); ctx.translate(handX, handY); ctx.rotate(meleeTheta);
+              const bu = size / 130;
+              if (weaponRef.current.melee === 'chainsaw') { // v446 chainsaw HELD two-handed: rear grip in one fist, front handle in the other, arms to both
+                ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+                // shoulder point in weapon-local space (hero centre relative to the hand anchor)
+                const dxC = hx - handX, dyC = (hy + bob) - handY;
+                const shX = (dxC * Math.cos(meleeTheta) + dyC * Math.sin(meleeTheta)) / bu;
+                const shY = (-dxC * Math.sin(meleeTheta) + dyC * Math.cos(meleeTheta)) / bu;
+                // guide bar forward from the engine
+                ctx.fillStyle = '#d7dde6';
+                ctx.beginPath(); ctx.moveTo(26*bu,-6*bu); ctx.lineTo(72*bu,-6*bu); ctx.quadraticCurveTo(84*bu,-5*bu,84*bu,0); ctx.quadraticCurveTo(84*bu,5*bu,72*bu,6*bu); ctx.lineTo(26*bu,6*bu); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#f4f8fc'; ctx.fillRect(28*bu,-4.2*bu,48*bu,2.8*bu);
+                ctx.strokeStyle = '#39424f'; ctx.lineWidth = 2*bu; // chain teeth race while swinging
+                const toothOff = ((performance.now() / (swing > 0 ? 12 : 34)) % 7);
+                for (let i=0;i<8;i++) { const tx=(31+i*7+toothOff)*bu; ctx.beginPath(); ctx.moveTo(tx,-7.2*bu); ctx.lineTo((tx/bu+2.6)*bu,-9.6*bu); ctx.moveTo(tx,7.2*bu); ctx.lineTo((tx/bu+2.6)*bu,9.6*bu); ctx.stroke(); }
+                // engine body forward of the rear grip (grip at local 0,0 = his fist)
+                ctx.fillStyle = '#e85d04';
+                ctx.beginPath(); ctx.moveTo(2*bu,-13*bu); ctx.lineTo(27*bu,-14*bu); ctx.quadraticCurveTo(34*bu,-13*bu,34*bu,-5*bu); ctx.lineTo(34*bu,10*bu); ctx.quadraticCurveTo(33*bu,15*bu,26*bu,15*bu); ctx.lineTo(5*bu,13*bu); ctx.quadraticCurveTo(-2*bu,11*bu,-2*bu,3*bu); ctx.lineTo(-1*bu,-7*bu); ctx.quadraticCurveTo(-1*bu,-12*bu,2*bu,-13*bu); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ff8c42'; ctx.fillRect(1*bu,-12*bu,28*bu,5.6*bu);
+                ctx.fillStyle = '#7c2d12'; for (let i=0;i<3;i++) ctx.fillRect((5+i*7)*bu,2*bu,3.6*bu,8.6*bu);
+                ctx.fillStyle = '#1d1d28'; ctx.beginPath(); ctx.arc(17*bu,-3*bu,5.6*bu,0,Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(17*bu,-3*bu,2.4*bu,0,Math.PI*2); ctx.fill();
+                // arms from his shoulders to both grips (black sleeves), drawn before the handles/fists
+                ctx.strokeStyle = '#17171f'; ctx.lineWidth = 9.5*bu;
+                ctx.beginPath(); ctx.moveTo(shX*bu, (shY+14)*bu); ctx.quadraticCurveTo((shX*0.45)*bu, ((shY+14)*0.45+3)*bu, 0, 0); ctx.stroke(); // rear arm: shoulder to rear grip
+                ctx.beginPath(); ctx.moveTo(shX*bu, (shY-14)*bu); ctx.quadraticCurveTo(((shX+16)/2)*bu, ((shY-14-24)/2)*bu, 16*bu, -24*bu); ctx.stroke(); // front arm: other shoulder to front handle
+                // front handle: loop over the engine, grip bar at (16,-24)
+                ctx.strokeStyle = '#14141c'; ctx.lineWidth = 5.4*bu;
+                ctx.beginPath(); ctx.moveTo(4*bu,-12*bu); ctx.quadraticCurveTo(7*bu,-26*bu,16*bu,-24*bu); ctx.quadraticCurveTo(27*bu,-22*bu,30*bu,-8*bu); ctx.stroke();
+                // rear handle: loop behind the engine, grip bar through local (0,0)
+                ctx.beginPath(); ctx.moveTo(2*bu,-6*bu); ctx.quadraticCurveTo(-9*bu,-4*bu,-9*bu,4*bu); ctx.quadraticCurveTo(-9*bu,13*bu,2*bu,12*bu); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(-9*bu,0); ctx.lineTo(3*bu,0); ctx.stroke(); // rear grip bar in his fist
+                // fists wrapped on both grips
+                ctx.fillStyle = '#9c6a33';
+                ctx.beginPath(); ctx.arc(0, 0, 6.4*bu, 0, Math.PI * 2); ctx.fill(); // rear fist
+                ctx.beginPath(); ctx.arc(16*bu, -24*bu, 6.4*bu, 0, Math.PI * 2); ctx.fill(); // front fist
+                ctx.strokeStyle = 'rgba(40,20,8,0.9)'; ctx.lineWidth = 1.3*bu;
+                ctx.beginPath(); ctx.arc(0, 0, 6.4*bu, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(16*bu, -24*bu, 6.4*bu, 0, Math.PI * 2); ctx.stroke();
+                ctx.strokeStyle = 'rgba(40,20,8,0.75)'; ctx.lineWidth = 1.1*bu; // finger lines
+                for (let i=-1;i<2;i++) { ctx.beginPath(); ctx.moveTo((i*2.6-2)*bu, -3.4*bu); ctx.lineTo((i*2.6-2)*bu, 3.4*bu); ctx.stroke(); ctx.beginPath(); ctx.moveTo((16+i*2.6-2)*bu, -27.4*bu); ctx.lineTo((16+i*2.6-2)*bu, -20.6*bu); ctx.stroke(); }
+                if (swing > 0.25) { ctx.fillStyle = `rgba(210,215,225,${0.30 * swing})`; for (let i=0;i<3;i++) { ctx.beginPath(); ctx.arc((-6-i*7)*bu,(-12-i*4)*bu,(3.5+i*1.7)*bu,0,Math.PI*2); ctx.fill(); } } // exhaust puffs
+              } else if (weaponRef.current.melee === 'golf club') { // v444 golf club in hand: thin shaft + driver head at his side
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = '#9aa4b2'; ctx.lineWidth = 3.6*bu;
+                ctx.beginPath(); ctx.moveTo(-8*bu,0); ctx.lineTo(48*bu,0); ctx.stroke();
+                ctx.strokeStyle = '#e8edf2'; ctx.lineWidth = 1.4*bu;
+                ctx.beginPath(); ctx.moveTo(-8*bu,-1.1*bu); ctx.lineTo(48*bu,-1.1*bu); ctx.stroke();
+                ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6.4*bu;
+                ctx.beginPath(); ctx.moveTo(-13*bu,0); ctx.lineTo(3*bu,0); ctx.stroke(); // grip in fist
+                ctx.fillStyle = '#20242e'; // driver head far end
+                ctx.beginPath(); ctx.moveTo(46*bu,-2.4*bu); ctx.quadraticCurveTo(58*bu,-12*bu,66*bu,-7*bu); ctx.quadraticCurveTo(69*bu,2*bu,61*bu,8*bu); ctx.quadraticCurveTo(52*bu,11*bu,46*bu,4*bu); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#39424f';
+                ctx.beginPath(); ctx.moveTo(49*bu,-3*bu); ctx.quadraticCurveTo(58*bu,-9*bu,64*bu,-6*bu); ctx.quadraticCurveTo(62*bu,-1*bu,52*bu,0); ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = '#c8d2de'; ctx.lineWidth = 2*bu;
+                ctx.beginPath(); ctx.moveTo(61*bu,-7*bu); ctx.quadraticCurveTo(66*bu,0,59*bu,7*bu); ctx.stroke();
+                ctx.fillStyle = '#d63a2c'; ctx.beginPath(); ctx.arc(55*bu,3.4*bu,2.4*bu,0,Math.PI*2); ctx.fill();
+              } else if (weaponRef.current.melee === 'nightstick') { // v443 nightstick in hand: black baton + side handle at his side
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = '#17171f'; ctx.lineWidth = 8*bu;
+                ctx.beginPath(); ctx.moveTo(-14*bu,0); ctx.lineTo(52*bu,0); ctx.stroke();
+                ctx.strokeStyle = '#454556'; ctx.lineWidth = 2.6*bu;
+                ctx.beginPath(); ctx.moveTo(-14*bu,-2*bu); ctx.lineTo(52*bu,-2*bu); ctx.stroke();
+                ctx.strokeStyle = '#23232e'; ctx.lineWidth = 6*bu;
+                ctx.beginPath(); ctx.moveTo(2*bu,0); ctx.lineTo(2*bu,19*bu); ctx.stroke(); // side handle
+                ctx.fillStyle = '#0d0d13'; ctx.beginPath(); ctx.arc(2*bu,21*bu,3.8*bu,0,Math.PI*2); ctx.fill();
+                ctx.fillStyle = '#55556a'; ctx.beginPath(); ctx.ellipse(54*bu,0,3*bu,4.2*bu,0,0,Math.PI*2); ctx.fill();
+              } else if (weaponRef.current.melee === 'crowbar') { // v442 crowbar in hand: red bar, claw far end, chisel at grip
+                ctx.lineCap = 'round';
+                ctx.strokeStyle = '#c22e24'; ctx.lineWidth = 7*bu;
+                ctx.beginPath(); ctx.moveTo(-6*bu,0); ctx.lineTo(38*bu,0); ctx.quadraticCurveTo(52*bu,-1*bu,54*bu,-12*bu); ctx.stroke();
+                ctx.strokeStyle = '#e05244'; ctx.lineWidth = 2.6*bu;
+                ctx.beginPath(); ctx.moveTo(-6*bu,-1.8*bu); ctx.lineTo(38*bu,-1.8*bu); ctx.quadraticCurveTo(49*bu,-2.4*bu,51*bu,-10*bu); ctx.stroke();
+                ctx.strokeStyle = '#d7dde6'; ctx.lineWidth = 4.6*bu; // claw fork
+                ctx.beginPath(); ctx.moveTo(54*bu,-12*bu); ctx.lineTo(48*bu,-22*bu); ctx.moveTo(54*bu,-12*bu); ctx.lineTo(59*bu,-22*bu); ctx.stroke();
+                ctx.fillStyle = '#d7dde6'; // chisel end behind fist
+                ctx.beginPath(); ctx.moveTo(-6*bu,-3.4*bu); ctx.lineTo(-17*bu,-5.4*bu); ctx.lineTo(-17*bu,5.4*bu); ctx.lineTo(-6*bu,3.4*bu); ctx.closePath(); ctx.fill();
+              } else if (weaponRef.current.melee === 'machete') { // v441 machete in hand: broad blade longer than knife, shorter than bat
+                ctx.fillStyle = '#c9d2dc';
+                ctx.beginPath(); ctx.moveTo(1*bu,-5.4*bu); ctx.lineTo(34*bu,-6.6*bu); ctx.quadraticCurveTo(47*bu,-6*bu,51*bu,-1*bu); ctx.quadraticCurveTo(47*bu,4.6*bu,36*bu,6.6*bu); ctx.lineTo(1*bu,5.4*bu); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath(); ctx.moveTo(1*bu,-5.4*bu); ctx.lineTo(34*bu,-6.6*bu); ctx.quadraticCurveTo(47*bu,-6*bu,51*bu,-1*bu); ctx.lineTo(1*bu,0.4*bu); ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = 'rgba(80,95,115,0.95)'; ctx.lineWidth = 1.4*bu;
+                ctx.beginPath(); ctx.moveTo(5*bu,-2*bu); ctx.lineTo(42*bu,-3*bu); ctx.stroke();
+                ctx.fillStyle = '#6e4520'; ctx.fillRect(-15*bu,-4.4*bu,16*bu,8.8*bu); // wood grip in fist
+                ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-15*bu,-4.4*bu,16*bu,3*bu);
+                ctx.fillStyle = '#3a2410'; ctx.beginPath(); ctx.ellipse(-16*bu,1*bu,2.6*bu,5.4*bu,0,0,Math.PI*2); ctx.fill();
+              } else if (weaponRef.current.melee === 'knife') { // v440 SMALL knife in hand, not a sword
+                ctx.save(); ctx.scale(0.55, 0.72); // ~33bu blade vs bat 53
+                ctx.fillStyle = '#d7dde6';
+                ctx.beginPath(); ctx.moveTo(2*bu,-4.6*bu); ctx.lineTo(38*bu,-3.6*bu); ctx.quadraticCurveTo(56*bu,-1.6*bu,60*bu,0); ctx.quadraticCurveTo(50*bu,4*bu,36*bu,4.8*bu); ctx.lineTo(2*bu,4.6*bu); ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath(); ctx.moveTo(2*bu,-4.6*bu); ctx.lineTo(38*bu,-3.6*bu); ctx.quadraticCurveTo(56*bu,-1.6*bu,60*bu,0); ctx.lineTo(2*bu,0.2*bu); ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = 'rgba(80,95,115,0.95)'; ctx.lineWidth = 1.5*bu;
+                ctx.beginPath(); ctx.moveTo(6*bu,-1.2*bu); ctx.lineTo(46*bu,-0.8*bu); ctx.stroke();
+                ctx.fillStyle = '#8a6a2f'; ctx.fillRect(-3*bu,-7*bu,5*bu,14*bu); // brass guard
+                ctx.fillStyle = '#1d1d28'; ctx.fillRect(-16*bu,-4.2*bu,13*bu,8.4*bu); // grip in fist
+                ctx.restore();
+              } else {
+              ctx.fillStyle = '#8a5a2b';
+              ctx.beginPath(); ctx.moveTo(0,-2.6*bu); ctx.lineTo(34*bu,-6.4*bu); ctx.quadraticCurveTo(52*bu,-7*bu,53*bu,0); ctx.quadraticCurveTo(52*bu,7*bu,34*bu,6.4*bu); ctx.lineTo(0,2.6*bu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#c98d4b';
+              ctx.beginPath(); ctx.moveTo(0,-2.6*bu); ctx.lineTo(34*bu,-6.4*bu); ctx.quadraticCurveTo(52*bu,-7*bu,53*bu,-1.4*bu); ctx.lineTo(0,0.4*bu); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = 'rgba(90,52,18,0.8)'; ctx.lineWidth = 1.4*bu;
+              ctx.beginPath(); ctx.moveTo(4*bu,-1.2*bu); ctx.quadraticCurveTo(30*bu,-4*bu,50*bu,-3*bu); ctx.stroke();
+              ctx.fillStyle = '#3a2410'; ctx.fillRect(-7*bu,-3.4*bu,7*bu,6.8*bu); // grip
+              ctx.fillStyle = '#5e3c17'; ctx.beginPath(); ctx.ellipse(-8*bu,0,2.4*bu,5*bu,0,0,Math.PI*2); ctx.fill(); // knob
+              }
+              if (weaponRef.current.melee !== 'chainsaw') { ctx.fillStyle = '#7a4a21'; ctx.beginPath(); ctx.arc(-1*bu, 0, 3.6*bu, 0, Math.PI * 2); ctx.fill(); } // fist wrapped on the grip (chainsaw draws both fists itself)
+              ctx.strokeStyle = 'rgba(40,20,8,0.85)'; ctx.lineWidth = 1.1*bu; ctx.beginPath(); ctx.arc(-1*bu, 0, 3.6*bu, 0, Math.PI * 2); ctx.stroke();
+              if (swing > 0.15) { ctx.strokeStyle = `rgba(255,255,255,${0.35 * swing})`; ctx.lineWidth = 3*bu; ctx.beginPath(); ctx.arc(0,0,(weaponRef.current.melee === 'knife' ? 36 : weaponRef.current.melee === 'chainsaw' ? 72 : weaponRef.current.melee === 'golf club' ? 68 : weaponRef.current.melee === 'nightstick' ? 58 : weaponRef.current.melee === 'crowbar' ? 56 : weaponRef.current.melee === 'machete' ? 52 : 50)*bu,-0.55,0.25); ctx.stroke(); } // swing arc
               ctx.restore();
             } else if (weaponRef.current.slot === 5) {
               // pump shotgun: wood stock + pump forend, long barrel,
@@ -4986,13 +5273,13 @@ export const StreetBoard: React.FC = () => {
           // punch damage, once per punch
           if (weaponRef.current.slot === 0 && inputRef.current.punchAt && inputRef.current.punchAt !== lastPunchRef.current && !carRef.current.driving) {
             lastPunchRef.current = inputRef.current.punchAt;
-            let hit: Person | null = null; let hitD = 4.5;
+            let hit: Person | null = null; let hitD = weaponRef.current.melee === 'chainsaw' ? 5.8 : weaponRef.current.melee === 'golf club' ? 5.8 : weaponRef.current.melee === 'nightstick' ? 5.4 : weaponRef.current.melee === 'crowbar' ? 5.6 : weaponRef.current.melee === 'bat' ? 5.6 : weaponRef.current.melee === 'machete' ? 5.4 : weaponRef.current.melee === 'knife' ? 5.0 : 4.5; // melee reaches farther than fist
             for (const q of people) {
               if (q.dead) continue;
               const d = Math.hypot(q.x - hero.x, q.y - hero.y);
               if (d < hitD) { hitD = d; hit = q; }
             }
-            if (hit) { reportCrime('player', hero.x, hero.y, 'punch'); hit.health -= hit.gang ? 1 : 34; // gang members have 6 hit points
+            if (hit) { reportCrime('player', hero.x, hero.y, 'punch'); hit.health -= weaponRef.current.melee === 'chainsaw' ? (hit.gang ? 8 : 140) : weaponRef.current.melee === 'golf club' ? (hit.gang ? 7 : 125) : weaponRef.current.melee === 'nightstick' ? (hit.gang ? 6 : 110) : weaponRef.current.melee === 'crowbar' ? (hit.gang ? 5 : 95) : weaponRef.current.melee === 'machete' ? (hit.gang ? 4 : 80) : weaponRef.current.melee === 'knife' ? (hit.gang ? 3 : 65) : weaponRef.current.melee === 'bat' ? (hit.gang ? 2 : 50) : (hit.gang ? 1 : 34); // chainsaw gang 8 others 140; golf club gang 7 others 125; nightstick 6/110; crowbar 5/95; machete 4/80; knife 3/65; bat 2/50; fist 1/34
               if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit.gang); }
               // danger alert: nearby civilians flee, very close cower.
               // Gang hit (even a killing blow): his whole gang --
@@ -5032,12 +5319,12 @@ export const StreetBoard: React.FC = () => {
             // nearestRoadPt full road scan per nearby building)
             type PickupPt = { x: number; y: number; key: string };
             let pickupPts: PickupPt[] = []; let cratePts: PickupPt[] = []; let flamePts: PickupPt[] = [];
-            let rocketPts: PickupPt[] = []; let shotgunPts: PickupPt[] = []; let grenadePts: PickupPt[] = []; let carBombPts: PickupPt[] = [];
-            const pkKey = Math.floor(hero.x / 20) + ',' + Math.floor(hero.y / 20) + '|' + originRef.current.lat + ',' + originRef.current.lng + '|' + [policeRef, hospitalRef, gasRef, groceryRef, mallRef, barRef, clubRef, autoRef, wareRef, dollarRef, motelRef, militaryRef, prisonRef, farmRef, trailerRef, carLotRef].map((r) => r.current.length).join('.') + '|' + pedIntersections.length + '|' + buildingsRef.current.length;
+            let rocketPts: PickupPt[] = []; let shotgunPts: PickupPt[] = []; let grenadePts: PickupPt[] = []; let carBombPts: PickupPt[] = []; let batPts: PickupPt[] = []; let knifePts: PickupPt[] = []; let machetePts: PickupPt[] = []; let crowbarPts: PickupPt[] = []; let nightstickPts: PickupPt[] = []; let golfclubPts: PickupPt[] = []; let chainsawPts: PickupPt[] = [];
+            const pkKey = Math.floor(hero.x / 20) + ',' + Math.floor(hero.y / 20) + '|' + originRef.current.lat + ',' + originRef.current.lng + '|' + [policeRef, hospitalRef, gasRef, groceryRef, mallRef, barRef, clubRef, autoRef, wareRef, dollarRef, motelRef, militaryRef, prisonRef, farmRef, trailerRef, carLotRef, ballparkRef, stadiumRef, schoolRef, funParkRef].map((r) => r.current.length).join('.') + '|' + pedIntersections.length + '|' + buildingsRef.current.length;
             const pkCache = (wp as any)._pkCache;
             if (pkCache && pkCache.key === pkKey) {
               pickupPts = pkCache.pickupPts; cratePts = pkCache.cratePts; flamePts = pkCache.flamePts;
-              rocketPts = pkCache.rocketPts; shotgunPts = pkCache.shotgunPts; grenadePts = pkCache.grenadePts; carBombPts = pkCache.carBombPts;
+              rocketPts = pkCache.rocketPts; shotgunPts = pkCache.shotgunPts; grenadePts = pkCache.grenadePts; carBombPts = pkCache.carBombPts; batPts = pkCache.batPts || []; knifePts = pkCache.knifePts || []; machetePts = pkCache.machetePts || []; crowbarPts = pkCache.crowbarPts || []; nightstickPts = pkCache.nightstickPts || []; golfclubPts = pkCache.golfclubPts || []; chainsawPts = pkCache.chainsawPts || [];
             } else {
             pickupPts = [];
             cratePts = [];
@@ -5046,6 +5333,7 @@ export const StreetBoard: React.FC = () => {
             shotgunPts = [];
             grenadePts = [];
             carBombPts = [];
+            batPts = []; knifePts = []; machetePts = []; crowbarPts = []; nightstickPts = []; golfclubPts = []; chainsawPts = [];
             const addPickups = (list: GasStation[], frontM: number, tag: string, target: Array<{ x: number; y: number; key: string }> = pickupPts, mod = 1) => {
               for (const g of list) {
                 if (Math.hypot(g.x - hero.x, g.y - hero.y) > 220) continue;
@@ -5146,14 +5434,63 @@ export const StreetBoard: React.FC = () => {
             addPickups(carLotRef.current, 27, 'carbomb-lot', carBombPts);
             addPickups(autoRef.current, 33, 'carbomb-auto', carBombPts, 2);
             (wp as any).carBombPts = carBombPts;
-              (wp as any)._pkCache = { key: pkKey, pickupPts, cratePts, flamePts, rocketPts, shotgunPts, grenadePts, carBombPts };
+            // bat (melee, fist Slot 0): ballparks, stadiums, schools,
+            // about 1 in 2 bars and dollar stores. Back after 60s.
+            addPickups(ballparkRef.current, 30, 'bat-ballpark', batPts);
+            addPickups(stadiumRef.current, 36, 'bat-stadium', batPts);
+            addPickups(schoolRef.current, 27, 'bat-school', batPts);
+            addPickups(barRef.current, 21, 'bat-bar', batPts, 2);
+            addPickups(dollarRef.current, 21, 'bat-dollar', batPts, 2);
+            (wp as any).batPts = batPts;
+            // knife (melee power 2, better than bat): bars, clubs,
+            // warehouses, about 1 in 2 dollar stores. Back after 60s.
+            addPickups(barRef.current, 21, 'knife-bar', knifePts);
+            addPickups(clubRef.current, 21, 'knife-club', knifePts);
+            addPickups(wareRef.current, 27, 'knife-ware', knifePts);
+            addPickups(dollarRef.current, 21, 'knife-dollar', knifePts, 2);
+            (wp as any).knifePts = knifePts;
+            // machete (melee power 3, better than knife): farms,
+            // warehouses, auto shops, ~1 in 2 dollar stores
+            addPickups(farmRef.current, 30, 'machete-farm', machetePts);
+            addPickups(wareRef.current, 27, 'machete-ware', machetePts);
+            addPickups(autoRef.current, 24, 'machete-auto', machetePts);
+            addPickups(dollarRef.current, 21, 'machete-dollar', machetePts, 2);
+            (wp as any).machetePts = machetePts;
+            // crowbar (melee power 4, better than machete): auto
+            // shops, warehouses, car lots, ~1 in 2 dollar stores
+            addPickups(autoRef.current, 24, 'crowbar-auto', crowbarPts);
+            addPickups(wareRef.current, 27, 'crowbar-ware', crowbarPts);
+            addPickups(carLotRef.current, 27, 'crowbar-lot', crowbarPts);
+            addPickups(dollarRef.current, 21, 'crowbar-dollar', crowbarPts, 2);
+            (wp as any).crowbarPts = crowbarPts;
+            // nightstick (melee power 5, better than crowbar):
+            // police stations, prisons, ~1 in 2 dollar stores
+            addPickups(policeRef.current, 27, 'nightstick-police', nightstickPts);
+            addPickups(prisonRef.current, 30, 'nightstick-prison', nightstickPts);
+            addPickups(dollarRef.current, 21, 'nightstick-dollar', nightstickPts, 2);
+            (wp as any).nightstickPts = nightstickPts;
+            // golf club (melee power 6, better than nightstick):
+            // stadiums, ballparks, fun parks, ~1 in 2 dollar stores
+            addPickups(stadiumRef.current, 36, 'golfclub-stadium', golfclubPts);
+            addPickups(ballparkRef.current, 30, 'golfclub-ballpark', golfclubPts);
+            addPickups(funParkRef.current, 36, 'golfclub-funpark', golfclubPts);
+            addPickups(dollarRef.current, 21, 'golfclub-dollar', golfclubPts, 2);
+            (wp as any).golfclubPts = golfclubPts;
+            // chainsaw (melee power 7, strongest/last melee):
+            // farms, warehouses, auto shops, ~1 in 2 dollar stores
+            addPickups(farmRef.current, 30, 'chainsaw-farm', chainsawPts);
+            addPickups(wareRef.current, 27, 'chainsaw-ware', chainsawPts);
+            addPickups(autoRef.current, 24, 'chainsaw-auto', chainsawPts);
+            addPickups(dollarRef.current, 21, 'chainsaw-dollar', chainsawPts, 2);
+            (wp as any).chainsawPts = chainsawPts;
+              (wp as any)._pkCache = { key: pkKey, pickupPts, cratePts, flamePts, rocketPts, shotgunPts, grenadePts, carBombPts, batPts, knifePts, machetePts, crowbarPts, nightstickPts, golfclubPts, chainsawPts };
             }
             // taken pickups hide until their 60s respawn (cheap filter)
             const notTaken = (arr: PickupPt[]) => arr.filter((pk) => (wp.takenPickups[pk.key] || 0) <= nowMs);
             pickupPts = notTaken(pickupPts); cratePts = notTaken(cratePts); flamePts = notTaken(flamePts);
-            rocketPts = notTaken(rocketPts); shotgunPts = notTaken(shotgunPts); grenadePts = notTaken(grenadePts); carBombPts = notTaken(carBombPts);
+            rocketPts = notTaken(rocketPts); shotgunPts = notTaken(shotgunPts); grenadePts = notTaken(grenadePts); carBombPts = notTaken(carBombPts); batPts = notTaken(batPts); knifePts = notTaken(knifePts); machetePts = notTaken(machetePts); crowbarPts = notTaken(crowbarPts); nightstickPts = notTaken(nightstickPts); golfclubPts = notTaken(golfclubPts); chainsawPts = notTaken(chainsawPts);
             (wp as any).pickupPts = pickupPts; (wp as any).cratePts = cratePts; (wp as any).flamePts = flamePts;
-            (wp as any).rocketPts = rocketPts; (wp as any).shotgunPts = shotgunPts; (wp as any).grenadePts = grenadePts; (wp as any).carBombPts = carBombPts;
+            (wp as any).rocketPts = rocketPts; (wp as any).shotgunPts = shotgunPts; (wp as any).grenadePts = grenadePts; (wp as any).carBombPts = carBombPts; (wp as any).batPts = batPts; (wp as any).knifePts = knifePts; (wp as any).machetePts = machetePts; (wp as any).crowbarPts = crowbarPts; (wp as any).nightstickPts = nightstickPts; (wp as any).golfclubPts = golfclubPts; (wp as any).chainsawPts = chainsawPts;
             if (!carRef.current.driving) {
               for (const pk of pickupPts) {
                 if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.2) {
@@ -5200,6 +5537,90 @@ export const StreetBoard: React.FC = () => {
                   wp.takenPickups[pk.key] = nowMs + 60000;
                   wp.hasCarBomb = true; wp.carBombAmmo += 3; wp.slot = 7; wp.reloading = false;
                   wp.msg = 'CAR BOMB +3'; wp.msgUntil = nowMs + 2500;
+                  break;
+                }
+              }
+              for (const pk of batPts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'bat')) { // replaces fist (or a weaker melee)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'BAT'; wp.msgUntil = nowMs + 2500;
+                  } else { // one melee only: equal/weaker stays in the world
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'BAT';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of knifePts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'knife')) { // replaces fist or bat (better)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'KNIFE'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'KNIFE';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of machetePts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'machete')) { // replaces fist, bat or knife (better)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'MACHETE'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'MACHETE';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of crowbarPts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'crowbar')) { // replaces fist, bat, knife or machete (better)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'CROWBAR'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'CROWBAR';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of nightstickPts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'nightstick')) { // replaces weaker melee (better)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'NIGHTSTICK'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'NIGHTSTICK';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of golfclubPts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'golf club')) { // replaces weaker melee (better)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'GOLF CLUB'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'GOLF CLUB';
+                    wp.msgUntil = nowMs + 2500;
+                  }
+                  break;
+                }
+              }
+              for (const pk of chainsawPts) {
+                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
+                  if (equipMelee(wp, 'chainsaw')) { // replaces every weaker melee (strongest)
+                    wp.takenPickups[pk.key] = nowMs + 60000;
+                    wp.msg = 'CHAINSAW'; wp.msgUntil = nowMs + 2500;
+                  } else {
+                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' KEPT — ONE MELEE' : 'CHAINSAW';
+                    wp.msgUntil = nowMs + 2500;
+                  }
                   break;
                 }
               }
@@ -5450,6 +5871,84 @@ export const StreetBoard: React.FC = () => {
             // from wherever he is -- blast blows up the car and
             // anybody/anything close. One press = one action
             // (edge-triggered, holding R2 does not plant+detonate).
+            // chainsaw pickups: orange engine + handles + toothed bar
+            for (const pk of ((wp as any).chainsawPts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(22, 3.1 * pxPerM);
+              ctx.fillStyle = 'rgba(255,170,90,0.42)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.95, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.38);
+              const pu = ps / 90; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+              ctx.fillStyle = '#d7dde6';
+              ctx.beginPath(); ctx.moveTo(-4*pu,-7*pu); ctx.lineTo(48*pu,-7*pu); ctx.quadraticCurveTo(62*pu,-6*pu,62*pu,0); ctx.quadraticCurveTo(62*pu,6*pu,48*pu,7*pu); ctx.lineTo(-4*pu,7*pu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#f4f8fc'; ctx.fillRect(-2*pu,-5*pu,52*pu,3.4*pu);
+              ctx.strokeStyle = '#39424f'; ctx.lineWidth = 2.4*pu;
+              const toothOff = (nowMs / 28) % 7;
+              for (let i=0;i<9;i++) { const tx=(2+i*7+toothOff)*pu; ctx.beginPath(); ctx.moveTo(tx,-8.5*pu); ctx.lineTo((tx/pu+3)*pu,-11*pu); ctx.moveTo(tx,8.5*pu); ctx.lineTo((tx/pu+3)*pu,11*pu); ctx.stroke(); }
+              ctx.fillStyle = '#e85d04';
+              ctx.beginPath(); ctx.moveTo(-43*pu,-15*pu); ctx.lineTo(-12*pu,-17*pu); ctx.quadraticCurveTo(-3*pu,-16*pu,-3*pu,-6*pu); ctx.lineTo(-3*pu,12*pu); ctx.quadraticCurveTo(-4*pu,18*pu,-13*pu,18*pu); ctx.lineTo(-38*pu,16*pu); ctx.quadraticCurveTo(-46*pu,14*pu,-46*pu,4*pu); ctx.lineTo(-45*pu,-8*pu); ctx.quadraticCurveTo(-45*pu,-14*pu,-43*pu,-15*pu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#ff8c42'; ctx.fillRect(-42*pu,-14*pu,34*pu,7*pu);
+              ctx.fillStyle = '#7c2d12'; for (let i=0;i<4;i++) ctx.fillRect((-38+i*7)*pu,2*pu,4*pu,11*pu);
+              ctx.fillStyle = '#1d1d28'; ctx.beginPath(); ctx.arc(-20*pu,-4*pu,7*pu,0,Math.PI*2); ctx.fill();
+              ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(-20*pu,-4*pu,3*pu,0,Math.PI*2); ctx.fill();
+              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6*pu;
+              ctx.beginPath(); ctx.moveTo(-34*pu,-15*pu); ctx.quadraticCurveTo(-25*pu,-31*pu,-8*pu,-25*pu); ctx.quadraticCurveTo(1*pu,-21*pu,0*pu,-9*pu); ctx.stroke();
+              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6.5*pu;
+              ctx.beginPath(); ctx.moveTo(-44*pu,7*pu); ctx.quadraticCurveTo(-58*pu,8*pu,-56*pu,20*pu); ctx.quadraticCurveTo(-54*pu,29*pu,-40*pu,24*pu); ctx.stroke();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd0a3';
+              ctx.strokeText('CHAINSAW', sx, sy - ps * 0.78 + bob); ctx.fillText('CHAINSAW', sx, sy - ps * 0.78 + bob);
+            }
+            // golf club pickups: thin shaft + driver head + ball
+            for (const pk of ((wp as any).golfclubPts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.9 * pxPerM);
+              ctx.fillStyle = 'rgba(170,255,200,0.40)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
+              const pu = ps / 90; ctx.lineCap = 'round';
+              ctx.strokeStyle = '#9aa4b2'; ctx.lineWidth = 4.6*pu;
+              ctx.beginPath(); ctx.moveTo(-38*pu,0); ctx.lineTo(34*pu,0); ctx.stroke();
+              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 8*pu;
+              ctx.beginPath(); ctx.moveTo(-46*pu,0); ctx.lineTo(-28*pu,0); ctx.stroke();
+              ctx.fillStyle = '#20242e';
+              ctx.beginPath(); ctx.moveTo(32*pu,-3*pu); ctx.quadraticCurveTo(48*pu,-16*pu,58*pu,-10*pu); ctx.quadraticCurveTo(62*pu,2*pu,52*pu,10*pu); ctx.quadraticCurveTo(40*pu,14*pu,32*pu,5*pu); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = '#c8d2de'; ctx.lineWidth = 2.4*pu;
+              ctx.beginPath(); ctx.moveTo(52*pu,-9*pu); ctx.quadraticCurveTo(59*pu,0,50*pu,9*pu); ctx.stroke();
+              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(30*pu,18*pu,6*pu,0,Math.PI*2); ctx.fill(); // golf ball
+              ctx.fillStyle = '#d63a2c'; ctx.beginPath(); ctx.arc(30*pu,18*pu,2*pu,0,Math.PI*2); ctx.fill();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#c8ffd8';
+              ctx.strokeText('GOLF CLUB', sx, sy - ps * 0.72 + bob); ctx.fillText('GOLF CLUB', sx, sy - ps * 0.72 + bob);
+            }
+            // nightstick pickups: black baton + side handle
+            for (const pk of ((wp as any).nightstickPts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.9 * pxPerM);
+              ctx.fillStyle = 'rgba(170,200,255,0.40)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
+              const pu = ps / 90; ctx.lineCap = 'round';
+              ctx.strokeStyle = '#17171f'; ctx.lineWidth = 11*pu;
+              ctx.beginPath(); ctx.moveTo(-44*pu,0); ctx.lineTo(50*pu,0); ctx.stroke();
+              ctx.strokeStyle = '#55556a'; ctx.lineWidth = 3.4*pu;
+              ctx.beginPath(); ctx.moveTo(-44*pu,-2.6*pu); ctx.lineTo(50*pu,-2.6*pu); ctx.stroke();
+              ctx.strokeStyle = '#23232e'; ctx.lineWidth = 8*pu;
+              ctx.beginPath(); ctx.moveTo(-26*pu,0); ctx.lineTo(-26*pu,27*pu); ctx.stroke();
+              ctx.fillStyle = '#0d0d13'; ctx.beginPath(); ctx.arc(-26*pu,29*pu,5*pu,0,Math.PI*2); ctx.fill();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#bcd6ff';
+              ctx.strokeText('NIGHTSTICK', sx, sy - ps * 0.72 + bob); ctx.fillText('NIGHTSTICK', sx, sy - ps * 0.72 + bob);
+            }
             if (wp.carBombArmed && wp.carBombCar) {
               const gone = !wp.carBombPlayer && !(copCarsRef.current as any[]).includes(wp.carBombCar) && !allVehicles().includes(wp.carBombCar);
               const alreadyBlown = !!wp.carBombCar.explodedAt;
@@ -5699,7 +6198,7 @@ export const StreetBoard: React.FC = () => {
             }
             // weapon HUD pill (tap to switch)
             if (weaponHudRef.current) {
-              const label = wp.reloading ? 'RELOADING' : nowMs < wp.msgUntil ? wp.msg : wp.slot === 7 ? (wp.carBombArmed ? 'CAR BOMB ARMED · R2' : `CAR BOMB · ${fmtN(wp.carBombAmmo)}`) : wp.slot === 6 ? (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0 ? '□ RELOAD' : `GRENADE · ${wp.grenadeMag}/${fmtN(wp.grenadeAmmo)}`) : wp.slot === 5 ? (wp.shotgunMag <= 0 && wp.shotgunAmmo > 0 ? '□ RELOAD' : `SHOTGUN · ${wp.shotgunMag}/${fmtN(wp.shotgunAmmo)}`) : wp.slot === 4 ? (wp.rocketMag <= 0 && wp.rocketAmmo > 0 ? '□ RELOAD' : `ROCKET · ${wp.rocketMag}/${fmtN(wp.rocketAmmo)}`) : wp.slot === 3 ? (wp.flameTank <= 0 && wp.flameFuel > 0 ? '□ RELOAD' : `FLAMETHROWER · ${wp.flameTank}/${fmtN(wp.flameFuel)}`) : wp.slot === 2 ? (wp.mgMag <= 0 && wp.mgAmmo > 0 ? '□ RELOAD' : `MACHINE GUN · ${wp.mgMag}/${fmtN(wp.mgAmmo)}`) : wp.slot === 1 ? (wp.mag <= 0 && wp.pistolAmmo > 0 ? '□ RELOAD' : `PISTOL · ${wp.mag}/${fmtN(wp.pistolAmmo)}`) : (wp.hasPistol && wp.pistolAmmo + wp.mag > 0) || (wp.hasMG && wp.mgAmmo + wp.mgMag > 0) || (wp.hasFlame && wp.flameFuel + wp.flameTank > 0) || (wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0) || (wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0) || (wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0) || (wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed)) ? 'FIST · tap: gun' : 'FIST';
+              const label = wp.reloading ? 'RELOADING' : nowMs < wp.msgUntil ? wp.msg : wp.slot === 7 ? (wp.carBombArmed ? 'CAR BOMB ARMED · R2' : `CAR BOMB · ${fmtN(wp.carBombAmmo)}`) : wp.slot === 6 ? (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0 ? '□ RELOAD' : `GRENADE · ${wp.grenadeMag}/${fmtN(wp.grenadeAmmo)}`) : wp.slot === 5 ? (wp.shotgunMag <= 0 && wp.shotgunAmmo > 0 ? '□ RELOAD' : `SHOTGUN · ${wp.shotgunMag}/${fmtN(wp.shotgunAmmo)}`) : wp.slot === 4 ? (wp.rocketMag <= 0 && wp.rocketAmmo > 0 ? '□ RELOAD' : `ROCKET · ${wp.rocketMag}/${fmtN(wp.rocketAmmo)}`) : wp.slot === 3 ? (wp.flameTank <= 0 && wp.flameFuel > 0 ? '□ RELOAD' : `FLAMETHROWER · ${wp.flameTank}/${fmtN(wp.flameFuel)}`) : wp.slot === 2 ? (wp.mgMag <= 0 && wp.mgAmmo > 0 ? '□ RELOAD' : `MACHINE GUN · ${wp.mgMag}/${fmtN(wp.mgAmmo)}`) : wp.slot === 1 ? (wp.mag <= 0 && wp.pistolAmmo > 0 ? '□ RELOAD' : `PISTOL · ${wp.mag}/${fmtN(wp.pistolAmmo)}`) : (wp.hasPistol && wp.pistolAmmo + wp.mag > 0) || (wp.hasMG && wp.mgAmmo + wp.mgMag > 0) || (wp.hasFlame && wp.flameFuel + wp.flameTank > 0) || (wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0) || (wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0) || (wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0) || (wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed)) ? (wp.melee ? wp.melee.toUpperCase() + ' · tap: weapon' : 'FIST · tap: weapon') : wp.melee ? wp.melee.toUpperCase() + ' · R2 SWING' : 'FIST';
               if (weaponHudRef.current.textContent !== label) weaponHudRef.current.textContent = label;
             }
           }
@@ -6842,6 +7341,107 @@ export const StreetBoard: React.FC = () => {
               ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
               ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ff7a5c';
               ctx.strokeText('CAR BOMB', sx, sy - ps * 0.78 + bob); ctx.fillText('CAR BOMB', sx, sy - ps * 0.78 + bob);
+            }
+            // bat pickups: wood bat + ball, ballparks/schools/bars
+            for (const pk of ((wp as any).batPts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.7 * pxPerM);
+              ctx.fillStyle = 'rgba(255,210,90,0.38)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
+              const pu = ps / 90;
+              ctx.fillStyle = '#8a5a2b';
+              ctx.beginPath(); ctx.moveTo(-38*pu,-3.4*pu); ctx.lineTo(20*pu,-9*pu); ctx.quadraticCurveTo(44*pu,-10*pu,46*pu,0); ctx.quadraticCurveTo(44*pu,10*pu,20*pu,9*pu); ctx.lineTo(-38*pu,3.4*pu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#c98d4b';
+              ctx.beginPath(); ctx.moveTo(-38*pu,-3.4*pu); ctx.lineTo(20*pu,-9*pu); ctx.quadraticCurveTo(44*pu,-10*pu,46*pu,-2*pu); ctx.lineTo(-38*pu,0.6*pu); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = 'rgba(90,52,18,0.75)'; ctx.lineWidth = 1.8*pu;
+              ctx.beginPath(); ctx.moveTo(-32*pu,-1.6*pu); ctx.quadraticCurveTo(10*pu,-5.6*pu,42*pu,-4.4*pu); ctx.stroke();
+              ctx.fillStyle = '#3a2410'; ctx.fillRect(-47*pu,-4.8*pu,10*pu,9.6*pu);
+              ctx.fillStyle = '#5e3c17'; ctx.beginPath(); ctx.ellipse(-49*pu,0,3.6*pu,7.4*pu,0,0,Math.PI*2); ctx.fill();
+              ctx.restore();
+              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.13, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#c22e24'; ctx.lineWidth = Math.max(1.4, ps * 0.03);
+              ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.085, -0.8, 0.8); ctx.stroke();
+              ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.085, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd76a';
+              ctx.strokeText('BAT', sx, sy - ps * 0.72 + bob); ctx.fillText('BAT', sx, sy - ps * 0.72 + bob);
+            }
+            // knife pickups: steel blade + brass guard + black grip
+            for (const pk of ((wp as any).knifePts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.7 * pxPerM);
+              ctx.fillStyle = 'rgba(190,220,255,0.40)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55); ctx.scale(0.6, 0.82); // v440 shrink pickup knife
+              const pu = ps / 90;
+              ctx.fillStyle = '#d7dde6';
+              ctx.beginPath(); ctx.moveTo(-8*pu,-6*pu); ctx.lineTo(32*pu,-5*pu); ctx.quadraticCurveTo(50*pu,-2*pu,54*pu,0); ctx.quadraticCurveTo(44*pu,5.4*pu,30*pu,6.4*pu); ctx.lineTo(-8*pu,6*pu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath(); ctx.moveTo(-8*pu,-6*pu); ctx.lineTo(32*pu,-5*pu); ctx.quadraticCurveTo(50*pu,-2*pu,54*pu,0); ctx.lineTo(-8*pu,0.4*pu); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = 'rgba(80,95,115,0.9)'; ctx.lineWidth = 1.8*pu;
+              ctx.beginPath(); ctx.moveTo(-3*pu,-1.6*pu); ctx.lineTo(42*pu,-1*pu); ctx.stroke();
+              ctx.fillStyle = '#8a6a2f'; ctx.fillRect(-14*pu,-9*pu,6*pu,18*pu);
+              ctx.fillStyle = '#1d1d28'; ctx.fillRect(-40*pu,-5.4*pu,26*pu,10.8*pu);
+              ctx.fillStyle = '#3a3a48'; for (let i=0;i<4;i++) ctx.fillRect((-37+i*6)*pu,-5.4*pu,2.2*pu,10.8*pu);
+              ctx.fillStyle = '#8a6a2f'; ctx.beginPath(); ctx.ellipse(-42*pu,0,3.4*pu,7*pu,0,0,Math.PI*2); ctx.fill();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#cfe6ff';
+              ctx.strokeText('KNIFE', sx, sy - ps * 0.72 + bob); ctx.fillText('KNIFE', sx, sy - ps * 0.72 + bob);
+            }
+            // machete pickups: broad blade + wood grip
+            for (const pk of ((wp as any).machetePts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.9 * pxPerM);
+              ctx.fillStyle = 'rgba(255,230,170,0.40)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
+              const pu = ps / 90;
+              ctx.fillStyle = '#c9d2dc';
+              ctx.beginPath(); ctx.moveTo(-10*pu,-7*pu); ctx.lineTo(34*pu,-8.4*pu); ctx.quadraticCurveTo(50*pu,-7.6*pu,56*pu,-1*pu); ctx.quadraticCurveTo(51*pu,5.6*pu,38*pu,8.4*pu); ctx.lineTo(-10*pu,7*pu); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath(); ctx.moveTo(-10*pu,-7*pu); ctx.lineTo(34*pu,-8.4*pu); ctx.quadraticCurveTo(50*pu,-7.6*pu,56*pu,-1*pu); ctx.lineTo(-10*pu,0.4*pu); ctx.closePath(); ctx.fill();
+              ctx.strokeStyle = 'rgba(80,95,115,0.9)'; ctx.lineWidth = 1.8*pu;
+              ctx.beginPath(); ctx.moveTo(-4*pu,-2.6*pu); ctx.lineTo(44*pu,-3.8*pu); ctx.stroke();
+              ctx.fillStyle = '#6e4520'; ctx.fillRect(-38*pu,-5.4*pu,28*pu,10.8*pu);
+              ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-38*pu,-5.4*pu,28*pu,3.6*pu);
+              ctx.fillStyle = '#3a2410'; for (let i=0;i<3;i++) { ctx.beginPath(); ctx.arc((-32+i*9)*pu,0,2*pu,0,Math.PI*2); ctx.fill(); }
+              ctx.beginPath(); ctx.ellipse(-40*pu,1*pu,3.6*pu,7*pu,0,0,Math.PI*2); ctx.fill();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffe6aa';
+              ctx.strokeText('MACHETE', sx, sy - ps * 0.72 + bob); ctx.fillText('MACHETE', sx, sy - ps * 0.72 + bob);
+            }
+            // crowbar pickups: red bar + silver claw fork
+            for (const pk of ((wp as any).crowbarPts || []) as Array<{ x: number; y: number }>) {
+              const [sx, sy] = toScreen(pk.x, pk.y);
+              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
+              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
+              const ps = Math.max(20, 2.9 * pxPerM);
+              ctx.fillStyle = 'rgba(255,190,170,0.40)';
+              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
+              const pu = ps / 90;
+              ctx.lineCap = 'round';
+              ctx.strokeStyle = '#c22e24'; ctx.lineWidth = 9*pu;
+              ctx.beginPath(); ctx.moveTo(-38*pu,0); ctx.lineTo(32*pu,0); ctx.quadraticCurveTo(50*pu,-1*pu,52*pu,-15*pu); ctx.stroke();
+              ctx.strokeStyle = '#e05244'; ctx.lineWidth = 3.4*pu;
+              ctx.beginPath(); ctx.moveTo(-38*pu,-2.2*pu); ctx.lineTo(32*pu,-2.2*pu); ctx.quadraticCurveTo(47*pu,-3*pu,49*pu,-13*pu); ctx.stroke();
+              ctx.strokeStyle = '#d7dde6'; ctx.lineWidth = 6*pu;
+              ctx.beginPath(); ctx.moveTo(52*pu,-15*pu); ctx.lineTo(45*pu,-27*pu); ctx.moveTo(52*pu,-15*pu); ctx.lineTo(58*pu,-27*pu); ctx.stroke();
+              ctx.fillStyle = '#d7dde6';
+              ctx.beginPath(); ctx.moveTo(-38*pu,-4.5*pu); ctx.lineTo(-52*pu,-7*pu); ctx.lineTo(-52*pu,7*pu); ctx.lineTo(-38*pu,4.5*pu); ctx.closePath(); ctx.fill();
+              ctx.restore();
+              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffb59d';
+              ctx.strokeText('CROWBAR', sx, sy - ps * 0.72 + bob); ctx.fillText('CROWBAR', sx, sy - ps * 0.72 + bob);
             }
             if (wp.carBombArmed && wp.carBombCar) { // blinking red light on the rigged car
               const [sx, sy] = toScreen(wp.carBombCar.x, wp.carBombCar.y);
@@ -8691,8 +9291,8 @@ export const StreetBoard: React.FC = () => {
       // release L2 to equip. Dim = not picked up yet.
       if (weaponRef.current.wheelOpen) {
         const wpW = weaponRef.current;
-        const names = ['FIST', 'PISTOL', 'MACHINE GUN', 'FLAME THROWER', 'ROCKET', 'SHOTGUN', 'GRENADE', 'CAR BOMB'];
-        const ammo = ['', `${wpW.mag}/${fmtN(wpW.pistolAmmo)}`, `${wpW.mgMag}/${fmtN(wpW.mgAmmo)}`, `${wpW.flameTank}/${fmtN(wpW.flameFuel)}`, `${wpW.rocketMag}/${fmtN(wpW.rocketAmmo)}`, `${wpW.shotgunMag}/${fmtN(wpW.shotgunAmmo)}`, `${wpW.grenadeMag}/${fmtN(wpW.grenadeAmmo)}`, wpW.carBombArmed ? 'ARMED' : fmtN(wpW.carBombAmmo)];
+        const names = [wpW.melee ? wpW.melee.toUpperCase() : 'FIST', 'PISTOL', 'MACHINE GUN', 'FLAME THROWER', 'ROCKET', 'SHOTGUN', 'GRENADE', 'CAR BOMB']; // melee replaces fist
+        const ammo = [wpW.melee ? 'MELEE' : '', `${wpW.mag}/${fmtN(wpW.pistolAmmo)}`, `${wpW.mgMag}/${fmtN(wpW.mgAmmo)}`, `${wpW.flameTank}/${fmtN(wpW.flameFuel)}`, `${wpW.rocketMag}/${fmtN(wpW.rocketAmmo)}`, `${wpW.shotgunMag}/${fmtN(wpW.shotgunAmmo)}`, `${wpW.grenadeMag}/${fmtN(wpW.grenadeAmmo)}`, wpW.carBombArmed ? 'ARMED' : fmtN(wpW.carBombAmmo)];
         const owned = [true, wpW.hasPistol && wpW.pistolAmmo + wpW.mag > 0, wpW.hasMG && wpW.mgAmmo + wpW.mgMag > 0, wpW.hasFlame && wpW.flameFuel + wpW.flameTank > 0, wpW.hasRocket && wpW.rocketAmmo + wpW.rocketMag > 0, wpW.hasShotgun && wpW.shotgunAmmo + wpW.shotgunMag > 0, wpW.hasGrenade && wpW.grenadeAmmo + wpW.grenadeMag > 0, wpW.hasCarBomb && (wpW.carBombAmmo > 0 || wpW.carBombArmed)];
         const cxw2 = w / 2, cyw2 = h * 0.44;
         const R = Math.min(w, h) * 0.37, rIn = R * 0.40;
@@ -9008,7 +9608,7 @@ export const StreetBoard: React.FC = () => {
         ref={weaponHudRef}
         onClick={() => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + 1) % order.length] ?? 0; wp.reloading = false; }}
         className="shop-hide fixed left-3 top-3 bg-black/70 text-white font-bold px-4 py-2 rounded-full border-2 border-white/40"
-        aria-label="Weapon: tap to switch between fist, pistol, machine gun, flamethrower, rocket launcher, shotgun, grenade and car bomb"
+        aria-label="Weapon: tap to switch between fist or melee, pistol, machine gun, flamethrower, rocket launcher, shotgun, grenade and car bomb"
       >FIST</button>
       <button
         onClick={() => { const pl = playerRef.current; if (pl.hp < 100 && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < 100 && pl.food > 0) { pl.food--; pl.hp = Math.min(100, pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } }}
@@ -9034,7 +9634,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.435
+        OpenStreetMap · BUILD v2026.12.26.446
       </div>
     </div>
   );
