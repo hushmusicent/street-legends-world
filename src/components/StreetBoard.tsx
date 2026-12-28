@@ -334,7 +334,7 @@ export const StreetBoard: React.FC = () => {
   // purchases, distance traveled, weapons/cash held) and persist
   // in localStorage. Online/friends are NOT built yet -- honest
   // not-connected screens, no fake players or friends.
-  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false, mapZoom: 1, mapPanX: 0, mapPanY: 0, mapScale: 0.2 }); // v489 map zoom/pan
+  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false, mapZoom: 1, mapPanX: 0, mapPanY: 0, mapScale: 0.2, mapFilter: '', mapTap: null as any }); // v489 map zoom/pan; v492 legend filter + icon tap
   const statsRef = useRef((() => {
     const base = { kills: 0, gangKills: 0, moneyEarned: 0, storesVisited: 0, purchases: 0, distanceM: 0, weaponsMax: 0, cashMax: 500, lastX: null as number | null, lastY: null as number | null, saveAt: 0 };
     try {
@@ -368,6 +368,159 @@ export const StreetBoard: React.FC = () => {
   const gangCheckRef = useRef(0); const harassCheckRef = useRef(0); // v339 throttled assignment checks
   const routeGeomRef = useRef(new WeakMap<object, any>()); // v339 cached route geometry
   const heroRef = useRef<any>({ x: 0, y: 30, angle: 0, moving: false, alt: 0, vs: 0, supportAlt: 0 });
+  // v492 GPS: press a legend type on the pause map to show that
+  // type's buildings closest to the player; press a building icon
+  // on the map and a GPS line pops up in the game, routed along
+  // the real roads from the player to that building. The route
+  // re-routes as he moves and clears when he arrives.
+  const gpsRef = useRef<any>({ active: false, label: '', glyph: '', color: '#1f8ac9', x: 0, y: 0, route: [] as Array<[number, number]>, dist: 0, routeAt: 0, fromX: 0, fromY: 0, roads: null as any, graph: null as any, graphRoads: null as any });
+  const computeGpsRoute = () => {
+    const gps = gpsRef.current;
+    if (!gps.active) return;
+    const hero = heroRef.current;
+    const roads = roadsRef.current;
+    gps.routeAt = performance.now(); gps.fromX = hero.x; gps.fromY = hero.y; gps.roads = roads;
+    const direct: Array<[number, number]> = [[hero.x, hero.y], [gps.x, gps.y]];
+    if (!roads.length) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+    // road graph cached per roads load (shared OSM nodes, like traffic)
+    if (!gps.graph || gps.graphRoads !== roads) {
+      const nodes = new Map<string, { x: number; y: number }>();
+      const adj = new Map<string, Array<[string, number]>>();
+      const seen = new Set<string>();
+      const keyOf = (x: number, y: number) => Math.round(x / 2) + ':' + Math.round(y / 2);
+      const addEdge = (ka: string, kb: string, wgt: number) => {
+        const ek = ka < kb ? ka + '|' + kb : kb + '|' + ka;
+        if (seen.has(ek)) return; seen.add(ek);
+        if (!adj.has(ka)) adj.set(ka, []); if (!adj.has(kb)) adj.set(kb, []);
+        adj.get(ka)!.push([kb, wgt]); adj.get(kb)!.push([ka, wgt]);
+      };
+      for (const line of roads) {
+        for (let i = 0; i + 1 < line.length; i++) {
+          const [ax, ay] = line[i]; const [bx, by] = line[i + 1];
+          const segLen = Math.hypot(bx - ax, by - ay);
+          if (segLen < 2) continue;
+          const ka = keyOf(ax, ay), kb = keyOf(bx, by);
+          if (ka === kb) continue;
+          if (!nodes.has(ka)) nodes.set(ka, { x: ax, y: ay });
+          if (!nodes.has(kb)) nodes.set(kb, { x: bx, y: by });
+          addEdge(ka, kb, segLen);
+        }
+      }
+      { // bridge small gaps so the route does not detour around a seam
+        const cell = 14;
+        const grid = new Map<string, string[]>();
+        for (const [k, n] of nodes) {
+          const gk = Math.floor(n.x / cell) + ':' + Math.floor(n.y / cell);
+          if (!grid.has(gk)) grid.set(gk, []);
+          grid.get(gk)!.push(k);
+        }
+        const nearKeys = (x: number, y: number) => {
+          const out: string[] = [];
+          const gx = Math.floor(x / cell), gy = Math.floor(y / cell);
+          for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) out.push(...(grid.get((gx + i) + ':' + (gy + j)) || []));
+          return out;
+        };
+        for (const [k, n] of nodes) {
+          for (const ok of nearKeys(n.x, n.y)) {
+            if (ok <= k) continue;
+            const o = nodes.get(ok)!;
+            const d = Math.hypot(o.x - n.x, o.y - n.y);
+            if (d > 2.5 && d < 13) addEdge(k, ok, d + 3);
+          }
+        }
+        for (const line of roads) {
+          for (let i = 0; i + 1 < line.length; i++) {
+            const [ax, ay] = line[i]; const [bx, by] = line[i + 1];
+            const segLen = Math.hypot(bx - ax, by - ay);
+            if (segLen < 18) continue;
+            const ka = keyOf(ax, ay), kb = keyOf(bx, by);
+            const steps = Math.min(24, Math.floor(segLen / 12));
+            for (let st = 1; st < steps; st++) {
+              const sx2 = ax + (bx - ax) * (st / steps), sy2 = ay + (by - ay) * (st / steps);
+              for (const ok of nearKeys(sx2, sy2)) {
+                if (ok === ka || ok === kb) continue;
+                const o = nodes.get(ok)!;
+                const dx = bx - ax, dy = by - ay; const len2 = dx * dx + dy * dy || 1;
+                const tt = Math.max(0, Math.min(1, ((o.x - ax) * dx + (o.y - ay) * dy) / len2));
+                const qx = ax + dx * tt, qy = ay + dy * tt;
+                const d = Math.hypot(o.x - qx, o.y - qy);
+                if (d < 11 && tt > 0.04 && tt < 0.96) {
+                  addEdge(ok, ka, d + tt * segLen + 2);
+                  addEdge(ok, kb, d + (1 - tt) * segLen + 2);
+                }
+              }
+            }
+          }
+        }
+      }
+      gps.graph = { nodes, adj, keyOf }; gps.graphRoads = roads;
+    }
+    const { nodes, adj, keyOf } = gps.graph;
+    // nearest point on any road segment (route starts/ends there)
+    const nearestSeg = (px: number, py: number) => {
+      let best: any = null;
+      for (const line of roads) {
+        for (let i = 0; i + 1 < line.length; i++) {
+          const [ax, ay] = line[i]; const [bx, by] = line[i + 1];
+          if (px < Math.min(ax, bx) - 260 || px > Math.max(ax, bx) + 260) continue;
+          if (py < Math.min(ay, by) - 260 || py > Math.max(ay, by) + 260) continue;
+          const dx = bx - ax, dy = by - ay; const len2 = dx * dx + dy * dy || 1;
+          const tt = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+          const qx = ax + dx * tt, qy = ay + dy * tt;
+          const d = Math.hypot(px - qx, py - qy);
+          if (!best || d < best.d) best = { d, x: qx, y: qy, ka: keyOf(ax, ay), kb: keyOf(bx, by), ax, ay, bx, by };
+        }
+      }
+      return best;
+    };
+    const start = nearestSeg(hero.x, hero.y);
+    const end = nearestSeg(gps.x, gps.y);
+    if (!start || !end || !nodes.has(start.ka) || !nodes.has(end.ka)) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+    // Dijkstra from both ends of the start segment to both ends of
+    // the end segment (binary heap; graph is the loaded road net)
+    const distM = new Map<string, number>(); const prev = new Map<string, string>();
+    const heap: Array<[number, string]> = [];
+    const pushH = (d: number, k: string) => { heap.push([d, k]); let i = heap.length - 1; while (i > 0) { const par = (i - 1) >> 1; if (heap[par][0] <= heap[i][0]) break; [heap[par], heap[i]] = [heap[i], heap[par]]; i = par; } };
+    const popH = (): [number, string] | undefined => { const top = heap[0]; const last = heap.pop(); if (heap.length && last) { heap[0] = last; let i = 0; for (;;) { const l = i * 2 + 1, r = l + 1; let m = i; if (l < heap.length && heap[l][0] < heap[m][0]) m = l; if (r < heap.length && heap[r][0] < heap[m][0]) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+    const seed = (k: string, d: number) => { if (d < (distM.get(k) ?? Infinity)) { distM.set(k, d); pushH(d, k); } };
+    seed(start.ka, Math.hypot(start.x - start.ax, start.y - start.ay));
+    seed(start.kb, Math.hypot(start.x - start.bx, start.y - start.by));
+    const goals = new Set([end.ka, end.kb]);
+    let found = '';
+    while (heap.length) {
+      const cur = popH(); if (!cur) break;
+      const [d, k] = cur;
+      if (d > (distM.get(k) ?? Infinity)) continue;
+      if (goals.has(k)) { found = k; break; }
+      for (const [nk, wgt] of adj.get(k) || []) {
+        const nd = d + wgt;
+        if (nd < (distM.get(nk) ?? Infinity)) { distM.set(nk, nd); prev.set(nk, k); pushH(nd, nk); }
+      }
+    }
+    if (!found) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+    const keys: string[] = [];
+    let ck: string | undefined = found;
+    while (ck) { keys.unshift(ck); ck = prev.get(ck); }
+    const pts: Array<[number, number]> = [[hero.x, hero.y], [start.x, start.y]];
+    for (const k of keys) { const n = nodes.get(k); if (n) pts.push([n.x, n.y]); }
+    pts.push([end.x, end.y], [gps.x, gps.y]);
+    // drop near-duplicate points so the line stays clean
+    const clean: Array<[number, number]> = [];
+    for (const pt of pts) {
+      const last = clean[clean.length - 1];
+      if (!last || Math.hypot(pt[0] - last[0], pt[1] - last[1]) > 3.5) clean.push(pt);
+    }
+    if (clean.length < 2) clean.push([gps.x, gps.y]);
+    gps.route = clean;
+    let total = 0;
+    for (let i = 0; i + 1 < clean.length; i++) total += Math.hypot(clean[i + 1][0] - clean[i][0], clean[i + 1][1] - clean[i][1]);
+    gps.dist = total;
+  };
+  const setGps = (label: string, glyph: string, color: string, x: number, y: number) => {
+    const gps = gpsRef.current;
+    gps.active = true; gps.label = label; gps.glyph = glyph; gps.color = color; gps.x = x; gps.y = y;
+    computeGpsRoute();
+  };
   const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
   // v280: REGULAR CAB SHORT BED pickup trucks parked on streets
   // around the player (blue/red/white/black). carRef = the vehicle
@@ -1289,7 +1442,17 @@ export const StreetBoard: React.FC = () => {
               ];
               const legendCols = cw > 330 ? 3 : 2;
               const legendRows = Math.ceil((mapPlaces.length + 1) / legendCols);
-              const lgH = 30 + legendRows * 23 + 6;
+              const lgRowH = 27; // v492 bigger legend tap targets
+              const lgH = 32 + legendRows * lgRowH + 6;
+              // v492: legend filter -- press a type, the map shows
+              // that type's buildings closest to the player (nearest
+              // 5 ringed + numbered with distance, rest of that type
+              // normal, other types faded out).
+              const filterEntry = mapPlaces.find((mp) => mp.label === pz.mapFilter) || null;
+              const nearestOf = (mp: any) => [...mp.list].map((g: any) => ({ g, d: Math.hypot(g.x - hero.x, g.y - hero.y) })).sort((a: any, b: any) => a.d - b.d);
+              const filterNearest = filterEntry ? nearestOf(filterEntry) : [];
+              const rankOf = new Map<any, { rank: number; d: number }>();
+              filterNearest.slice(0, 5).forEach((e: any, i: number) => rankOf.set(e.g, { rank: i + 1, d: e.d }));
               const mx = cx0, my = cy0, mw = cw;
               const mh = Math.max(180, (py + ph - 64) - cy0 - 26 - lgH);
               const range = 1700 / pz.mapZoom;
@@ -1310,16 +1473,42 @@ export const StreetBoard: React.FC = () => {
                 }
                 ctx.stroke();
               }
+              // v492 GPS route on the pause map too, under the icons
+              if (gpsRef.current.active && gpsRef.current.route.length > 1) {
+                ctx.beginPath();
+                gpsRef.current.route.forEach(([rx, ry]: [number, number], i: number) => { const [sx, sy] = toMap(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+                ctx.strokeStyle = 'rgba(10,30,70,0.85)'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
+                ctx.strokeStyle = '#1e9bff'; ctx.lineWidth = 3.4; ctx.stroke();
+              }
               const markerR = pz.mapZoom >= 2.2 ? 11 : 9;
               for (const mp of mapPlaces) {
+                const dimmed = !!filterEntry && mp.label !== pz.mapFilter;
                 for (const g of mp.list) {
                   if (Math.hypot(g.x - mapCx, g.y - mapCy) > range * 0.72) continue;
                   const [sx, sy] = toMap(g.x, g.y);
                   if (sx < mx - 14 || sx > mx + mw + 14 || sy < my - 14 || sy > my + mh + 14) continue;
-                  ctx.beginPath(); ctx.arc(sx, sy, markerR, 0, Math.PI * 2); ctx.fillStyle = mp.color; ctx.fill();
+                  const rank = rankOf.get(g);
+                  const rHere = rank ? markerR + 3 : dimmed ? Math.max(5, markerR - 3) : markerR;
+                  ctx.globalAlpha = dimmed ? 0.14 : 1;
+                  if (rank) { // closest buildings ringed so they pop
+                    ctx.beginPath(); ctx.arc(sx, sy, rHere + 6 + Math.sin(performance.now() / 260) * 1.6, 0, Math.PI * 2);
+                    ctx.strokeStyle = rank.rank === 1 ? '#ffd23c' : 'rgba(255,210,60,0.75)'; ctx.lineWidth = rank.rank === 1 ? 3.4 : 2.4; ctx.stroke();
+                  }
+                  ctx.beginPath(); ctx.arc(sx, sy, rHere, 0, Math.PI * 2); ctx.fillStyle = mp.color; ctx.fill();
                   ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                   ctx.strokeStyle = 'rgba(20,20,26,0.55)'; ctx.lineWidth = 1; ctx.stroke();
-                  ctx.textAlign = 'center'; ctx.fillStyle = mp.ink; ctx.font = 'bold ' + (markerR + 1) + 'px sans-serif'; ctx.fillText(mp.glyph, sx, sy + 0.5);
+                  ctx.textAlign = 'center'; ctx.fillStyle = mp.ink; ctx.font = 'bold ' + (rHere + 1) + 'px sans-serif'; ctx.fillText(mp.glyph, sx, sy + 0.5);
+                  if (rank) { // number + distance on the closest five
+                    ctx.beginPath(); ctx.arc(sx + rHere + 3, sy - rHere - 3, 9, 0, Math.PI * 2);
+                    ctx.fillStyle = '#ffd23c'; ctx.fill(); ctx.strokeStyle = '#14141a'; ctx.lineWidth = 1.6; ctx.stroke();
+                    ctx.fillStyle = '#14141a'; ctx.font = 'bold 11px sans-serif'; ctx.fillText(String(rank.rank), sx + rHere + 3, sy - rHere - 2.5);
+                    ctx.font = 'bold 11px sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 3;
+                    const dTxt = rank.d >= 1000 ? (rank.d / 1000).toFixed(1) + 'km' : Math.round(rank.d) + 'm';
+                    ctx.strokeText(dTxt, sx, sy + rHere + 13); ctx.fillStyle = '#14141a'; ctx.fillText(dTxt, sx, sy + rHere + 13);
+                  }
+                  ctx.globalAlpha = 1;
+                  // v492 press a building icon = GPS line in the game
+                  if (!dimmed) pz.rects.push({ x: sx - 19, y: sy - 19, w: 38, h: 38, mapIcon: { label: mp.label, glyph: mp.glyph, color: mp.color, x: g.x, y: g.y } });
                 }
               }
               // player marker where he really is, pointing where he faces
@@ -1354,7 +1543,7 @@ export const StreetBoard: React.FC = () => {
               zoomBtn(mx + mw - zb - 10, my + 10 + (zb + 8) * 2, '◎', { mapCenter: true });
               pz.rects.push({ x: mx, y: my, w: mw, h: mh, mapDrag: true }); // after buttons: buttons win the tap
               ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(20,20,26,0.75)'; ctx.font = 'bold 12px sans-serif';
-              ctx.fillText('DRAG MAP · PINCH / + − ZOOM', mx + 10, my + mh - 14);
+              ctx.fillText(filterEntry ? 'TAP ICON = GPS LINE' : 'TAP LEGEND TYPE · TAP ICON = GPS', mx + 10, my + mh - 14);
               const lat = originRef.current.lat + hero.y / 110540;
               const lng = originRef.current.lng + hero.x / (111320 * Math.cos(originRef.current.lat * Math.PI / 180));
               ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
@@ -1366,16 +1555,21 @@ export const StreetBoard: React.FC = () => {
               rr(mx, lgY, mw, lgH, 10); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
               ctx.strokeStyle = 'rgba(255,210,60,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
               ctx.textAlign = 'left'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 13px sans-serif';
-              ctx.fillText('LEGEND', mx + 14, lgY + 15);
-              legend.forEach((e, i) => {
+              ctx.fillText(filterEntry ? 'LEGEND · ' + pz.mapFilter + (filterNearest.length ? ' · CLOSEST ' + (filterNearest[0].d >= 1000 ? (filterNearest[0].d / 1000).toFixed(1) + 'km' : Math.round(filterNearest[0].d) + 'm') : ' · NONE LOADED NEARBY') : 'LEGEND · TAP A TYPE', mx + 14, lgY + 16);
+              legend.forEach((e: any, i: number) => {
                 const col = i % legendCols, row = Math.floor(i / legendCols);
-                const ex = mx + 12 + col * (mw / legendCols), ey = lgY + 38 + row * 23;
-                ctx.beginPath(); ctx.arc(ex + 10, ey, 10, 0, Math.PI * 2); ctx.fillStyle = e.color; ctx.fill();
-                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+                const cellW = mw / legendCols;
+                const ex = mx + 6 + col * cellW, ey = lgY + 32 + row * lgRowH;
+                const selected = pz.mapFilter === e.label;
+                // v492 press the legend icon/type: frame the closest
+                pz.rects.push({ x: ex, y: ey, w: cellW - 4, h: lgRowH - 2, legend: e.label, nearest: e.label === 'YOU' ? null : (nearestOf(e)[0] || null), nearestList: e.label === 'YOU' ? [] : nearestOf(e).slice(0, 3) });
+                if (selected) { rr(ex, ey, cellW - 4, lgRowH - 2, 8); ctx.fillStyle = '#ffd23c'; ctx.fill(); }
+                ctx.beginPath(); ctx.arc(ex + 16, ey + lgRowH / 2 - 1, 10, 0, Math.PI * 2); ctx.fillStyle = e.color; ctx.fill();
+                ctx.strokeStyle = selected ? '#14141a' : '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                 ctx.textAlign = 'center'; ctx.fillStyle = e.ink; ctx.font = 'bold 11px sans-serif';
-                ctx.fillText(e.glyph, ex + 10, ey + 0.5);
-                ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 12px sans-serif';
-                ctx.fillText(e.label, ex + 27, ey);
+                ctx.fillText(e.glyph, ex + 16, ey + lgRowH / 2 - 0.5);
+                ctx.textAlign = 'left'; ctx.fillStyle = selected ? '#14141a' : '#ffffff'; ctx.font = 'bold 12px sans-serif';
+                ctx.fillText(e.label, ex + 32, ey + lgRowH / 2 - 1);
               });
             } else if (pz.tab === 2) {
               const unlocked = achievements.filter((a) => a.cur >= a.goal).length;
@@ -1429,7 +1623,7 @@ export const StreetBoard: React.FC = () => {
             ctx.textAlign = 'center';
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
-            ctx.fillText(pz.tab === 1 ? '← → tab   ·   ↑ ↓ zoom   ·   drag map   ·   ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
+            ctx.fillText(pz.tab === 1 ? 'tap legend type · tap icon = GPS · drag map · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
           }
@@ -2038,7 +2232,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.491', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.492', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2574,6 +2768,7 @@ export const StreetBoard: React.FC = () => {
           for (const c of copCarsRef.current as any[]) { c.x -= shiftX; c.y -= shiftY; c.tx -= shiftX; c.ty -= shiftY; }
           for (const b of weaponRef.current.bullets) { b.x -= shiftX; b.y -= shiftY; } for (const sh of weaponRef.current.shots) { sh.x -= shiftX; sh.y -= shiftY; } for (const fl of weaponRef.current.flames) { fl.x -= shiftX; fl.y -= shiftY; fl.ox -= shiftX; fl.oy -= shiftY; } for (const sm of weaponRef.current.smokes) { sm.x -= shiftX; sm.y -= shiftY; } for (const rk of weaponRef.current.rockets) { rk.x -= shiftX; rk.y -= shiftY; } for (const bl of weaponRef.current.blasts) { bl.x -= shiftX; bl.y -= shiftY; } for (const gr of weaponRef.current.grenades) { gr.x -= shiftX; gr.y -= shiftY; } for (const dr of weaponRef.current.drops) { dr.x -= shiftX; dr.y -= shiftY; } for (const bl2 of weaponRef.current.blood) { bl2.x -= shiftX; bl2.y -= shiftY; } for (const bt of weaponRef.current.bloodTrail) { bt.x -= shiftX; bt.y -= shiftY; } weaponRef.current.tankTargetX -= shiftX; weaponRef.current.tankTargetY -= shiftY; for (const ms of weaponRef.current.missiles) { ms.sx -= shiftX; ms.sy -= shiftY; ms.tx -= shiftX; ms.ty -= shiftY; }
           if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
+          { const gps = gpsRef.current; if (gps.active) { gps.x -= shiftX; gps.y -= shiftY; gps.fromX -= shiftX; gps.fromY -= shiftY; gps.route = gps.route.map(([rx, ry]: [number, number]) => [rx - shiftX, ry - shiftY]); } } // v492 GPS shifts with the world
           viewRef.current.cx = 0; viewRef.current.cy = 0;
           // clear old-area data so car doesn't get stuck in old buildings
           roadsRef.current = []; buildingsRef.current = [];
@@ -3529,6 +3724,72 @@ export const StreetBoard: React.FC = () => {
           drawStatic();
         }
         perfMark('bake');
+        // v492 GPS LINE in the game: routed along the real roads
+        // from the player to the building icon he pressed on the
+        // pause map. Re-routes as he moves, pin + distance at the
+        // building, edge arrow when it is off screen, clears on
+        // arrival.
+        if (gpsRef.current.active && !undergroundRef.current) {
+          const gps = gpsRef.current;
+          const heroG = heroRef.current;
+          const dDest = Math.hypot(gps.x - heroG.x, gps.y - heroG.y);
+          if (dDest < 22) {
+            gps.active = false; gps.route = [];
+            weaponRef.current.msg = 'GPS · ARRIVED ' + gps.label; weaponRef.current.msgUntil = performance.now() + 3000;
+          } else {
+            if (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 35 || (performance.now() - gps.routeAt > 4000 && Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 12)) computeGpsRoute();
+            const route: Array<[number, number]> = gps.route.length > 1 ? gps.route : [[heroG.x, heroG.y], [gps.x, gps.y]];
+            const drawRoute = (style: string, width: number, dash: number[], off: number) => {
+              ctx.beginPath();
+              route.forEach(([rx, ry], i) => { const [sx, sy] = toScreen(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+              ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+              ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+            };
+            drawRoute('rgba(8,28,66,0.88)', Math.max(9, 2.1 * pxPerM), [], 0);
+            drawRoute('#1e9bff', Math.max(5.5, 1.25 * pxPerM), [], 0);
+            drawRoute('rgba(255,255,255,0.95)', Math.max(2.4, 0.5 * pxPerM), [16, 14], -(performance.now() / 28) % 30); // moving dashes toward the building
+            // destination pin + label
+            const [dxs, dys] = toScreen(gps.x, gps.y);
+            const bob = Math.sin(performance.now() / 300) * 3;
+            if (dxs > -70 && dxs < w + 70 && dys > -90 && dys < h + 70) {
+              ctx.beginPath(); ctx.arc(dxs, dys, Math.max(13, 2.6 * pxPerM), 0, Math.PI * 2);
+              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3.4; ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(dxs, dys - 6 + bob); ctx.lineTo(dxs - 13, dys - 34 + bob); ctx.lineTo(dxs + 13, dys - 34 + bob); ctx.closePath();
+              ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4; ctx.stroke();
+              ctx.beginPath(); ctx.arc(dxs, dys - 40 + bob, 17, 0, Math.PI * 2);
+              ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
+              ctx.fillText(gps.glyph, dxs, dys - 39 + bob);
+              ctx.font = 'bold 13px sans-serif'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
+              const pinTxt = gps.label + ' · ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
+              ctx.strokeText(pinTxt, dxs, dys - 66 + bob); ctx.fillStyle = '#ffffff'; ctx.fillText(pinTxt, dxs, dys - 66 + bob);
+            } else {
+              // edge arrow toward the next stretch of route
+              let nxt: [number, number] = [gps.x, gps.y];
+              for (const pt of route) { if (Math.hypot(pt[0] - heroG.x, pt[1] - heroG.y) > 26) { nxt = pt; break; } }
+              const [nxs, nys] = toScreen(nxt[0], nxt[1]);
+              const angE = Math.atan2(nys - h / 2, nxs - w / 2);
+              const ex = Math.max(42, Math.min(w - 42, w / 2 + Math.cos(angE) * (w / 2 - 42)));
+              const ey = Math.max(170, Math.min(h - 270, h / 2 + Math.sin(angE) * (h / 2 - 220)));
+              ctx.save(); ctx.translate(ex, ey); ctx.rotate(angE);
+              ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -13); ctx.lineTo(-6, 0); ctx.lineTo(-12, 13); ctx.closePath();
+              ctx.fillStyle = '#1e9bff'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.restore();
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 12px sans-serif';
+              ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
+              const eTxt = gps.label + ' ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
+              ctx.strokeText(eTxt, ex, ey + 26); ctx.fillStyle = '#ffffff'; ctx.fillText(eTxt, ex, ey + 26);
+            }
+            // GPS pill under the pause button
+            const pillTxt = '➤ GPS · ' + gps.label + ' · ' + (gps.dist >= 1000 ? (gps.dist / 1000).toFixed(1) + 'km' : Math.round(gps.dist) + 'm');
+            ctx.font = 'bold 14px sans-serif';
+            const pillW = ctx.measureText(pillTxt).width + 30;
+            ctx.beginPath(); ctx.roundRect(w / 2 - pillW / 2 - 26, 148, pillW, 30, 15);
+            ctx.fillStyle = 'rgba(8,28,66,0.88)'; ctx.fill(); ctx.strokeStyle = '#1e9bff'; ctx.lineWidth = 2.2; ctx.stroke();
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
+            ctx.fillText(pillTxt, w / 2 - 26, 164);
+          }
+        }
         // Crosswalk lines ON the street, under vehicles (vehicles go over them)
         if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
           for (const jn of intersectionsRef.current.list) {
@@ -10773,6 +11034,15 @@ export const StreetBoard: React.FC = () => {
             hctx.fillStyle = 'rgba(255,40,40,0.16)'; hctx.beginPath(); hctx.arc(hx2, hy2, wantedRef.current.hotR * scale, 0, Math.PI * 2); hctx.fill();
             hctx.strokeStyle = '#ff2e2e'; hctx.lineWidth = 3; hctx.beginPath(); hctx.arc(hx2, hy2, wantedRef.current.hotR * scale, 0, Math.PI * 2); hctx.stroke();
           }
+          // v492 GPS line + destination on the minimap
+          if (gpsRef.current.active && gpsRef.current.route.length > 1) {
+            hctx.beginPath();
+            gpsRef.current.route.forEach(([rx, ry]: [number, number], i: number) => { const hx3 = S / 2 + (rx - cx) * scale; const hy3 = S / 2 - (ry - cy) * scale; if (i === 0) hctx.moveTo(hx3, hy3); else hctx.lineTo(hx3, hy3); });
+            hctx.strokeStyle = '#1e9bff'; hctx.lineWidth = 5; hctx.lineJoin = 'round'; hctx.lineCap = 'round'; hctx.stroke();
+            const gx3 = S / 2 + (gpsRef.current.x - cx) * scale, gy3 = S / 2 - (gpsRef.current.y - cy) * scale;
+            hctx.beginPath(); hctx.arc(Math.max(10, Math.min(S - 10, gx3)), Math.max(10, Math.min(S - 10, gy3)), 9, 0, Math.PI * 2);
+            hctx.fillStyle = gpsRef.current.color; hctx.fill(); hctx.strokeStyle = '#ffffff'; hctx.lineWidth = 3; hctx.stroke();
+          }
           const vw = (w / pxPerM) * scale;
           const vh = (h / pxPerM) * scale;
           hctx.strokeStyle = '#c81e1e';
@@ -10801,12 +11071,48 @@ export const StreetBoard: React.FC = () => {
       // v277: tap the pause menu -- tab, row (tap again = select), X close
       const pzT = pauseRef.current;
       if (pzT.open) {
+        // v492 building icon tap (a real tap, not a map drag):
+        // nearest icon to the finger wins; zoom buttons win over it
+        const onBtn = pzT.rects.some((r: any) => (r.mapZoom || r.mapCenter) && e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h);
+        if (!onBtn && pzT.tab === 1) {
+          let bestIcon: any = null; let bestIconD = Infinity;
+          for (const r of pzT.rects) {
+            if (!r.mapIcon) continue;
+            if (e.clientX < r.x || e.clientX > r.x + r.w || e.clientY < r.y || e.clientY > r.y + r.h) continue;
+            const dd = Math.hypot(e.clientX - (r.x + r.w / 2), e.clientY - (r.y + r.h / 2));
+            if (dd < bestIconD) { bestIconD = dd; bestIcon = r; }
+          }
+          if (bestIcon) {
+            pzT.mapTap = { icon: bestIcon.mapIcon, x: e.clientX, y: e.clientY, at: performance.now() };
+            canvas.setPointerCapture(e.pointerId);
+            pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            return;
+          }
+        }
         for (const r of pzT.rects) {
           if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
             if (r.close) pzT.open = false;
             else if (r.tab !== undefined) { pzT.tab = r.tab; pzT.sel = 0; pzT.msg = ''; }
             else if (r.mapZoom) pzT.mapZoom = Math.max(0.35, Math.min(6, pzT.mapZoom * (r.mapZoom > 0 ? 1.45 : 1 / 1.45))); // v489 + / - zoom
             else if (r.mapCenter) { pzT.mapPanX = 0; pzT.mapPanY = 0; } // v489 back to YOU
+            else if (r.legend) { // v492 press legend type: show its closest buildings, framed with YOU
+              if (r.legend === 'YOU' || pzT.mapFilter === r.legend) { pzT.mapFilter = ''; pzT.mapPanX = 0; pzT.mapPanY = 0; pzT.mapZoom = 1; pzT.msg = ''; }
+              else {
+                pzT.mapFilter = r.legend;
+                if (r.nearest) {
+                  const heroL = heroRef.current;
+                  // frame YOU + the closest few of that type (the
+                  // next ones only if they are not way farther)
+                  const inc = (r.nearestList || [r.nearest]).filter((e2: any, i2: number) => i2 === 0 || e2.d <= Math.max(700, r.nearest.d * 1.9));
+                  let minX = heroL.x, maxX = heroL.x, minY = heroL.y, maxY = heroL.y;
+                  for (const e2 of inc) { minX = Math.min(minX, e2.g.x); maxX = Math.max(maxX, e2.g.x); minY = Math.min(minY, e2.g.y); maxY = Math.max(maxY, e2.g.y); }
+                  pzT.mapPanX = (minX + maxX) / 2 - heroL.x; pzT.mapPanY = (minY + maxY) / 2 - heroL.y;
+                  const needRange = Math.max((maxX - minX) * 1.45, (maxY - minY) * 1.2) + 320;
+                  pzT.mapZoom = Math.max(0.35, Math.min(3, 1700 / needRange));
+                  pzT.msg = r.legend + ' · CLOSEST ' + (r.nearest.d >= 1000 ? (r.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r.nearest.d) + 'm') + ' · TAP ITS ICON = GPS';
+                } else { pzT.mapPanX = 0; pzT.mapPanY = 0; pzT.msg = 'NO ' + r.legend + ' LOADED NEARBY'; }
+              }
+            }
             else if (r.mapDrag) { // v489 drag to pan, second finger pinches
               canvas.setPointerCapture(e.pointerId);
               pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -10845,6 +11151,7 @@ export const StreetBoard: React.FC = () => {
       if (!prev) return;
       const pzM = pauseRef.current;
       if (pzM.open) { // v489 pause map: drag pans, pinch zooms, world stays frozen
+        if (pzM.mapTap && Math.hypot(e.clientX - pzM.mapTap.x, e.clientY - pzM.mapTap.y) > 12) pzM.mapTap = null; // v492 drag, not an icon press
         const dxM = e.clientX - prev.x, dyM = e.clientY - prev.y;
         pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         if (pzM.tab === 1) {
@@ -10894,6 +11201,20 @@ export const StreetBoard: React.FC = () => {
     const onUp = (e: PointerEvent) => {
       pointers.delete(e.pointerId);
       pinchDist = 0;
+      const pzU = pauseRef.current;
+      if (pzU.open && pzU.mapTap) {
+        const tap = pzU.mapTap; pzU.mapTap = null;
+        if (e.type !== 'pointercancel' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= 14 && performance.now() - tap.at < 900) {
+          const gps = gpsRef.current;
+          if (gps.active && gps.label === tap.icon.label && Math.hypot(gps.x - tap.icon.x, gps.y - tap.icon.y) < 2) {
+            gps.active = false; gps.route = []; pzU.msg = 'GPS OFF'; // press the same icon again to cancel
+          } else {
+            setGps(tap.icon.label, tap.icon.glyph, tap.icon.color, tap.icon.x, tap.icon.y);
+            pzU.open = false; // GPS line pops up in the game
+            weaponRef.current.msg = 'GPS → ' + tap.icon.label; weaponRef.current.msgUntil = performance.now() + 3000;
+          }
+        }
+      }
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
@@ -11063,7 +11384,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.491
+        OpenStreetMap · BUILD v2026.12.26.492
       </div>
     </div>
   );
