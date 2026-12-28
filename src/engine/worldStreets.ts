@@ -18,8 +18,31 @@ export interface StreetLabel { name: string; x: number; y: number; angle: number
 export interface Building { polygon: number[][]; height: number; colour: string }
 export interface Terrain { polygon: number[][]; kind: string }
 export interface GasStation { x: number; y: number; name: string; r?: number }
-export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[]; policeStations: GasStation[]; prisons: GasStation[]; hospitals: GasStation[]; fireStations: GasStation[]; groceries: GasStation[]; pharmacies: GasStation[]; carLots: GasStation[]; malls: GasStation[]; motels: GasStation[]; hotels: GasStation[]; bars: GasStation[]; clubs: GasStation[]; airports: GasStation[]; schools: GasStation[]; colleges: GasStation[]; stadiums: GasStation[]; soccers: GasStation[]; arenas: GasStation[]; hockeys: GasStation[]; ballparks: GasStation[]; funParks: GasStation[]; libraries: GasStation[]; dollarStores: GasStation[]; banks: GasStation[]; casinos: GasStation[]; railroads: GasStation[]; subways: GasStation[]; trailerParks: GasStation[]; busStations: GasStation[]; busStops: GasStation[]; marinas: GasStation[]; militaryBases: GasStation[]; churches: GasStation[]; theaters: GasStation[]; zoos: GasStation[]; autoShops: GasStation[]; postOffices: GasStation[]; courthouses: GasStation[]; farms: GasStation[]; warehouses: GasStation[]; lighthouses: GasStation[]; subwayLines: number[][][]; railways: number[][][]; terrain: Terrain[] }
-const tileCache = new Map<string, WorldStreets>();
+export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roundabouts: Array<{x:number;y:number}>; buildings: Building[]; gasStations: GasStation[]; whackDonalds: GasStation[]; burgerQueens: GasStation[]; tacoHells: GasStation[]; dizzys: GasStation[]; pizzaFaces: GasStation[]; cfks: GasStation[]; diners: GasStation[]; gasEats: GasStation[]; policeStations: GasStation[]; prisons: GasStation[]; hospitals: GasStation[]; fireStations: GasStation[]; groceries: GasStation[]; pharmacies: GasStation[]; carLots: GasStation[]; malls: GasStation[]; motels: GasStation[]; hotels: GasStation[]; bars: GasStation[]; clubs: GasStation[]; airports: GasStation[]; schools: GasStation[]; colleges: GasStation[]; stadiums: GasStation[]; soccers: GasStation[]; arenas: GasStation[]; hockeys: GasStation[]; ballparks: GasStation[]; funParks: GasStation[]; libraries: GasStation[]; dollarStores: GasStation[]; banks: GasStation[]; casinos: GasStation[]; railroads: GasStation[]; subways: GasStation[]; trailerParks: GasStation[]; busStations: GasStation[]; busStops: GasStation[]; marinas: GasStation[]; militaryBases: GasStation[]; churches: GasStation[]; theaters: GasStation[]; zoos: GasStation[]; autoShops: GasStation[]; postOffices: GasStation[]; courthouses: GasStation[]; farms: GasStation[]; warehouses: GasStation[]; lighthouses: GasStation[]; subwayLines: number[][][]; railways: number[][][]; terrain: Terrain[]; tilesOk?: number }
+// v493: cached tile coordinates are meters from the origin they were
+// decoded against. The origin shifts as he walks (900m), so a cached
+// tile MUST be translated to the new origin or the whole street grid
+// jumps ~900m and things disappear/reappear. Store the decode origin
+// with each tile and translate a copy on reuse (copying also stops
+// the placed-building push-back in StreetBoard mutating the cache).
+const tileCache = new Map<string, { origin: LatLng; data: WorldStreets }>();
+const shiftWorld = (data: WorldStreets, dx: number, dy: number): WorldStreets => {
+  const shiftAny = (v: any): any => {
+    if (Array.isArray(v)) {
+      if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') return [v[0] + dx, v[1] + dy];
+      return v.map(shiftAny);
+    }
+    if (v && typeof v === 'object') {
+      const o: any = { ...v };
+      if (typeof o.x === 'number') o.x += dx;
+      if (typeof o.y === 'number') o.y += dy;
+      if (o.polygon) o.polygon = shiftAny(o.polygon);
+      return o;
+    }
+    return v;
+  };
+  return shiftAny(data) as WorldStreets;
+};
 
 async function getTemplate(): Promise<string> {
   if (tileTemplate) return tileTemplate;
@@ -86,12 +109,17 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
   const railways: number[][][] = [];
   const terrain: Terrain[] = [];
   const jobs: Promise<void>[] = [];
+  let tilesOk = 0; // v493: caller keeps the old world if a reload comes back incomplete
   for (let dy = -1; dy <= 1; dy++) {
     for (let dx = -1; dx <= 1; dx++) {
       const tx = center.x + dx;
       const ty = center.y + dy;
       const key = `${TILE_Z}/${tx}/${ty}`;
-      const cached = tileCache.get(key);
+      const hit = tileCache.get(key);
+      if (hit) tilesOk++;
+      const cached = hit ? shiftWorld(hit.data,
+        (hit.origin.lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180),
+        (hit.origin.lat - origin.lat) * 110540) : null;
       if (cached) {
         roads.push(...cached.roads);
         labels.push(...cached.labels);
@@ -892,7 +920,8 @@ if (poiLayer) {
               tileTrailer.push({ x: wx, y: wy, name: name || 'Trailer Park' });
             }
           }
-          tileCache.set(key, { roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner, gasEats: tileGasEat, policeStations: tilePolice, prisons: tilePrison, hospitals: tileHospital, fireStations: tileFire, groceries: tileGrocery, pharmacies: tilePharmacy, carLots: tileCarLot, malls: tileMall, motels: tileMotel, hotels: tileHotel, bars: tileBar, clubs: tileClub, airports: tileAirport, schools: tileSchool, colleges: tileCollege, stadiums: tileStadium, soccers: tileSoccer, arenas: tileArena, hockeys: tileHockey, ballparks: tileBallpark, funParks: tileFunPark, libraries: tileLibrary, dollarStores: tileDollar, banks: tileBank, casinos: tileCasino, railroads: tileRailroad, subways: tileSubway, trailerParks: tileTrailer, busStations: tileBus, busStops: tileBusStop, marinas: tileMarina, militaryBases: tileMilitary, churches: tileChurch, theaters: tileTheater, zoos: tileZoo, autoShops: tileAuto, postOffices: tilePost, courthouses: tileCourt, farms: tileFarm, warehouses: tileWare, lighthouses: tileLight, subwayLines: tileSubwayLines, railways: tileRailways, terrain: tileTerrain });
+          tilesOk++;
+          tileCache.set(key, { origin: { ...origin }, data: shiftWorld({ roads: tileRoads, labels: tileLabels, roundabouts: tileRoundabouts, buildings: tileBuildings, gasStations: tileGas, whackDonalds: tileWhack, burgerQueens: tileBurger, tacoHells: tileTaco, dizzys: tileDizzy, pizzaFaces: tilePizza, cfks: tileCfk, diners: tileDiner, gasEats: tileGasEat, policeStations: tilePolice, prisons: tilePrison, hospitals: tileHospital, fireStations: tileFire, groceries: tileGrocery, pharmacies: tilePharmacy, carLots: tileCarLot, malls: tileMall, motels: tileMotel, hotels: tileHotel, bars: tileBar, clubs: tileClub, airports: tileAirport, schools: tileSchool, colleges: tileCollege, stadiums: tileStadium, soccers: tileSoccer, arenas: tileArena, hockeys: tileHockey, ballparks: tileBallpark, funParks: tileFunPark, libraries: tileLibrary, dollarStores: tileDollar, banks: tileBank, casinos: tileCasino, railroads: tileRailroad, subways: tileSubway, trailerParks: tileTrailer, busStations: tileBus, busStops: tileBusStop, marinas: tileMarina, militaryBases: tileMilitary, churches: tileChurch, theaters: tileTheater, zoos: tileZoo, autoShops: tileAuto, postOffices: tilePost, courthouses: tileCourt, farms: tileFarm, warehouses: tileWare, lighthouses: tileLight, subwayLines: tileSubwayLines, railways: tileRailways, terrain: tileTerrain } as WorldStreets, 0, 0) });
           roads.push(...tileRoads);
           labels.push(...tileLabels);
           roundabouts.push(...tileRoundabouts);
@@ -1039,5 +1068,5 @@ if (poiLayer) {
     return inside;
   });
   const cleanRailways = railways.map((line) => line.filter(([x, y]) => !inPark(x, y))).filter((line) => line.length > 1);
-  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks: finalFunParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways: cleanRailways, terrain };
+  return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks: finalFunParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways: cleanRailways, terrain, tilesOk };
 }

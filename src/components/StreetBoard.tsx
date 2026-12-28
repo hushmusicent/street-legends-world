@@ -135,6 +135,19 @@ export const StreetBoard: React.FC = () => {
   // beside/behind the lined-up houses) so the parked-vehicle
   // spawner can put cars in them. kind: 'driveway' | 'lot'.
   const parkSpotsRef = useRef<Array<{ x: number; y: number; ang: number; kind: string; ex: number; ey: number }>>([]);
+  // v493 STOP DISAPPEAR/REAPPEAR (his order): houses/driveways/lots
+  // used to be re-decided every static bake from whichever roads were
+  // in the bake window, in road order -- walking changed the window,
+  // so a house that won its lot in one bake lost it in the next and
+  // vanished, then came back. Now once a house/driveway/lot is
+  // placed it is REMEMBERED in world coordinates and redrawn from
+  // the store every bake; new candidates must fit around what is
+  // already there. Pruned only >700m away (far off-screen).
+  const houseStoreRef = useRef<{ houses: Map<string, any>; drives: Map<string, any>; lots: Map<string, any> }>({ houses: new Map(), drives: new Map(), lots: new Map() });
+  // v493: same driveway/lot spot keeps the SAME car (kind+color)
+  // when he walks away and comes back, instead of a counter roll
+  // putting a different car there.
+  const spotCarRef = useRef<Map<string, { kind: string; color: string }>>(new Map());
   const gasRef = useRef<GasStation[]>([]);
   const whackRef = useRef<GasStation[]>([]);
   const burgerRef = useRef<GasStation[]>([]);
@@ -598,6 +611,21 @@ export const StreetBoard: React.FC = () => {
       }
       return img;
     };
+    // v493: decode every sprite in the background, a few at a time,
+    // so walking into a new kind/area does not pop it in late when
+    // its picture finishes decoding. Still lazy at first paint (no
+    // upfront 502-sprite decode / re-bake storm); the queue just
+    // works through the rest while he plays.
+    {
+      const queue = Object.keys(STREET_SPRITES as Record<string, string>);
+      let qi = 0;
+      const pump = () => {
+        const t0 = performance.now();
+        while (qi < queue.length && performance.now() - t0 < 6) { images.get(queue[qi]); qi++; }
+        if (qi < queue.length) setTimeout(pump, 120);
+      };
+      setTimeout(pump, 1500);
+    }
     const personSheet = (q: any) => images.get(q.officer ? 'officer-sheet' : q.kind === 13 ? 'dealer-sheet' : q.kind === 14 ? 'dealer2-sheet' : q.kind === 23 ? 'crim1-sheet' : q.kind === 24 ? 'crim2-sheet' : q.kind >= 25 && q.kind <= 27 ? `blood-${q.kind - 24}-sheet` : q.kind >= 28 && q.kind <= 30 ? `crip-${q.kind - 27}-sheet` : q.kind >= 31 && q.kind <= 33 ? `folk-${q.kind - 30}-sheet` : q.kind >= 34 && q.kind <= 36 ? `vice-${q.kind - 33}-sheet` : q.kind >= 37 && q.kind <= 39 ? `yakuza-${q.kind - 36}-sheet` : q.kind >= 40 && q.kind <= 42 ? `triad-${q.kind - 39}-sheet` : q.kind >= 43 && q.kind <= 45 ? `cartel-${q.kind - 42}-sheet` : q.kind >= 46 && q.kind <= 48 ? `mafia-${q.kind - 45}-sheet` : q.kind >= 49 && q.kind <= 51 ? `pcc-${q.kind - 48}-sheet` : q.kind >= 52 && q.kind <= 54 ? `comando-${q.kind - 51}-sheet` : q.kind >= 55 && q.kind <= 57 ? `numbers-${q.kind - 54}-sheet` : q.kind >= 58 && q.kind <= 60 ? `hardlivings-${q.kind - 57}-sheet` : q.kind >= 61 && q.kind <= 63 ? `mungiki-${q.kind - 60}-sheet` : q.kind >= 64 && q.kind <= 66 ? `blackaxe-${q.kind - 63}-sheet` : q.kind >= 67 && q.kind <= 69 ? `aiye-${q.kind - 66}-sheet` : q.kind >= 70 && q.kind <= 72 ? `mongrelmob-${q.kind - 69}-sheet` : q.kind >= 73 && q.kind <= 75 ? `blackpower-${q.kind - 72}-sheet` : q.kind >= 76 && q.kind <= 78 ? `comanchero-${q.kind - 75}-sheet` : q.kind >= 79 && q.kind <= 81 ? `hellsangels-${q.kind - 78}-sheet` : q.kind >= 82 && q.kind <= 84 ? `outlaws-${q.kind - 81}-sheet` : q.kind >= 85 && q.kind <= 87 ? `bandidos-${q.kind - 84}-sheet` : q.kind >= 88 && q.kind <= 90 ? `mongols-${q.kind - 87}-sheet` : q.kind >= 91 && q.kind <= 93 ? `vagos-${q.kind - 90}-sheet` : q.kind >= 94 && q.kind <= 96 ? `pagans-${q.kind - 93}-sheet` : q.kind >= 97 && q.kind <= 99 ? `sonsofsilence-${q.kind - 96}-sheet` : q.kind >= 100 && q.kind <= 102 ? `latindisciples-${q.kind - 99}-sheet` : q.kind >= 103 && q.kind <= 105 ? `rich${q.kind - 102}-sheet` : q.kind === 114 ? 'rich4-sheet' : q.kind === 115 ? 'rich5-sheet' : q.kind >= 106 && q.kind <= 149 ? ['blackciv1','blackciv2','whiteciv1','whiteciv2','hispanicciv1','hispanicciv2','asianciv1','asianciv2','rich4','rich5','business1','business2','street1','street2','beach1','beach2','beach3','beach4','hippie1','hippie2','hillbilly1','hillbilly2','farmer1','farmer2','jogger1','jogger2','backpacker1','backpacker2','army1','army2','marine1','marine2','navy1','navy2','airforce1','airforce2','coastguard1','coastguard2','special1','special2','mp1','mp2','miloff1','miloff2'][q.kind - 106] + '-sheet' : q.kind >= 19 ? `pro${q.kind - 18}-sheet` : q.kind >= 15 ? `bum${q.kind - 14}-sheet` : `civ${q.kind}-sheet`); // v364 shared sheet lookup (flattened body draws under vehicles)
     viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; // street fills the screen either way the phone/tablet turns
     // sideways (landscape) support: keep the same street size when rotated
@@ -692,7 +720,11 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain }) => { gotRoads = roads.length > 0; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain, tilesOk }) => { gotRoads = roads.length > 0 && (tilesOk ?? 9) >= 9;
+          // v493: a failed/partial tile reload must never blank the
+          // loaded world -- keep drawing what is already there and
+          // let the retry below fetch again.
+          if (!gotRoads && roadsRef.current.length > 0) return; // snap big places onto their real building footprint center (POI pin can sit in the parking lot)
           const bigBuildings = buildings.filter((b) => {
             const xs = b.polygon.map((q) => q[0]); const ys = b.polygon.map((q) => q[1]);
             return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) >= 900;
@@ -867,10 +899,11 @@ export const StreetBoard: React.FC = () => {
             fetching = false;
             if (gotRoads) {
               if (loadRef.current) loadRef.current.style.display = 'none';
-            } else if (roadsRef.current.length === 0) {
-              // tiles didn't come in (slow connection): say so and keep retrying
-              // instead of sitting on blank ground forever
-              if (loadRef.current) {
+            } else if (!gotRoads) {
+              // tiles didn't come in (slow connection): keep the
+              // current world on screen and keep retrying instead
+              // of sitting on blank ground forever
+              if (loadRef.current && roadsRef.current.length === 0) {
                 loadRef.current.style.display = 'block';
                 loadRef.current.textContent = 'STILL LOADING - RETRYING...';
               }
@@ -2232,7 +2265,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.492', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.493', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2770,9 +2803,43 @@ export const StreetBoard: React.FC = () => {
           if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
           { const gps = gpsRef.current; if (gps.active) { gps.x -= shiftX; gps.y -= shiftY; gps.fromX -= shiftX; gps.fromY -= shiftY; gps.route = gps.route.map(([rx, ry]: [number, number]) => [rx - shiftX, ry - shiftY]); } } // v492 GPS shifts with the world
           viewRef.current.cx = 0; viewRef.current.cy = 0;
-          // clear old-area data so car doesn't get stuck in old buildings
-          roadsRef.current = []; buildingsRef.current = [];
-          houseRectsRef.current = []; houseGridRef.current = new Map(); houseRectsSigRef.current = ''; bakeRef.current = null; pedGraphRef.current = null;
+          // v493 SEAMLESS ORIGIN SHIFT: the old code cleared every
+          // road/building/place here and waited for the reload, so
+          // the whole world disappeared and reappeared every 900m
+          // he walked. Now the loaded world is SHIFTED into the new
+          // origin coordinates and keeps drawing; loadRoads swaps in
+          // the fresh tiles when they arrive (cached tiles are
+          // translated in worldStreets, so they land in the same
+          // place -- no jump).
+          {
+            const shLine = (l: number[][]) => l.map(([x, y]) => [x - shiftX, y - shiftY]);
+            roadsRef.current = roadsRef.current.map(shLine);
+            railwaysRef.current = railwaysRef.current.map(shLine);
+            subwayLinesRef.current = subwayLinesRef.current.map(shLine);
+            labelsRef.current = labelsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
+            roundaboutsRef.current = roundaboutsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
+            buildingsRef.current = buildingsRef.current.map((b) => ({ ...b, polygon: shLine(b.polygon) }));
+            terrainRef.current = terrainRef.current.map((t) => ({ ...t, polygon: shLine(t.polygon) }));
+            for (const r of [gasRef, whackRef, burgerRef, tacoRef, dizzyRef, pizzaRef, cfkRef, dinerRef, gasEatRef, policeRef, prisonRef, hospitalRef, fireRef, groceryRef, pharmacyRef, carLotRef, mallRef, motelRef, hotelRef, barRef, clubRef, airportRef, schoolRef, collegeRef, stadiumRef, soccerRef, arenaRef, hockeyRef, ballparkRef, funParkRef, libraryRef, dollarRef, bankRef, casinoRef, railroadRef, subwayRef, trailerRef, busRef, busStopRef, marinaRef, militaryRef, churchRef, theaterRef, zooRef, autoRef, postRef, courtRef, farmRef, wareRef, lightRef] as Array<{ current: GasStation[] }>) {
+              r.current = r.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
+            }
+            houseRectsRef.current = houseRectsRef.current.map((r) => ({ ...r, x: r.x - shiftX, y: r.y - shiftY }));
+            houseGridRef.current = new Map(); houseRectsSigRef.current = '';
+            parkSpotsRef.current = parkSpotsRef.current.map((sp) => ({ ...sp, x: sp.x - shiftX, y: sp.y - shiftY, ex: sp.ex - shiftX, ey: sp.ey - shiftY }));
+            const hs = houseStoreRef.current;
+            const rekey = (m: Map<string, any>, fn: (v: any) => void) => {
+              const out = new Map<string, any>();
+              for (const v of m.values()) { fn(v); out.set(Math.round(v.x) + ',' + Math.round(v.y), v); }
+              return out;
+            };
+            hs.houses = rekey(hs.houses, (v) => { v.x -= shiftX; v.y -= shiftY; });
+            hs.drives = rekey(hs.drives, (v) => { v.x -= shiftX; v.y -= shiftY; v.ax -= shiftX; v.ay -= shiftY; v.spot.x -= shiftX; v.spot.y -= shiftY; v.spot.ex -= shiftX; v.spot.ey -= shiftY; });
+            hs.lots = rekey(hs.lots, (v) => { v.x -= shiftX; v.y -= shiftY; v.ax -= shiftX; v.ay -= shiftY; for (const sp of v.spots) { sp.x -= shiftX; sp.y -= shiftY; sp.ex -= shiftX; sp.ey -= shiftY; } });
+            const sc = new Map<string, { kind: string; color: string }>();
+            for (const [k, v] of spotCarRef.current) { const [kx, ky] = k.split(',').map(Number); sc.set(Math.round(kx - shiftX) + ',' + Math.round(ky - shiftY), v); }
+            spotCarRef.current = sc;
+            bakeRef.current = null; pedGraphRef.current = null;
+          }
           loadRoads();
         }
         const { cx, cy, tilePx } = viewRef.current;
@@ -3406,7 +3473,17 @@ export const StreetBoard: React.FC = () => {
         {
           const sq = images.get('house-square');
           if (sq && sq.complete) {
-            const fillPlaced: { x: number; y: number }[] = [];
+            // v493: remembered houses/driveways/lots (see houseStoreRef).
+            // Prune only far off-screen; seed suppression with what is
+            // already placed so new candidates fit around it and
+            // nothing already standing ever loses its lot.
+            const hStore = houseStoreRef.current;
+            for (const m of [hStore.houses, hStore.drives, hStore.lots]) {
+              for (const [k, v] of m) if (Math.hypot(v.x - drawCx, v.y - drawCy) > 700) m.delete(k);
+            }
+            const storedNear = [...hStore.houses.values()].filter((hh) => Math.abs(hh.x - drawCx) < viewHalfW + 60 && Math.abs(hh.y - drawCy) < viewHalfH + 60);
+            const drawnStore = new Set<string>();
+            const fillPlaced: { x: number; y: number }[] = storedNear.map((hh) => ({ x: hh.x, y: hh.y }));
             const businessLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current];
             const noFillKinds = new Set(['water', 'waterway', 'park', 'wood', 'pitch', 'cemetery', 'beach', 'sand', 'scrub', 'heath', 'wetland', 'glacier', 'ocean', 'lake', 'pond', 'river', 'theme_park', 'water_park']);
             const inNoFill = (x: number, y: number) => terrainRef.current.some((tr) => {
@@ -3519,6 +3596,19 @@ export const StreetBoard: React.FC = () => {
             };
             const tryHouse = (gx: number, gy: number): boolean => {
               if (Math.abs(gx - drawCx) > viewHalfW || Math.abs(gy - drawCy) > viewHalfH) return false;
+              // v493: this house already stands here -- draw the
+              // remembered one, never re-decide it away.
+              const already = storedNear.find((hh) => Math.hypot(hh.x - gx, hh.y - gy) < 3);
+              if (already) {
+                const ak = 'h:' + Math.round(already.x) + ',' + Math.round(already.y);
+                if (!drawnStore.has(ak)) {
+                  drawnStore.add(ak);
+                  drawnHouseRects.push({ x: already.x, y: already.y, half: 11 });
+                  const [ahx, ahy] = toScreen(already.x, already.y);
+                  drawBuilding3D(sq, ahx, ahy, 22 * pxPerM, 0.12, true);
+                }
+                return true;
+              }
               if (fillPlaced.some((q) => Math.abs(q.x - gx) < 23 && Math.abs(q.y - gy) < 23)) return false;
               if (housePlaced.some((q) => Math.abs(q.x - gx) < q.s / 2 + 12 && Math.abs(q.y - gy) < q.s / 2 + 12)) return false;
               if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - gx, g.y - gy) < 27))) return false;
@@ -3534,6 +3624,10 @@ export const StreetBoard: React.FC = () => {
               }
               if (driveCenters.some((q) => Math.hypot(q.x - gx, q.y - gy) < 17)) return false;
               fillPlaced.push({ x: gx, y: gy });
+              const hk = Math.round(gx) + ',' + Math.round(gy);
+              hStore.houses.set(hk, { x: gx, y: gy });
+              storedNear.push({ x: gx, y: gy });
+              drawnStore.add('h:' + hk);
               drawnHouseRects.push({ x: gx, y: gy, half: 11 });
               const [hx, hy] = toScreen(gx, gy);
               const unit = 22 * pxPerM;
@@ -3565,6 +3659,15 @@ export const StreetBoard: React.FC = () => {
                       const depthC = offset + 24;
                       const [cxL, cyL] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong, depthC);
                       if (Math.abs(cxL - drawCx) > viewHalfW || Math.abs(cyL - drawCy) > viewHalfH) continue;
+                      // v493: lot already placed here -- redraw it as-is
+                      const storedLot = [...hStore.lots.values()].find((r) => Math.hypot(r.x - cxL, r.y - cyL) < 46);
+                      if (storedLot) {
+                        const lk = 'l:' + Math.round(storedLot.x) + ',' + Math.round(storedLot.y);
+                        if (!drawnStore.has(lk)) { drawnStore.add(lk); drawLot(storedLot.ax, storedLot.ay, storedLot.ux, storedLot.uy, storedLot.nx, storedLot.ny, storedLot.side, storedLot.alongC, storedLot.depthC); }
+                        lotRects.push(storedLot);
+                        lots.push({ along: lotAlong, side });
+                        continue;
+                      }
                       if (streetDist(cxL, cyL) < 40) continue; // shallow block: no room behind the houses
                       let roomOk = true;
                       for (const [da, dd] of [[-19, -8.5], [19, -8.5], [-19, 8.5], [19, 8.5], [0, 8.5]] as const) {
@@ -3586,6 +3689,7 @@ export const StreetBoard: React.FC = () => {
                       lotRects.push({ ax, ay, ux, uy, nx, ny, side, alongC: lotAlong, depthC, halfAlong: 19, halfDepth: 8.5, cx: cxL, cy: cyL });
                       lots.push({ along: lotAlong, side });
                       drawLot(ax, ay, ux, uy, nx, ny, side, lotAlong, depthC);
+                      const lotSpotStart = parkSpots.length;
                       const [ex, ey] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong, 8.4);
                       for (let si = -5; si < 5; si++) {
                         for (const rowSide of [-1, 1]) {
@@ -3595,6 +3699,9 @@ export const StreetBoard: React.FC = () => {
                           parkSpots.push({ x: sx2, y: sy2, ang: faceAisle + (hash2(sx2, sy2) < 0.4 ? Math.PI : 0), kind: 'lot', ex, ey });
                         }
                       }
+                      const lotRec = { x: cxL, y: cyL, ax, ay, ux, uy, nx, ny, side, alongC: lotAlong, depthC, halfAlong: 19, halfDepth: 8.5, cx: cxL, cy: cyL, spots: parkSpots.slice(lotSpotStart) };
+                      hStore.lots.set(Math.round(cxL) + ',' + Math.round(cyL), lotRec);
+                      drawnStore.add('l:' + Math.round(cxL) + ',' + Math.round(cyL));
                     }
                   }
                 }
@@ -3614,6 +3721,15 @@ export const StreetBoard: React.FC = () => {
                     if (hash2(Math.round(gx) * 3.1, Math.round(gy) * 7.7) >= 0.34) continue;
                     if (lots.some((l) => l.side === side && Math.abs(l.along - dAlong) < 17)) continue;
                     const [dx, dy] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong, offset);
+                    // v493: driveway already placed here -- redraw as-is
+                    const storedDrive = [...hStore.drives.values()].find((r) => Math.hypot(r.x - dx, r.y - dy) < 10);
+                    if (storedDrive) {
+                      const dk = 'd:' + Math.round(storedDrive.x) + ',' + Math.round(storedDrive.y);
+                      if (!drawnStore.has(dk)) { drawnStore.add(dk); drawDriveway(storedDrive.ax, storedDrive.ay, storedDrive.ux, storedDrive.uy, storedDrive.nx, storedDrive.ny, storedDrive.side, storedDrive.aC, storedDrive.offset); }
+                      driveCenters.push({ x: storedDrive.x, y: storedDrive.y });
+                      skipSlot[side] = 1;
+                      continue;
+                    }
                     if (!clearOfStreets(dx, dy) || inNoFill(dx, dy)) continue;
                     if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - dx, g.y - dy) < 27))) continue;
                     if (housePlaced.some((q) => Math.hypot(q.x - dx, q.y - dy) < q.s / 2 + 14)) continue;
@@ -3623,7 +3739,10 @@ export const StreetBoard: React.FC = () => {
                     const [px3, py3] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, offset + 1);
                     const [ex, ey] = runPt(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, 8.4);
                     const faceStreet = Math.atan2(-ny * side, -nx * side);
-                    parkSpots.push({ x: px3, y: py3, ang: faceStreet + (hash2(dx, dy) < 0.5 ? 0 : Math.PI), kind: 'driveway', ex, ey });
+                    const driveSpot = { x: px3, y: py3, ang: faceStreet + (hash2(dx, dy) < 0.5 ? 0 : Math.PI), kind: 'driveway', ex, ey };
+                    parkSpots.push(driveSpot);
+                    hStore.drives.set(Math.round(dx) + ',' + Math.round(dy), { x: dx, y: dy, ax, ay, ux, uy, nx, ny, side, aC: dAlong - spacing * 0.26, offset, spot: driveSpot });
+                    drawnStore.add('d:' + Math.round(dx) + ',' + Math.round(dy));
                     skipSlot[side] = 1;
                   }
                 }
@@ -3646,7 +3765,34 @@ export const StreetBoard: React.FC = () => {
               }
               flush();
             }
-            parkSpotsRef.current = parkSpots; // v490 driveway/lot car spots for the spawner
+            // v493: redraw every remembered lot/driveway/house in the
+            // bake area even if this bake's road window did not
+            // generate it -- once standing, it stays standing.
+            for (const r of hStore.lots.values()) {
+              if (Math.abs(r.x - drawCx) > viewHalfW + 30 || Math.abs(r.y - drawCy) > viewHalfH + 30) continue;
+              const lk = 'l:' + Math.round(r.x) + ',' + Math.round(r.y);
+              if (!drawnStore.has(lk)) { drawnStore.add(lk); drawLot(r.ax, r.ay, r.ux, r.uy, r.nx, r.ny, r.side, r.alongC, r.depthC); }
+            }
+            for (const r of hStore.drives.values()) {
+              if (Math.abs(r.x - drawCx) > viewHalfW + 30 || Math.abs(r.y - drawCy) > viewHalfH + 30) continue;
+              const dk = 'd:' + Math.round(r.x) + ',' + Math.round(r.y);
+              if (!drawnStore.has(dk)) { drawnStore.add(dk); drawDriveway(r.ax, r.ay, r.ux, r.uy, r.nx, r.ny, r.side, r.aC, r.offset); }
+            }
+            for (const hh of storedNear) {
+              if (Math.abs(hh.x - drawCx) > viewHalfW || Math.abs(hh.y - drawCy) > viewHalfH) continue;
+              const hk2 = 'h:' + Math.round(hh.x) + ',' + Math.round(hh.y);
+              if (drawnStore.has(hk2)) continue;
+              drawnStore.add(hk2);
+              drawnHouseRects.push({ x: hh.x, y: hh.y, half: 11 });
+              const [hhx, hhy] = toScreen(hh.x, hh.y);
+              drawBuilding3D(sq, hhx, hhy, 22 * pxPerM, 0.12, true);
+            }
+            // car spots from the remembered driveways/lots (stable
+            // across bakes, not just this bake's strip)
+            const storeSpots: typeof parkSpots = [];
+            for (const r of hStore.drives.values()) if (Math.hypot(r.x - drawCx, r.y - drawCy) < 320) storeSpots.push(r.spot);
+            for (const r of hStore.lots.values()) if (Math.hypot(r.x - drawCx, r.y - drawCy) < 320) storeSpots.push(...r.spots);
+            parkSpotsRef.current = storeSpots.length ? storeSpots : parkSpots; // v490 driveway/lot car spots for the spawner
           }
         }
         // v270: mobile homes are houses too -- record their drawn
@@ -4334,9 +4480,15 @@ export const StreetBoard: React.FC = () => {
             // outside the visible rect (+14m) so vehicles never pop
             // in on screen; first fill (near-empty world) may use
             // in-view spots so streets start populated like GTA.
-            const vehFirstFill = trucks.filter((t: any) => !['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship','policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane'].includes(t.kind)).length < 4; // road vehicles only: aircraft/boats spawning first must not block the street first-fill
+            // v493: in-view first fill ONLY at load. The old code
+            // re-ran first fill whenever few cars were near and fell
+            // back to in-view spots when zoomed out -- cars popped in
+            // on screen while walking. Now: spawn off-screen or wait.
+            const vehRoadN = trucks.filter((t: any) => !['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship','policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane'].includes(t.kind)).length;
+            if (vehRoadN >= 4) (trucks as any)._vehEverFilled = true;
+            const vehFirstFill = vehRoadN < 4 && !(trucks as any)._vehEverFilled; // road vehicles only: aircraft/boats spawning first must not block the street first-fill
             const vehCand = vehFirstFill ? cand : cand.filter((c) => Math.abs(c.x - cx) > w / 2 / pxPerM + 14 || Math.abs(c.y - cy) > h / 2 / pxPerM + 14);
-            const vehUseCand = vehCand.length ? vehCand : cand.slice(-24); // zoomed far out: farthest spots only
+            const vehUseCand = vehCand; // v493 no in-view fallback: nothing pops in on screen
 
             // v484 GTA VEHICLE SPAWN LOGIC (his order, GTA spawn
             // screenshots): the old fixed rare-slot cycle + 22-way
@@ -4550,6 +4702,16 @@ export const StreetBoard: React.FC = () => {
                   (peopleRef.current as any[]).push(pas);
                 }
               }
+              // v493: same spot = same car when he comes back
+              {
+                const spotKey = Math.round(c.x) + ',' + Math.round(c.y);
+                const rememberedCar = spotCarRef.current.get(spotKey);
+                if (rememberedCar) { newTruck.kind = rememberedCar.kind; newTruck.color = rememberedCar.color; }
+                else {
+                  if (spotCarRef.current.size > 6000) { let drop = 2000; for (const k of spotCarRef.current.keys()) { spotCarRef.current.delete(k); if (--drop <= 0) break; } }
+                  spotCarRef.current.set(spotKey, { kind: newTruck.kind, color: newTruck.color });
+                }
+              }
               trucks.push(newTruck); vehAdded++;
             }
           }
@@ -4623,7 +4785,7 @@ export const StreetBoard: React.FC = () => {
               const v = traffic[i];
               const dHero = Math.hypot(v.x - heroP.x, v.y - heroP.y);
               const offScreen = Math.abs(v.x - cx) > w / 2 / pxPerM + 24 || Math.abs(v.y - cy) > h / 2 / pxPerM + 24;
-              if (v !== carRef.current && !v.stolen && !v.onFire && (dHero > 230 || (dHero > 165 && offScreen))) {
+              if (v !== carRef.current && !v.stolen && !v.onFire && (dHero > 300 || (dHero > 220 && offScreen))) { // v493 wider hysteresis: no vanish/reappear at the edge
                 const gone = [v.driver, v.passenger].filter(Boolean);
                 if (gone.length) peopleRef.current = (peopleRef.current as any[]).filter((q: any) => !gone.includes(q));
                 traffic.splice(i, 1);
@@ -4632,7 +4794,8 @@ export const StreetBoard: React.FC = () => {
             // spawn driving cars on road segments around the player
             if (traffic.length < 30 && graph.edges.length && tNow - ((traffic as any)._spawnAt || 0) > 400) {
               (traffic as any)._spawnAt = tNow;
-              const firstFill = traffic.length < 8; // streets start alive, like parked first fill
+              if (traffic.length >= 8) (traffic as any)._everFilled = true;
+              const firstFill = traffic.length < 8 && !(traffic as any)._everFilled; // v493 in-view fill only at load, never again while walking
               const TRAFFIC_KINDS: Array<[string, string[], number]> = [
                 ['compactsedan', ['red','blue','white','black','grey','silver'], 7], ['fullsizesedan', ['red','blue','white','black','grey','silver'], 6],
                 ['hatchback', ['red','blue','white','black','grey'], 5], ['wagon', ['red','blue','white','black','grey'], 3],
@@ -4775,7 +4938,8 @@ export const StreetBoard: React.FC = () => {
                 for (let st = 0; st <= steps; st++) {
                   const mx = ax + (bx - ax) * (st / steps), my = ay + (by - ay) * (st / steps);
                   const dHero = Math.hypot(mx - heroP.x, my - heroP.y);
-                  if (dHero < 20 || dHero > 55) continue;
+                  if (dHero < 30 || dHero > 150) continue; // v493 was 20-55m: boats popped in on screen
+                  if (Math.abs(mx - cx) <= w / 2 / pxPerM + 12 && Math.abs(my - cy) <= h / 2 / pxPerM + 12) continue; // spawn off-screen only
                   const nx2 = -(by - ay) / segLen, ny2 = (bx - ax) / segLen;
                   for (const side of [1, -1]) {
                     const cx2 = mx + nx2 * 3.6 * side, cy2 = my + ny2 * 3.6 * side;
@@ -4797,14 +4961,14 @@ export const StreetBoard: React.FC = () => {
                     else if (waterW >= 140 && wgeo.elong < 3) allowed = ['fishingboat','speedboat','pontoon','sailboat','rowboat','yacht']; // lake
                     else allowed = ['rowboat','fishingboat','pontoon']; // pond / small river
                     if (isPort && !allowed.includes('tugboat')) allowed = [...allowed, 'tugboat', 'cargoship']; // port
-                    if (!bestBoat || Math.abs(dHero - 32) < Math.abs(bestBoat.d - 32)) bestBoat = { x: cx2, y: cy2, ang: Math.atan2(by - ay, bx - ax), d: dHero, shoreX, shoreY, allowed };
+                    if (!bestBoat || Math.abs(dHero - 95) < Math.abs(bestBoat.d - 95)) bestBoat = { x: cx2, y: cy2, ang: Math.atan2(by - ay, bx - ax), d: dHero, shoreX, shoreY, allowed };
                   }
                 }
               }
             }
                         if (bestBoat) {
               const boatN = ((trucks as any)._boats = ((trucks as any)._boats || 0) + 1);
-              const boatKind = bestBoat.allowed[(boatN - 1) % bestBoat.allowed.length]; // v435 kind from this water's allowed list, cycles within it
+              const boatKind = bestBoat.allowed[Math.floor(Math.abs(Math.sin(bestBoat.x * 127.1 + bestBoat.y * 311.7)) * bestBoat.allowed.length) % bestBoat.allowed.length]; // v493 same shore = same boat kind (v435 allowed list for this water)
               const boat: any = { x: bestBoat.x, y: bestBoat.y, angle: bestBoat.ang, speed: 0, driving: false, kind: boatKind, color: boatKind === 'cargoship' ? ['red','blue','green','black','rust'][(boatN - 1) % 5] : boatKind === 'tugboat' ? ['red','blue','green','yellow','teal'][(boatN - 1) % 5] : boatKind === 'sailboat' ? ['blue','red','teal','black','gold'][(boatN - 1) % 5] : boatKind === 'yacht' ? ['blue','red','black','gold','teal'][(boatN - 1) % 5] : boatKind === 'pontoon' ? ['blue','red','green','black','white'][(boatN - 1) % 5] : boatKind === 'speedboat' ? ['red','blue','yellow','white','black'][(boatN - 1) % 5] : boatKind === 'fishingboat' ? ['blue','red','green','white','black'][(boatN - 1) % 5] : ['brown','green','blue','red','white'][(boatN - 1) % 5], health: boatKind === 'cargoship' ? 380 : boatKind === 'tugboat' ? 260 : boatKind === 'sailboat' ? 170 : boatKind === 'yacht' ? 220 : boatKind === 'pontoon' ? 150 : boatKind === 'speedboat' ? 130 : boatKind === 'fishingboat' ? 110 : 60, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, shoreX: bestBoat.shoreX, shoreY: bestBoat.shoreY };
               // v423: some boats have people in them -- 2 aboard, then 1,
               // then empty, on the benches. They get out to shore and flee
@@ -4911,6 +5075,7 @@ export const StreetBoard: React.FC = () => {
                     const cx3 = heroP.x + Math.cos(aa) * dist, cy3 = heroP.y + Math.sin(aa) * dist;
                     const dHome = Math.hypot(cx3 - home.x, cy3 - home.y);
                     if (dHome < 20 || dHome > spec.reach) continue; // on its own grounds, not on the building
+                    if (Math.abs(cx3 - cx) <= w / 2 / pxPerM + 14 && Math.abs(cy3 - cy) <= h / 2 / pxPerM + 14) continue; // v493 spawn off-screen only
                     if (inWater(cx3, cy3) || inAnyBuilding(cx3, cy3)) continue;
                     if (nearestRoadPt(cx3, cy3, roadsRef.current).d < (spec.reach > 500 ? 9 : 6)) continue; // not in the street (helipad-clear spot may sit by a parking-lot edge)
                     const c = spec.clear * 0.6;
@@ -4959,6 +5124,7 @@ export const StreetBoard: React.FC = () => {
                     const mx = ax + (bx - ax) * (st / steps), my = ay + (by - ay) * (st / steps);
                     const dHero = Math.hypot(mx - heroP.x, my - heroP.y);
                     if (dHero < 18 || dHero > 292) continue;
+                    if (Math.abs(mx - cx) <= w / 2 / pxPerM + 14 && Math.abs(my - cy) <= h / 2 / pxPerM + 14) continue; // v493 spawn off-screen only
                     const marina = (marinaRef.current as any[]).find((m: any) => Math.hypot(m.x - mx, m.y - my) < 300);
                     if (!marina) continue; // port water only
                     const nx2 = -(by - ay) / segLen, ny2 = (bx - ax) / segLen;
@@ -6311,7 +6477,10 @@ export const StreetBoard: React.FC = () => {
             for (let tries = 0; tries < 80 && people.filter((q) => q.act !== 'driverSit' && q.act !== 'passengerSit').length < wantPeople; tries++) {
               const pt = walkPoints[(tries * 41 + Math.floor(nowMs / 700)) % walkPoints.length];
               const dHero = Math.hypot(pt[0] - hero.x, pt[1] - hero.y);
-              if (dHero < 18 || dHero > 160) continue;
+              if (dHero < 18 || dHero > 190) continue;
+              // v493: people used to spawn 18m away, right on screen.
+              // Spawn off-screen only (first fill at load excepted).
+              if (people.length >= 6 && Math.abs(pt[0] - cx) <= w / 2 / pxPerM + 8 && Math.abs(pt[1] - cy) <= h / 2 / pxPerM + 8) continue;
               if (people.some((q) => Math.hypot(q.x - pt[0], q.y - pt[1]) < 16)) continue;
               const officer = people.filter((q) => q.officer).length < 20 && people.length % 5 < 2
                 && !people.some((q) => q.officer && Math.hypot(q.x - pt[0], q.y - pt[1]) < 55);
@@ -6368,6 +6537,7 @@ export const StreetBoard: React.FC = () => {
                 const pt = walkPoints[(tries * 53 + Math.floor(nowMs / 900)) % walkPoints.length];
                 const dHero = Math.hypot(pt[0] - hero.x, pt[1] - hero.y);
                 if (dHero < 45 || dHero > 150) continue;
+                if (Math.abs(pt[0] - cx) <= w / 2 / pxPerM + 8 && Math.abs(pt[1] - cy) <= h / 2 / pxPerM + 8) continue; // v493 off-screen only
                 if (!eligibleAt(pt)) continue;
                 // both criminals can live: separated territories
                 // (90m+ apart, opposite sides when second spawns),
@@ -6766,6 +6936,10 @@ export const StreetBoard: React.FC = () => {
                 for (const [px3, py3] of walkPoints) {
                   const dHero = Math.hypot(px3 - hero.x, py3 - hero.y);
                   if (dHero < 11 || dHero > maxHero) continue;
+                  // v493: gang members used to pop/teleport in on
+                  // screen in a 16-36m ring. Place them off-screen;
+                  // they walk in from there.
+                  if (Math.abs(px3 - hero.x) <= w / 2 / pxPerM + 6 && Math.abs(py3 - hero.y) <= h / 2 / pxPerM + 6) continue;
                   if (Math.hypot(px3 - cx, py3 - cy) > maxCenter) continue;
                   if (people.some((q) => !q.dead && Math.hypot(q.x - px3, q.y - py3) < minSep)) continue;
                   const score = Math.hypot(px3 - ix, py3 - iy);
@@ -11384,7 +11558,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.492
+        OpenStreetMap · BUILD v2026.12.26.493
       </div>
     </div>
   );
