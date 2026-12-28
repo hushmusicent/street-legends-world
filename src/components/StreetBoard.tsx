@@ -534,7 +534,7 @@ export const StreetBoard: React.FC = () => {
     gps.active = true; gps.label = label; gps.glyph = glyph; gps.color = color; gps.x = x; gps.y = y;
     computeGpsRoute();
   };
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, xTouch: false, circleBtnTouch: false, r3Touch: false, handbrake: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, crouch: false, camKey: false, hornKey: false, fireKey: false, aimKey: false, prevKey: false, nextKey: false, lookBehind: false, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
   // v280: REGULAR CAB SHORT BED pickup trucks parked on streets
   // around the player (blue/red/white/black). carRef = the vehicle
   // he is in / last used (sedan or a pickup); each vehicle carries
@@ -547,6 +547,199 @@ export const StreetBoard: React.FC = () => {
   const trafficRef = useRef<any[]>([]); // v489 ambient traffic driving the roads (right-hand lanes)
   if (!sedanRef.current) { sedanRef.current = carRef.current; (carFireRef as any).current = carRef.current; }
   const allVehicles = () => [sedanRef.current, ...pickupsRef.current, ...trafficRef.current].filter(Boolean); // v489 traffic cars enter/draw/collide like parked
+  // v497 NO STACKED CARS + CRASH DURABILITY (his order): every moving
+  // vehicle (traffic, police/wanted responders, fire truck, criminal
+  // driver, player) separates from every other vehicle body -- capsule
+  // bodies (segment + radius by kind), pushed apart by mass, never
+  // overlapping/stacking. Durability = the per-kind health each vehicle
+  // already spawns with (bicycle 50 ... sedan ~140 ... SUV/pickup ~170
+  // ... truck/bus ~210-260 ... SWAT/armored 340 ... APC 380 ... tank
+  // 600); crash damage scales with closing speed and relative strength
+  // (hitting a tank hurts the car far more than the tank), accumulates,
+  // smokes under 45% health, catches fire at 0, then blows up on the
+  // existing fire timer. Light taps do almost nothing.
+  const vehKindOf = (v: any): string => v.kind || (v.type === 'swat' ? 'swattruck' : v.type === 'tank' ? 'tank' : v.type === 'military' || v.type === 'military2' ? 'militarytruck' : v.type === 'heli' ? 'policehelicopter' : v.type === 'navy' ? 'tugboat' : v.type && (v.type.startsWith('boat') || v.type === 'coast') ? 'speedboat' : (copCarsRef.current as any[]).includes(v) ? 'policesedan' : v === fireTruckRef.current ? 'firetruck' : 'sedan');
+  const vehBody = (v: any) => { const k = vehKindOf(v);
+    if (k === 'cargoship') return { half: 11, r: 2.6 };
+    if (k === 'tugboat' || k === 'yacht') return { half: 5.6, r: 1.8 };
+    if (k.includes('boat') || k === 'pontoon' || k === 'sailboat') return { half: 4.4, r: 1.5 };
+    if (k.includes('helicopter') || k.includes('plane') || k === 'jet' || k === 'glider' || k === 'biplane' || k === 'cropduster' || k === 'fighterjet') return { half: 5.2, r: 1.7 };
+    if (k === 'citybus' || k === 'schoolbus' || k === 'semi') return { half: 6.0, r: 1.45 };
+    if (k === 'tank' || k === 'apc' || k === 'missilelauncher' || k === 'swattruck' || k === 'armoredtruck' || k === 'firetruck' || k === 'bulldozer' || k === 'excavator' || k === 'wheelloader' || k === 'steamroller') return { half: 4.5, r: 1.55 };
+    if (k === 'ambulance' || k.includes('truck') || k.includes('van') || k === 'rv' || k === 'flatbed' || k === 'limousine' || k === 'hearse' || k === 'cementmixer' || k === 'cranetruck' || k === 'backhoe' || k === 'telehandler') return { half: 4.5, r: 1.35 };
+    if (k.includes('suv') || k.includes('pickup') || k === 'humvee' || k === 'militaryjeep' || k === 'crossover' || k === 'minivan' || k === 'monstertruck' || k === 'mudtruck' || k === 'offroadtruck' || k === 'bajatruck' || k === 'rockcrawler') return { half: 3.9, r: 1.25 };
+    if (k.includes('motorcycle') || k === 'chopper' || k === 'sportbike' || k === 'dirtbike' || k === 'scooter' || k === 'moped' || k === 'bicycle' || k === 'touringbicycle' || k === 'trike') return { half: 1.8, r: 0.55 };
+    if (k === 'atv' || k === 'golfcart' || k === 'forklift' || k === 'dunebuggy' || k === 'sidebyside') return { half: 2.3, r: 0.95 };
+    return { half: 3.6, r: 1.15 }; };
+
+  // v499 NO CARS THROUGH HOUSES (his order): every ground vehicle
+  // body (capsule samples: front/rear/sides, semi trailer too) is
+  // tested against every drawn house rectangle + placed sprite
+  // building before it moves -- player, traffic, cop cars, wanted
+  // SWAT/military/tank, fire truck, ambulance, criminal driver.
+  // Before, only the player's center+front point checked, and the
+  // responders drove straight at their target through houses.
+  // A vehicle that STARTS overlapping (fire truck/ambulance spawn
+  // at their station/hospital, driveway car beside a house) may
+  // move only if it does not overlap MORE, so it can drive out
+  // but never deeper in.
+  const vehPointInBuilding = (x: number, y: number) => {
+    const cell = houseGridRef.current.get(Math.floor(x / 32) + ',' + Math.floor(y / 32));
+    if (cell) for (const r of cell) if (Math.abs(x - r.x) <= r.half + 0.35 && Math.abs(y - r.y) <= r.half + 0.35) return true;
+    const placedLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current];
+    let sig = 0; for (const l of placedLists) sig += l.length * 131 + (l[0] ? Math.round(l[0].x) : 0);
+    if ((vehPointInBuilding as any)._sig !== sig) {
+      (vehPointInBuilding as any)._sig = sig;
+      const grid = new Map<string, any[]>();
+      for (const list of placedLists) for (const g of list) {
+        const k = Math.floor(g.x / 32) + ',' + Math.floor(g.y / 32);
+        const arr = grid.get(k); if (arr) arr.push(g); else grid.set(k, [g]);
+      }
+      (vehPointInBuilding as any)._grid = grid;
+    }
+    const gx0 = Math.floor(x / 32), gy0 = Math.floor(y / 32);
+    for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) for (let gy = gy0 - 1; gy <= gy0 + 1; gy++) {
+      const c2 = (vehPointInBuilding as any)._grid.get(gx + ',' + gy);
+      if (c2) for (const g of c2) if (Math.abs(g.x - x) < 10.2 && g.y - y < 10.2 && g.y - y > -8.6) return true;
+    }
+    return false;
+  };
+  const vehHouseHits = (v: any, x: number = v.x, y: number = v.y, angle: number = v.angle || 0) => {
+    if ((v.alt || 0) > 2.5) return 0; // flying over a house is fine
+    const b = vehBody(v); const ext = Math.max(0, b.half - b.r);
+    const ca = Math.cos(angle), sa = Math.sin(angle);
+    let hits = 0;
+    for (const t of [-1, -0.5, 0, 0.5, 1]) for (const lat of [-0.85, 0, 0.85]) {
+      const px = x + ca * ext * t - sa * b.r * lat;
+      const py = y + sa * ext * t + ca * b.r * lat;
+      if (vehPointInBuilding(px, py)) hits++;
+    }
+    if (v.kind === 'semi' && v.trX !== undefined) { // trailer body too
+      const ta = v.trAngle || 0, tc = Math.cos(ta), ts = Math.sin(ta);
+      const tx0 = v.trX + (x - v.x), ty0 = v.trY + (y - v.y);
+      for (const t of [-1, 0, 1]) for (const lat of [-0.85, 0.85]) {
+        if (vehPointInBuilding(tx0 + tc * 4.6 * t - ts * 1.3 * lat, ty0 + ts * 4.6 * t + tc * 1.3 * lat)) hits++;
+      }
+    }
+    return hits;
+  };
+  const vehMoveOk = (v: any, nx: number, ny: number, angle: number = v.angle || 0) => {
+    const cur = vehHouseHits(v);
+    const dist = Math.hypot(nx - v.x, ny - v.y);
+    const steps = Math.max(1, Math.ceil(dist / 2)); // no tunneling at speed
+    for (let i = 1; i <= steps; i++) {
+      const hits = vehHouseHits(v, v.x + (nx - v.x) * i / steps, v.y + (ny - v.y) * i / steps, angle);
+      if (hits > cur) return false;
+    }
+    return true;
+  };
+  // Drive toward a target, steering around houses/buildings
+  // instead of through them. Returns true if it moved.
+  const steerVehMove = (v: any, tx: number, ty: number, step: number, extraBlocked?: (x: number, y: number) => boolean) => {
+    const dx = tx - v.x, dy = ty - v.y; const d = Math.hypot(dx, dy);
+    if (d < 0.01 || step <= 0) return false;
+    const base = Math.atan2(dy, dx);
+    let best: any = null;
+    for (const off of [0, 0.55, -0.55, 1.1, -1.1, 1.65, -1.65]) {
+      const ang = base + off;
+      const nx = v.x + Math.cos(ang) * Math.min(step, d + step * 0.5);
+      const ny = v.y + Math.sin(ang) * Math.min(step, d + step * 0.5);
+      if (extraBlocked && extraBlocked(nx, ny)) continue;
+      if (!vehMoveOk(v, nx, ny, ang)) continue;
+      const score = Math.hypot(tx - nx, ty - ny) + Math.abs(off) * 2.2;
+      if (!best || score < best.score) best = { nx, ny, ang, score };
+      if (off === 0) break; // straight line clear: take it
+    }
+    if (!best) return false;
+    v.x = best.nx; v.y = best.ny; v.angle = best.ang;
+    return true;
+  };
+  const vehMaxHealth = (v: any) => { if (!v.maxHealth) { const k = vehKindOf(v);
+      v.maxHealth = v.health && v.health > 20 ? v.health
+        : k === 'tank' ? 600 : k === 'apc' ? 380 : k === 'swattruck' || k === 'armoredtruck' ? 340
+        : k === 'firetruck' || k === 'hazmattruck' ? 320 : k === 'humvee' || k === 'militarytruck' ? 240
+        : k === 'policesedan' || k === 'policesuv' ? 175 : k.includes('boat') ? 170 : 140;
+      if (!v.health || v.health <= 20) v.health = v.maxHealth; }
+    return v.maxHealth; };
+  const applyCrashDamage = (v: any, dmg: number) => { if (!v || v.explodedAt || v.onFire || dmg <= 0) return;
+    vehMaxHealth(v); v.health -= dmg;
+    if (v.health <= 0) { v.health = 0; v.onFire = true; v.fireAt = performance.now(); } };
+  const crashBase = (closing: number) => closing <= 3.5 ? 0 : Math.pow(closing - 3, 1.35) * 2.2;
+  const resolveVehicleCollisions = () => {
+    const nowR = performance.now(); const heroR = heroRef.current;
+    const list: any[] = [...allVehicles(), ...(copCarsRef.current as any[]),
+      ...(wantedUnitsRef.current as any[]).filter((u: any) => u.type !== 'heli')];
+    if (fireTruckRef.current) list.push(fireTruckRef.current);
+    if (ambulanceRef.current) list.push(ambulanceRef.current); // v499 ambulance separates + house-checked like the rest
+    const near = list.filter((v: any) => v && Math.abs(v.x - heroR.x) < 175 && Math.abs(v.y - heroR.y) < 175 && (v.alt || 0) < 2.5);
+    // velocity from last resolve (cops/responders carry no speed field)
+    for (const v of near) { // resolver runs twice a frame: sample velocity over >=20ms windows only, else closing speed reads as noise
+      if (v._px === undefined) { v._vx = Math.cos(v.angle || 0) * (v.speed || 0); v._vy = Math.sin(v.angle || 0) * (v.speed || 0); }
+      else if (nowR - (v._pt || 0) >= 20) { const dtv = (nowR - v._pt) / 1000;
+        v._vx = Math.max(-42, Math.min(42, (v.x - v._px) / dtv));
+        v._vy = Math.max(-42, Math.min(42, (v.y - v._py) / dtv)); }
+      vehMaxHealth(v); }
+    const grid = new Map<string, any[]>();
+    for (const v of near) { const k = Math.floor(v.x / 18) + ',' + Math.floor(v.y / 18);
+      const arr = grid.get(k); if (arr) arr.push(v); else grid.set(k, [v]); }
+    const segPt = (v: any, b: any, t: number): [number, number] => { const ext = Math.max(0, b.half - b.r);
+      return [v.x + Math.cos(v.angle || 0) * ext * t, v.y + Math.sin(v.angle || 0) * ext * t]; };
+    for (let pass = 0; pass < 2; pass++) {
+      for (const a of near) {
+        const ba = vehBody(a); const gx = Math.floor(a.x / 18), gy = Math.floor(a.y / 18);
+        for (let cx2 = gx - 1; cx2 <= gx + 1; cx2++) for (let cy2 = gy - 1; cy2 <= gy + 1; cy2++) {
+          for (const b of grid.get(cx2 + ',' + cy2) ?? []) {
+            if (b === a || near.indexOf(b) <= near.indexOf(a)) continue;
+            const ka = vehKindOf(a), kb = vehKindOf(b);
+            const boatA = ka.includes('boat') || ka === 'pontoon' || ka === 'sailboat' || ka === 'tugboat' || ka === 'cargoship' || ka === 'yacht';
+            const boatB = kb.includes('boat') || kb === 'pontoon' || kb === 'sailboat' || kb === 'tugboat' || kb === 'cargoship' || kb === 'yacht';
+            if (boatA !== boatB) continue; // boats and road cars are different water/land
+            const bb = vehBody(b);
+            if (Math.abs(b.x - a.x) > ba.half + bb.half + 2 || Math.abs(b.y - a.y) > ba.half + bb.half + 2) continue;
+            // closest points between the two body capsules
+            let bestD = 1e9, pax = a.x, pay = a.y, pbx = b.x, pby = b.y;
+            for (const ta of [-1, -0.5, 0, 0.5, 1]) { const [ax2, ay2] = segPt(a, ba, ta);
+              for (const tb of [-1, -0.5, 0, 0.5, 1]) { const [bx2, by2] = segPt(b, bb, tb);
+                const dd = Math.hypot(bx2 - ax2, by2 - ay2);
+                if (dd < bestD) { bestD = dd; pax = ax2; pay = ay2; pbx = bx2; pby = by2; } } }
+            const minD = ba.r + bb.r;
+            if (bestD >= minD) continue;
+            let nx = pbx - pax, ny = pby - pay; const nl = Math.hypot(nx, ny);
+            if (nl < 0.01) { nx = b.x - a.x; ny = b.y - a.y; const l2 = Math.hypot(nx, ny) || 1; nx /= l2; ny /= l2; }
+            else { nx /= nl; ny /= nl; }
+            const overlap = minD - bestD + 0.04;
+            const massA = vehMaxHealth(a) * (a === carRef.current && a.driving ? 2 : Math.hypot(a._vx, a._vy) < 0.4 ? 3 : 1);
+            const massB = vehMaxHealth(b) * (b === carRef.current && b.driving ? 2 : Math.hypot(b._vx, b._vy) < 0.4 ? 3 : 1);
+            const shareA = massB / (massA + massB), shareB = massA / (massA + massB);
+            // v499 separation never shoves a vehicle into a house:
+            // the other vehicle takes the whole push, or neither moves
+            let sA = shareA, sB = shareB;
+            const aOk = vehMoveOk(a, a.x - nx * overlap * sA, a.y - ny * overlap * sA);
+            const bOk = vehMoveOk(b, b.x + nx * overlap * sB, b.y + ny * overlap * sB);
+            if (!aOk && bOk) { sA = 0; sB = 1; } else if (!bOk && aOk) { sB = 0; sA = 1; }
+            else if (!aOk && !bOk) { sA = 0; sB = 0; }
+            a.x -= nx * overlap * sA; a.y -= ny * overlap * sA;
+            b.x += nx * overlap * sB; b.y += ny * overlap * sB;
+            // crash damage once per impact, by closing speed + strength
+            const closing = -((b._vx - a._vx) * nx + (b._vy - a._vy) * ny);
+            if (pass === 0 && closing > 3.5 && nowR - (a._crashAt || 0) > 450 && nowR - (b._crashAt || 0) > 450) {
+              a._crashAt = nowR; b._crashAt = nowR;
+              const base = crashBase(closing);
+              applyCrashDamage(a, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(b) / vehMaxHealth(a)))));
+              applyCrashDamage(b, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(a) / vehMaxHealth(b)))));
+              if (typeof a.speed === 'number') a.speed *= 0.35;
+              if (typeof b.speed === 'number') b.speed *= 0.35;
+              a._holdUntil = nowR + 350; b._holdUntil = nowR + 350; // responders stop, queue, don't pile in
+            }
+          }
+        }
+      }
+    }
+    for (const v of near) { if (v._px === undefined || nowR - (v._pt || 0) >= 20) { v._px = v.x; v._py = v.y; v._pt = nowR; }
+      if (v === carRef.current && v.driving) { heroR.x = v.x; heroR.y = v.y; }
+      if (v.driver && (v.driver.act === 'drive' || v.driver.act === 'driverSit')) { v.driver.x = v.x; v.driver.y = v.y; }
+      if (v.passenger && v.passenger.act === 'passengerSit') { v.passenger.x = v.x; v.passenger.y = v.y; } }
+  };
   // v289 DOORS: door swings open on the side the person uses,
   // person steps in/out, door closes. 1400ms: open 0-500, step
   // 350-900, close 900-1400. side +1 = local +y side of sprite.
@@ -915,14 +1108,14 @@ export const StreetBoard: React.FC = () => {
       loadRoads();
       const keys = new Set<string>();
       const syncKeys = () => {
-        const inTank = carRef.current.driving && (carRef.current.kind === 'tank' || carRef.current.kind === 'missilelauncher'); // v352/v355 arrows aim the tank/missile target
+        const inTank = carRef.current.driving; // v495 arrows aim the vehicle target (tank/missile reticle + L1 shoot), WASD drives
         inputRef.current.x = (keys.has('d') || (!inTank && keys.has('arrowright')) ? 1 : 0) - (keys.has('a') || (!inTank && keys.has('arrowleft')) ? 1 : 0);
         inputRef.current.y = (keys.has('s') || (!inTank && keys.has('arrowdown')) ? 1 : 0) - (keys.has('w') || (!inTank && keys.has('arrowup')) ? 1 : 0);
         inputRef.current.kx = inTank ? (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0) : 0;
         inputRef.current.ky = inTank ? (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0) : 0;
-        inputRef.current.run = keys.has('shift'); inputRef.current.liftKey = (keys.has('shift') ? 1 : 0) - (keys.has('control') ? 1 : 0); // v447 heli lift keys
+        inputRef.current.run = keys.has('shift'); inputRef.current.liftKey = keys.has('shift') ? 1 : 0; // v495 GTA5: Shift = R3 run
       };
-      const cycleWeapon = () => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + 1) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
+      const cycleWeapon = (dir = 1) => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + dir + order.length) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
       const keyDown = (e: KeyboardEvent) => {
         const k = e.key.toLowerCase(); keys.add(k); syncKeys();
         if (e.repeat) return;
@@ -934,20 +1127,24 @@ export const StreetBoard: React.FC = () => {
         if (k === '5' && weaponRef.current.hasShotgun && weaponRef.current.shotgunAmmo + weaponRef.current.shotgunMag > 0) weaponRef.current.slot = 5;
         if (k === '6' && weaponRef.current.hasGrenade && weaponRef.current.grenadeAmmo + weaponRef.current.grenadeMag > 0) weaponRef.current.slot = 6;
         if (k === '7' && weaponRef.current.hasCarBomb && (weaponRef.current.carBombAmmo > 0 || weaponRef.current.carBombArmed)) weaponRef.current.slot = 7;
-        if (k === 'q') cycleWeapon();
-        if (k === ' ' || k === 'j') { e.preventDefault(); inputRef.current.r2 = true; inputRef.current.punchAt = performance.now(); }
+        if (k === 'q') inputRef.current.prevKey = true; if (k === 'e') inputRef.current.nextKey = true; // Q/E weapon prev/next (L1 wheel on pad/touch)
+        if (k === ' ') { e.preventDefault(); inputRef.current.xTouch = true; if (!carRef.current.driving) inputRef.current.jumpAt = performance.now(); } // v495 GTA5 Space = X jump / handbrake
+        if (k === 'control' || k === 'j') { inputRef.current.fireKey = true; inputRef.current.punchAt = performance.now(); } // Ctrl/J = R2 attack/fire
         if (k === 'r') inputRef.current.reloadAt = performance.now();
-        if (k === 'f') { inputRef.current.squareTouch = true; inputRef.current.square = true; } // F = Square aim
-        if (k === 'e') inputRef.current.l2Key = true; // E = hold L2 weapon wheel
+        if (k === 'f') inputRef.current.triangle = true; // GTA5 F = Triangle enter/exit
+        if (k === 'alt') { e.preventDefault(); inputRef.current.aimKey = true; } // Alt = L2 aim
+        if (k === 'v') inputRef.current.camKey = true; // V camera
+        if (k === 'l') inputRef.current.l1Touch = true; // L = L1 wheel / shoot in vehicle
         if (k === 'enter') inputRef.current.triangle = true; // Enter = Triangle (enter store / talk to clerk)
         if (k === 'escape' || k === 'p') inputRef.current.pauseKey = true; // Esc/P = pause menu (v277)
-        if (k === 'c') { inputRef.current.circleTouch = true; inputRef.current.circle = true; } // C = Circle (close shop window)
+        
         if (k === 'h') { const pl = playerRef.current; if (pl.hp < 100 && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < 100 && pl.food > 0) { pl.food--; pl.hp = Math.min(100, pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } } // H = use health pack / food
       };
-      const keyUp = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.delete(k); syncKeys(); if (k === ' ' || k === 'j') inputRef.current.r2 = false;
-        if (k === 'f') { inputRef.current.squareTouch = false; inputRef.current.square = false; }
-        if (k === 'e') inputRef.current.l2Key = false;
-        if (k === 'c') { inputRef.current.circleTouch = false; inputRef.current.circle = false; }
+      const keyUp = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.delete(k); syncKeys(); if (k === ' ') inputRef.current.xTouch = false;
+        if (k === 'control' || k === 'j') inputRef.current.fireKey = false;
+        if (k === 'alt') inputRef.current.aimKey = false;
+        if (k === 'l') inputRef.current.l1Touch = false;
+        if (k === 'f') inputRef.current.triangle = false; // v495 F releases, so Triangle can press again to get out
         if (k === 'enter') setTimeout(() => { inputRef.current.triangle = false; }, 220); }; // hold the tap a beat so a frame always sees it
       window.addEventListener('keydown', keyDown);
       window.addEventListener('keyup', keyUp);
@@ -1204,18 +1401,69 @@ export const StreetBoard: React.FC = () => {
           const rax = pad.axes[2] ?? 0; const ray = pad.axes[3] ?? 0; // R3 stick: tank target aim (v352)
           inputRef.current.rx = Math.hypot(rax, ray) > 0.18 ? rax : 0;
           inputRef.current.ry = Math.hypot(rax, ray) > 0.18 ? ray : 0;
-          if (pad.buttons[0]?.pressed) run = true; // X = run
-          if (pad.buttons[7]?.pressed && !inputRef.current.r2) inputRef.current.punchAt = performance.now(); // R2 = punch/shoot
-          inputRef.current.r2 = !!pad.buttons[7]?.pressed || inputRef.current.r2Touch;
-          inputRef.current.circle = !!pad.buttons[1]?.pressed || inputRef.current.circleTouch; // Circle = jump / brake
-          inputRef.current.square = !!pad.buttons[2]?.pressed || inputRef.current.squareTouch; // Square = reload / reverse
+          // v495 GTA5 CONTROLS (no crouch): X jump/handbrake, Square
+          // reload, Circle look back in vehicle, Triangle enter,
+          // R2 shoot/gas, L2 aim/brake, L1 wheel on foot / SHOOT in
+          // vehicle (right stick = target), R3 run.
+          const drv495 = carRef.current.driving;
+          const tank495 = drv495 && (carRef.current.kind === 'tank' || carRef.current.kind === 'missilelauncher');
+          const l1Now495 = !!pad.buttons[4]?.pressed || inputRef.current.l1Touch;
+          if ((!!pad.buttons[7]?.pressed || inputRef.current.r2Touch) && !drv495 && !inputRef.current.r2) inputRef.current.punchAt = performance.now(); // R2 attack edge (punch/melee)
+          if (l1Now495 && drv495 && !inputRef.current.r2) inputRef.current.punchAt = performance.now();
+          inputRef.current.r2 = drv495 ? l1Now495 : (!!pad.buttons[7]?.pressed || inputRef.current.r2Touch || inputRef.current.fireKey); // internal fire
+          inputRef.current.square = drv495 ? (l1Now495 && !tank495) : (!!pad.buttons[6]?.pressed || inputRef.current.l2Touch || inputRef.current.aimKey); // internal aim pop-up / L2 aim
+          inputRef.current.circle = drv495 && (!!pad.buttons[6]?.pressed || inputRef.current.l2Touch); // internal brake/reverse/down = L2
+          inputRef.current.cross = drv495 && (!!pad.buttons[7]?.pressed || inputRef.current.r2Touch); // internal gas/up = R2
+          inputRef.current.handbrake = drv495 && (!!pad.buttons[0]?.pressed || inputRef.current.xTouch); // X handbrake
+          if (!!pad.buttons[11]?.pressed || inputRef.current.r3Touch) run = true; // R3 run (hold)
+          inputRef.current.lookBehind = drv495 && (!!pad.buttons[1]?.pressed || inputRef.current.circleBtnTouch); // Circle look back
+          if (!!pad.buttons[2]?.pressed && !(draw as any)._sqWas495) inputRef.current.reloadAt = performance.now(); // Square reload
+          (draw as any)._sqWas495 = !!pad.buttons[2]?.pressed;
+          const xNow495 = !!pad.buttons[0]?.pressed || inputRef.current.xTouch;
+          if (xNow495 && !(draw as any)._xWas495 && !drv495) inputRef.current.jumpAt = performance.now(); // X jump
+          (draw as any)._xWas495 = xNow495;
         }
-        const swapPad = pads.some((pad) => pad?.buttons[4]?.pressed || pad?.buttons[5]?.pressed); // L1/R1 = switch weapon
-        if (swapPad && !(draw as any)._swapWas && !carRef.current.driving) cycleWeapon();
-        (draw as any)._swapWas = swapPad;
-        if (inputRef.current.circle && !inputRef.current.circleWas && !carRef.current.driving) inputRef.current.jumpAt = performance.now(); // Circle = jump
+        if (!pads.some(Boolean)) { const drv495b = carRef.current.driving; const tank495b = drv495b && (carRef.current.kind === 'tank' || carRef.current.kind === 'missilelauncher');
+          if (((inputRef.current.r2Touch && !drv495b) || (inputRef.current.l1Touch && drv495b)) && !inputRef.current.r2) inputRef.current.punchAt = performance.now();
+          inputRef.current.r2 = drv495b ? inputRef.current.l1Touch : (inputRef.current.r2Touch || inputRef.current.fireKey);
+          inputRef.current.square = drv495b ? (inputRef.current.l1Touch && !tank495b) : (inputRef.current.l2Touch || inputRef.current.aimKey);
+          inputRef.current.circle = drv495b && inputRef.current.l2Touch;
+          inputRef.current.cross = drv495b && inputRef.current.r2Touch;
+          inputRef.current.handbrake = drv495b && inputRef.current.xTouch;
+          if (inputRef.current.r3Touch) run = true;
+          inputRef.current.lookBehind = drv495b && inputRef.current.circleBtnTouch;
+          const xNow495b = inputRef.current.xTouch;
+          if (xNow495b && !(draw as any)._xWas495 && !drv495b) inputRef.current.jumpAt = performance.now();
+          (draw as any)._xWas495 = xNow495b; }
+        // v495 GTA5 L1 weapon wheel on foot: hold L1, right stick
+        // (or left stick / joystick) picks, release L1 to equip.
+        // Q/E still cycle on keyboard.
+        if (!carRef.current.driving) { if (inputRef.current.prevKey) cycleWeapon(-1); if (inputRef.current.nextKey) cycleWeapon(1); }
+        inputRef.current.prevKey = false; inputRef.current.nextKey = false;
+        {
+          const wp495 = weaponRef.current;
+          const l1Wheel = !carRef.current.driving && (pads.some((pad) => pad?.buttons[4]?.pressed) || inputRef.current.l1Touch);
+          if (l1Wheel && !wp495.wheelOpen) { wp495.wheelOpen = true; wp495.wheelSel = wp495.slot; }
+          if (wp495.wheelOpen && l1Wheel) {
+            const wx = Math.abs(inputRef.current.rx) > 0.25 ? inputRef.current.rx : ix;
+            const wy = Math.abs(inputRef.current.rx) > 0.25 || Math.abs(inputRef.current.ry) > 0.25 ? inputRef.current.ry : iy;
+            if (Math.hypot(wx, wy) > 0.35) {
+              let ang = Math.atan2(wy, wx) + Math.PI / 2; // 0 = up = slot 0
+              if (ang < 0) ang += Math.PI * 2;
+              wp495.wheelSel = Math.round(ang / (Math.PI * 2 / 8)) % 8;
+            }
+          }
+          if (wp495.wheelOpen && !l1Wheel) {
+            wp495.wheelOpen = false;
+            const owned495 = [true, wp495.hasPistol && wp495.pistolAmmo + wp495.mag > 0, wp495.hasMG && wp495.mgAmmo + wp495.mgMag > 0, wp495.hasFlame && wp495.flameFuel + wp495.flameTank > 0, wp495.hasRocket && wp495.rocketAmmo + wp495.rocketMag > 0, wp495.hasShotgun && wp495.shotgunAmmo + wp495.shotgunMag > 0, wp495.hasGrenade && wp495.grenadeAmmo + wp495.grenadeMag > 0, wp495.hasCarBomb && (wp495.carBombAmmo > 0 || wp495.carBombArmed)];
+            if (owned495[wp495.wheelSel]) { wp495.slot = wp495.wheelSel; wp495.reloading = false; }
+          }
+          inputRef.current.l2 = wp495.wheelOpen;
+        }
+        const l3Now = pads.some((pad) => pad?.buttons[10]?.pressed);
+        if (l3Now && !(draw as any)._l3Was && carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } // GTA5 L3 horn in vehicle, nothing on foot (no crouch)
+        (draw as any)._l3Was = l3Now;
         inputRef.current.circleWas = inputRef.current.circle;
-        if (inputRef.current.square && !inputRef.current.squareWas && !carRef.current.driving) inputRef.current.reloadAt = performance.now(); // Square = reload
         inputRef.current.squareWas = inputRef.current.square;
         // ---- v277 PAUSE MENU: inventory / map / achievement /
         // online / friends. Options/Start, Esc/P, touch PAUSE pill.
@@ -1302,7 +1550,7 @@ export const StreetBoard: React.FC = () => {
             // menu controls: stick/dpad/WASD/arrows, Triangle select, Circle back
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             const tri = inputRef.current.triangle || padBtn(3);
-            const circ = inputRef.current.circle;
+            const circ = pads.some((pad) => pad?.buttons[1]?.pressed) || inputRef.current.circleBtnTouch; // Circle back
             const sq = inputRef.current.square;
             if (left && !pz.leftWas) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
             if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
@@ -1339,7 +1587,7 @@ export const StreetBoard: React.FC = () => {
             pz.triWas = tri; pz.sqWas = sq;
             if (circ && !pz.circWas) {
               pz.open = false; pz.circWas = true;
-              inputRef.current.jumpAt = 0; inputRef.current.circle = false; inputRef.current.circleTouch = false;
+              inputRef.current.jumpAt = 0; inputRef.current.circle = false; inputRef.current.circleBtnTouch = false;
               raf = requestAnimationFrame(draw);
               return;
             }
@@ -1656,13 +1904,21 @@ export const StreetBoard: React.FC = () => {
             ctx.textAlign = 'center';
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
+            ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · R3 run', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
             ctx.fillText(pz.tab === 1 ? 'tap legend type · tap icon = GPS · drag map · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
           }
         }
-        // Square in car = aim: player pops up, stick/WASD aims
-        if (carRef.current.driving && inputRef.current.square && Math.hypot(ix, iy) > 0.3) inputRef.current.aimAngle = Math.atan2(-iy, ix);
+        // v495 L1 in vehicle = shoot: player pops up, RIGHT STICK
+        // controls the target (touch joystick aims if no right stick)
+        if (carRef.current.driving && inputRef.current.square) {
+          if (Math.hypot(inputRef.current.rx, inputRef.current.ry) > 0.25) inputRef.current.aimAngle = Math.atan2(-inputRef.current.ry, inputRef.current.rx);
+          else if (inputRef.current.kx || inputRef.current.ky) inputRef.current.aimAngle = Math.atan2(-inputRef.current.ky, inputRef.current.kx);
+          else if (Math.hypot(ix, iy) > 0.3) inputRef.current.aimAngle = Math.atan2(-iy, ix);
+        }
+        // v495 L2 aim on foot: right stick points him where he aims
+        if (!carRef.current.driving && inputRef.current.square && Math.hypot(inputRef.current.rx, inputRef.current.ry) > 0.25) heroRef.current.angle = Math.atan2(-inputRef.current.ry, inputRef.current.rx);
         // v352 TANK TARGET / v355 MISSILE TARGET: reticle shows on
         // entering, R3 stick points it (direction + push = distance),
         // arrow keys / canvas drag move it, turret/pod follow it.
@@ -1680,33 +1936,8 @@ export const StreetBoard: React.FC = () => {
             wpT2.tankTargetX = carT.x + (tdx / td) * cd; wpT2.tankTargetY = carT.y + (tdy / td) * cd;
           } else if (wpT2.tankTargetOn) wpT2.tankTargetOn = false;
         }
-        // L2 WEAPON WHEEL: hold L2 (touch pill / keyboard E),
-        // stick / joystick / WASD picks any of the 8 slots
-        // (Fist, Pistol, Machine Gun, Flamethrower, Rocket,
-        // Shotgun, Grenade, Car Bomb), release L2 to equip it. Weapons
-        // not picked up yet show dim and can't be equipped.
-        inputRef.current.l2 = pads.some((pad) => pad?.buttons[6]?.pressed) || inputRef.current.l2Touch || inputRef.current.l2Key;
-        {
-          const wpW = weaponRef.current;
-          const wheelOwned = (sl: number) => sl === 0 || (sl === 1 && wpW.hasPistol && wpW.pistolAmmo + wpW.mag > 0) || (sl === 2 && wpW.hasMG && wpW.mgAmmo + wpW.mgMag > 0) || (sl === 3 && wpW.hasFlame && wpW.flameFuel + wpW.flameTank > 0) || (sl === 4 && wpW.hasRocket && wpW.rocketAmmo + wpW.rocketMag > 0) || (sl === 5 && wpW.hasShotgun && wpW.shotgunAmmo + wpW.shotgunMag > 0) || (sl === 6 && wpW.hasGrenade && wpW.grenadeAmmo + wpW.grenadeMag > 0) || (sl === 7 && wpW.hasCarBomb && (wpW.carBombAmmo > 0 || wpW.carBombArmed)); // slot 0 always owned: fist or melee
-          if (inputRef.current.l2 && !wpW.wheelOpen) { wpW.wheelOpen = true; wpW.wheelSel = wpW.slot; }
-          if (wpW.wheelOpen) {
-            if (Math.hypot(ix, iy) > 0.35) {
-              const stepA = Math.PI * 2 / 8;
-              let sel = Math.round((Math.atan2(iy, ix) + Math.PI / 2) / stepA) % 8;
-              if (sel < 0) sel += 8;
-              wpW.wheelSel = sel;
-            }
-            ix = 0; iy = 0; run = false; // stick picks, hero stands still
-            inputRef.current.r2 = false; // no shooting while picking
-            if (!inputRef.current.l2) {
-              wpW.wheelOpen = false;
-              if (wheelOwned(wpW.wheelSel)) { wpW.slot = wpW.wheelSel; wpW.reloading = false; }
-              else { wpW.msg = 'NOT PICKED UP YET'; wpW.msgUntil = performance.now() + 1800; }
-            }
-          }
-        }
-        const r3 = pads.some((pad) => pad?.buttons[11]?.pressed); // R3 zoom steps
+        // v495 L1 wheel handled above
+        const r3 = pads.some((pad) => pad?.buttons[8]?.pressed) || inputRef.current.camKey; inputRef.current.camKey = false; // Select/V camera (R3 = run)
         if (r3 && !(draw as any)._r3Was) {
           const step = (((draw as any)._zoomStep ?? 0) + 1) % 4;
           (draw as any)._zoomStep = step;
@@ -1871,10 +2102,10 @@ export const StreetBoard: React.FC = () => {
           }
           const nearCounter = ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8;
           const triEdge = crossNow && !ind.crossWas;
-          const circEdge = inputRef.current.circle && !ind.shopCircleWas;
-          const sqEdge = inputRef.current.square && !ind.shopSquareWas;
-          ind.shopCircleWas = inputRef.current.circle;
-          ind.shopSquareWas = inputRef.current.square;
+          const circEdge = inputRef.current.r2 && !ind.shopCircleWas;
+          const sqEdge = inputRef.current.circle && !ind.shopSquareWas;
+          ind.shopCircleWas = inputRef.current.r2;
+          ind.shopSquareWas = inputRef.current.circle;
           if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
             shopSay(ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
@@ -2265,7 +2496,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.493', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.500', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2356,7 +2587,7 @@ export const StreetBoard: React.FC = () => {
           const near = !car.driving && !!nearV;
           const storeNear = !car.driving ? findStore() : null;
           promptRef.current.style.display = near || car.driving || storeNear ? 'block' : 'none';
-          promptRef.current.textContent = car.driving ? ((car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane' ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R1 UP · L1 DOWN · ○ BRAKE' : '△ OUT · PUSH + R1 UP') : (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R1 UP · L1 DOWN · ○ BRAKE' : '△ OUT · R1 UP · ○ BRAKE') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'trike' ||  car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R1 GAS · ○ BRAKE · L1 REV · □ AIM' : car.kind === 'rowboat' ? '△ OUT · R1 ROW · ○ STOP · L1 BACK · □ AIM' : car.kind === 'sailboat' ? '△ OUT · R1 SAIL · ○ STOP · L1 BACK · □ AIM' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R1 GAS · ○ STOP · L1 REV · □ AIM' : car.kind === 'tank' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 CANNON · □ GUN' : car.kind === 'missilelauncher' ? '△ OUT · R1 GAS · L1 REV · R3 TARGET · R2 MISSILE' : '△ OUT · R1 GAS · ○ BRAKE · L1 REV · □ AIM')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'trike' ||  nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'biplane' ? '△ ENTER BIPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'glider' ? '△ ENTER GLIDER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cropduster' ? '△ ENTER CROP DUSTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fighterjet' ? '△ ENTER FIGHTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoplane' ? '△ ENTER CARGO PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'jet' ? '△ ENTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'seaplane' ? '△ ENTER SEAPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'smallplane' ? '△ ENTER SMALL PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'trike' ? '△ RIDE TRIKE' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
+          promptRef.current.textContent = car.driving ? ((car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane' ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · PUSH + R2 UP') : (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · R2 UP · L2 DOWN') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'trike' ||  car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT' : car.kind === 'rowboat' ? '△ OUT · R2 ROW · L2 BACK · L1 SHOOT' : car.kind === 'sailboat' ? '△ OUT · R2 SAIL · L2 BACK · L1 SHOOT' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R2 GAS · L2 REV · L1 SHOOT' : car.kind === 'tank' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 CANNON' : car.kind === 'missilelauncher' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 MISSILE' : '△ OUT · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'trike' ||  nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'biplane' ? '△ ENTER BIPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'glider' ? '△ ENTER GLIDER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cropduster' ? '△ ENTER CROP DUSTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fighterjet' ? '△ ENTER FIGHTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoplane' ? '△ ENTER CARGO PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'jet' ? '△ ENTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'seaplane' ? '△ ENTER SEAPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'smallplane' ? '△ ENTER SMALL PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'trike' ? '△ RIDE TRIKE' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
           if (sirenRef.current) { const lv = wantedRef.current.level; sirenRef.current.style.display = lv > 0 ? 'flex' : 'none'; [...sirenRef.current.children].forEach((el: any, i: number) => { el.style.opacity = i < lv ? '1' : '0.18'; el.style.filter = i < lv ? (Math.floor(performance.now() / 280) % 2 ? 'drop-shadow(0 0 6px rgba(255,40,40,0.95))' : 'drop-shadow(0 0 6px rgba(40,90,255,0.95))') : 'grayscale(1)'; }); }
           if (vehNameRef.current) { const vn = vehNameRef.current; const vnAge = car.driving && car.vehNameAt ? performance.now() - car.vehNameAt : 99999; if (car.driving && vnAge < 10000) { const st = vehicleNameStyle(car.kind); const nm = vehicleName(car.kind); if (vn.textContent !== nm) vn.textContent = nm; vn.style.display = 'block'; vn.style.opacity = String(vnAge < 300 ? vnAge / 300 : vnAge > 8500 ? Math.max(0, 1 - (vnAge - 8500) / 1500) : 1); vn.style.fontFamily = st.fontFamily; vn.style.color = st.color; vn.style.letterSpacing = st.letterSpacing; vn.style.fontSize = st.fontSize; vn.style.fontStyle = st.fontStyle || 'normal'; vn.style.fontWeight = st.fontWeight || '400'; vn.style.textTransform = st.textTransform || 'uppercase'; } else vn.style.display = 'none'; } // v466 name shows 10s then fades, does not stay
         }
@@ -2437,42 +2668,68 @@ export const StreetBoard: React.FC = () => {
         // RULE: car and hero can't go through buildings — only over them
         // (flying/jumping later). Footprint buildings + every placed sprite
         // building block movement.
-        const inAnyBuilding = (x: number, y: number) => {
-          if (inHouse(x, y, 0.8)) return true; // drawn house sprites are solid too (v270)
-          for (const b of buildingsRef.current) {
-            const poly = b.polygon;
-            let inside = false;
-            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-              const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
-              if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-            }
-            if (inside) return true;
+        // v496 ACTION SPEED: bbox+centroid cached on each polygon.
+        // Before, every person every frame re-scanned every building
+        // polygon (recomputing its centroid with reduce) and every
+        // road segment -- action scenes crawled in slow motion.
+        const polyBox = (poly: number[][]) => {
+          let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sx = 0, sy = 0;
+          for (const q of poly) { if (q[0] < x0) x0 = q[0]; if (q[0] > x1) x1 = q[0]; if (q[1] < y0) y0 = q[1]; if (q[1] > y1) y1 = q[1]; sx += q[0]; sy += q[1]; }
+          return { x0, y0, x1, y1, cx: sx / poly.length, cy: sy / poly.length };
+        };
+        const inPolyBoxed = (tt: any, x: number, y: number) => {
+          const poly = tt.polygon; if (!poly || poly.length < 3) return false;
+          const bb = tt._bb || (tt._bb = polyBox(poly));
+          if (x < bb.x0 || x > bb.x1 || y < bb.y0 || y > bb.y1) return false;
+          let ins = false;
+          for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
+            const [xi, yi] = poly[a]; const [xj, yj] = poly[b];
+            if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
           }
-          for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
-            for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 13) return true;
+          return ins;
+        };
+        const inAnyBuilding = (x: number, y: number) => {
+          if (inHouse(x, y, 0.35)) return true; // drawn house sprites are solid too (v270)
+          // v498 NO INVISIBLE WALLS (his order): plain map building
+          // footprints are NOT drawn (erased houses / plain buildings
+          // off in drawStatic), so they must never block walking,
+          // driving, bullets or landing. Only buildings you can SEE
+          // collide: drawn house rects above + placed sprite
+          // buildings below.
+          // v496 placed buildings in a 32m grid, rebuilt only when
+          // the lists change -- was 27 full list scans per person
+          // per frame
+          const placedLists = [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current];
+          let sig = 0; for (const l of placedLists) sig += l.length * 131 + (l[0] ? Math.round(l[0].x) : 0);
+          if ((inAnyBuilding as any)._sig !== sig) {
+            (inAnyBuilding as any)._sig = sig;
+            const grid = new Map<string, any[]>();
+            for (const list of placedLists) for (const g of list) {
+              const k = Math.floor(g.x / 32) + ',' + Math.floor(g.y / 32);
+              const arr = grid.get(k); if (arr) arr.push(g); else grid.set(k, [g]);
+            }
+            (inAnyBuilding as any)._grid = grid;
+          }
+          const gx0 = Math.floor(x / 32), gy0 = Math.floor(y / 32);
+          for (let gx = gx0 - 1; gx <= gx0 + 1; gx++) for (let gy = gy0 - 1; gy <= gy0 + 1; gy++) {
+            const cell = (inAnyBuilding as any)._grid.get(gx + ',' + gy);
+            if (cell) for (const g of cell) if (Math.abs(g.x - x) < 10.2 && g.y - y < 10.2 && g.y - y > -8.6) return true; // v494 tight to visible building front
           }
           return false;
         };
-        const rawInWater = (x: number, y: number) => terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (() => { let ins = false; const poly = tt.polygon; for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) { const [xi, yi] = poly[a]; const [xj, yj] = poly[b]; if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins; } return ins; })());
+        const rawInWater = (x: number, y: number) => terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && inPolyBoxed(tt, x, y));
         const inWater = (x: number, y: number) => {
+          if (!rawInWater(x, y)) return false; // v496: land is the common case, no road scan
           const nearRoad = roadsRef.current.some((line) => {
             for (let i = 0; i < line.length - 1; i++) {
               const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
               const dx = x2 - x1; const dy = y2 - y1; const len2 = dx * dx + dy * dy || 1;
               const tt = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / len2));
-              if (Math.hypot(x - (x1 + dx * tt), y - (y1 + dy * tt)) < 12) return true;
+              if (Math.hypot(x - (x1 + dx * tt), y - (y1 + dy * tt)) < 19) return true; // v497 street+curb+sidewalk (17m bed) always walkable, even where a water polygon laps the road
             }
             return false;
           });
-          if (nearRoad) return false; // bridge over water is fine
-          return terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (() => {
-            let ins = false; const poly = tt.polygon;
-            for (let a = 0, b = poly.length - 1; a < poly.length; b = a++) {
-              const [xi, yi] = poly[a]; const [xj, yj] = poly[b];
-              if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) ins = !ins;
-            }
-            return ins;
-          })());
+          return !nearRoad; // bridge over water is fine
         };
         // v452 AIR VEHICLE SURFACES: a helicopter lands ON things --
         // house roofs, building roofs (real OSM height), vehicle roofs --
@@ -2487,14 +2744,8 @@ export const StreetBoard: React.FC = () => {
         const surfaceAt = (x: number, y: number, ignore?: any): { h: number; kind: string; veh: any } => {
           let best: { h: number; kind: string; veh: any } = { h: 0, kind: 'ground', veh: null };
           if (houseRectAt(x, y, -0.4)) best = { h: 7, kind: 'house', veh: null }; // house roof
-          for (const b of buildingsRef.current) {
-            const poly = b.polygon; let inside = false;
-            for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-              const [xi, yi] = poly[i]; const [xj, yj] = poly[j];
-              if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-            }
-            if (inside) { const bh = Math.max(5, Math.min(52, b.height || 9)); if (bh > best.h) best = { h: bh, kind: 'building', veh: null }; }
-          }
+          // v498: no invisible footprint roofs either -- erased map
+          // buildings are not a floor/wall for aircraft.
           for (const list of [gasRef.current, whackRef.current, burgerRef.current, tacoRef.current, dizzyRef.current, pizzaRef.current, cfkRef.current, dinerRef.current, gasEatRef.current, policeRef.current, prisonRef.current, hospitalRef.current, fireRef.current, groceryRef.current, pharmacyRef.current, carLotRef.current, mallRef.current, motelRef.current, hotelRef.current, barRef.current, clubRef.current, airportRef.current, schoolRef.current, collegeRef.current, stadiumRef.current, funParkRef.current, libraryRef.current, dollarRef.current, bankRef.current]) {
             for (const g of list) if (Math.hypot(g.x - x, g.y - y) < 10.5 && 8.5 > best.h) best = { h: 8.5, kind: 'building', veh: null }; // placed building roof
           }
@@ -2516,12 +2767,13 @@ export const StreetBoard: React.FC = () => {
           return best;
         };
         if (car.driving) {
-          const aiming = inputRef.current.square; // Square = aim, stick aims not steers
-          let gas = aiming ? 0 : -iy; // keyboard/joystick W-S
-          if (inputRef.current.cross || inputRef.current.r1Touch || pads.some((pad) => pad?.buttons[5]?.pressed)) gas = 1; // R1 = gas
-          if (inputRef.current.l1Touch || pads.some((pad) => pad?.buttons[4]?.pressed)) gas = -1; // L1 = reverse
-          const brake = inputRef.current.circle || doorAge(car) < 1400; // Circle = brake; v289 no driving with door open
-          const steer = aiming ? 0 : ix;
+          const aiming = inputRef.current.square; // v495 L1 shoot in vehicle, right stick aims, left stick still steers
+          let gas = -iy; // keyboard/joystick W-S
+          if (inputRef.current.cross) gas = 1; // GTA5 R2 = gas
+          if (inputRef.current.circle) gas = -1; // GTA5 L2 = brake/reverse
+          const handbrake = inputRef.current.handbrake; // GTA5 X = handbrake
+          const brake = inputRef.current.circle || handbrake || doorAge(car) < 1400;
+          const steer = ix; // v495 steering stays live while L1 shooting (right stick aims)
           if (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') {
             // v447-v452 HELICOPTER flight: R1 up / L1 down (Shift/Ctrl),
             // stick/WASD flies + turns, Circle brakes to a hover.
@@ -2531,9 +2783,8 @@ export const StreetBoard: React.FC = () => {
             // blocked + damage. Fast touchdown = crash + explode.
             car.alt = car.alt || 0; car.vs = car.vs || 0;
             const liftIn = Math.max(-1, Math.min(1,
-              (inputRef.current.r1Touch || pads.some((pad) => pad?.buttons[5]?.pressed) ? 1 : 0)
-              - (inputRef.current.l1Touch || pads.some((pad) => pad?.buttons[4]?.pressed) ? 1 : 0)
-              + (inputRef.current.liftKey || 0)));
+              (inputRef.current.cross ? 1 : 0) // GTA5 R2 up/throttle
+              - (inputRef.current.circle ? 1 : 0))); // GTA5 L2 down/brake
             const surfHere = surfaceAt(car.x, car.y, car);
             car.surfaceAlt = surfHere.h;
             const clearance = car.alt - surfHere.h;
@@ -2710,17 +2961,31 @@ export const StreetBoard: React.FC = () => {
             || (copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - x, v.y - y) < 5.6);
           const crashSpeed = Math.abs(car.speed);
           const waterBlocked = isBoat ? !(rawInWater(nx, ny) && rawInWater(fx, fy)) : (inWater(nx, ny) || inWater(fx, fy)); // v422 rowboat water-only, land blocks it
-          const blocked = waterBlocked || inAnyBuilding(nx, ny) || inAnyBuilding(fx, fy) || hitVehicle(nx, ny) || hitVehicle(fx, fy);
+          const houseBlocked = !vehMoveOk(car, nx, ny); // v499 whole body (front/rear/sides/trailer), reversing too -- never through a house
+          const blocked = waterBlocked || houseBlocked || hitVehicle(nx, ny) || hitVehicle(fx, fy);
           // v316 crashing into the police is a violation too
           if (blocked && crashSpeed > 4 && (copCarsRef.current as any[]).some((c: any) => Math.hypot(c.x - nx, c.y - ny) < 8.5 || Math.hypot(c.x - fx, c.y - fy) < 8.5)) reportCrime('player', hero.x, hero.y, 'crash-police');
-          if (blocked && crashSpeed > 12) {
-            carFireRef.current.health -= (crashSpeed - 10) * 2.2;
-            if (carFireRef.current.health <= 0 && !carFireRef.current.onFire && !carFireRef.current.explodedAt) { carFireRef.current.onFire = true; carFireRef.current.fireAt = performance.now(); }
+          // v497 crash damage: repeated hard crashes smoke, then fire,
+          // then blow up (existing timer). Weaker vehicle takes more;
+          // light taps (<=5) do nothing. Building/water hits hurt only
+          // his vehicle, scaled by how fragile it is.
+          if (blocked && crashSpeed > 5 && performance.now() - (car._crashAt || 0) > 450) {
+            car._crashAt = performance.now();
+            const hitVeh = [...allVehicles().filter((v: any) => v !== car), ...(copCarsRef.current as any[])]
+              .find((v: any) => Math.hypot(v.x - nx, v.y - ny) < 7.5 || Math.hypot(v.x - fx, v.y - fy) < 7.5);
+            const base = crashBase(crashSpeed);
+            if (hitVeh) {
+              applyCrashDamage(car, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(hitVeh) / vehMaxHealth(car)))));
+              applyCrashDamage(hitVeh, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(car) / vehMaxHealth(hitVeh)))));
+              hitVeh._crashAt = performance.now();
+            } else {
+              applyCrashDamage(car, base * Math.max(0.4, Math.min(2.2, Math.sqrt(140 / vehMaxHealth(car)))));
+            }
           }
-          if (!waterBlocked && !inAnyBuilding(nx, ny) && !inAnyBuilding(fx, fy) && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
+          if (!waterBlocked && !houseBlocked && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
           else if (hitVehicle(nx, ny) || hitVehicle(fx, fy)) { car.speed = 0; }
-          else if ((isBoat ? rawInWater(nx, car.y) : !inWater(nx, car.y)) && !inAnyBuilding(nx, car.y)) { car.x = nx; car.speed *= 0.4; }
-          else if ((isBoat ? rawInWater(car.x, ny) : !inWater(car.x, ny)) && !inAnyBuilding(car.x, ny)) { car.y = ny; car.speed *= 0.4; }
+          else if (Math.abs(nx - car.x) > 0.01 && (isBoat ? rawInWater(nx, car.y) : !inWater(nx, car.y)) && vehMoveOk(car, nx, car.y)) { car.x = nx; car.speed *= 0.4; }
+          else if (Math.abs(ny - car.y) > 0.01 && (isBoat ? rawInWater(car.x, ny) : !inWater(car.x, ny)) && vehMoveOk(car, car.x, ny)) { car.y = ny; car.speed *= 0.4; } // v499 no-op slide against a house wall = full stop, not repeated crash damage
           else car.speed = 0;
           hero.x = car.x; hero.y = car.y;
           viewRef.current.cx = car.x;
@@ -2728,11 +2993,11 @@ export const StreetBoard: React.FC = () => {
           hero.moving = false;
           }
         }
-        if (!car.driving && (hero.alt || 0) < 6) pushOutOfHouse(hero, 1.0); // v270 off houses; v452 on a roof he stays on it
+        if (!car.driving && (hero.alt || 0) < 6) pushOutOfHouse(hero, 0.35); // v270 off houses; v452 on a roof he stays on it
         const mag = car.driving ? 0 : Math.hypot(ix, iy);
         hero.moving = mag > 0.12;
         if (hero.moving) {
-          const speed = run ? 17 : 9.5;
+          const speed = run ? 17 : 9.5; // v495 R3 run, no crouch
           const nx = hero.x + (ix / Math.max(1, mag)) * speed * dt;
           const ny = hero.y - (iy / Math.max(1, mag)) * speed * dt;
           const distToRoad = (x: number, y: number) => {
@@ -2749,21 +3014,41 @@ export const StreetBoard: React.FC = () => {
             }
             return best;
           };
-          const inBuilding = (x: number, y: number) =>
-            buildingsRef.current.some((b) => {
-              let inside = false;
-              const poly = b.polygon;
-              for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-                const [xi, yi] = poly[i];
-                const [xj, yj] = poly[j];
-                if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
-              }
-              return inside;
-            });
+          // v498 NO INVISIBLE WALLS: erased/plain map footprints
+          // never block the hero (see inAnyBuilding). Drawn houses
+          // and placed buildings still do, via inAnyBuilding.
+          const inBuilding = (_x: number, _y: number) => false;
+          // v497 CURB WALK (his order): curbs, sidewalks, crosswalks,
+          // driveway aprons and parking lots NEVER block walking --
+          // only actual building walls, vehicle bodies and water do.
+          // Root cause of the invisible curb wall: south-side lined
+          // houses sat with their collision rectangle reaching 14.4m
+          // from the centerline (front at 13.5m + rect shifted toward
+          // the street), i.e. across the outer sidewalk, and
+          // pushOutOfHouse shoved him out every frame. Houses now sit
+          // behind the sidewalk (18.5m+) and stale ones are evicted.
+          const bodyBlocks = (x: number, y: number) => {
+            for (const v of [...allVehicles(), ...(copCarsRef.current as any[])]) {
+              if (v === carRef.current && v.driving) continue;
+              const dx = x - v.x, dy = y - v.y;
+              if (Math.abs(dx) > 9 || Math.abs(dy) > 9) continue;
+              const ca = Math.cos(v.angle || 0), sa = Math.sin(v.angle || 0);
+              const fwd = dx * ca + dy * sa, lat = -dx * sa + dy * ca;
+              const bd = vehBody(v);
+              if (Math.abs(fwd) < bd.half - 0.4 && Math.abs(lat) < bd.r + 0.15) return true;
+            }
+            for (const v of vehiclesRef.current as any[]) { // route bus/train bodies
+              const dx = x - v.x, dy = y - v.y;
+              if (Math.abs(dx) > 10 || Math.abs(dy) > 10) continue;
+              const ca = Math.cos(v.angle || 0), sa = Math.sin(v.angle || 0);
+              if (Math.abs(dx * ca + dy * sa) < (v.half || 5.6) && Math.abs(-dx * sa + dy * ca) < 1.45) return true;
+            }
+            return false;
+          };
           const walkable = (x: number, y: number) =>
             (hero.alt || 0) > 0.6
               ? surfaceAt(x, y).h <= (hero.alt || 0) + 0.6 && !(surfaceAt(x, y).h === 0 && inWater(x, y)) // v452 walking a roof/vehicle top: no walking into a taller wall
-              : !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 520 || !vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 7));
+              : !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 620 || !bodyBlocks(x, y));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
@@ -2842,9 +3127,13 @@ export const StreetBoard: React.FC = () => {
           }
           loadRoads();
         }
-        const { cx, cy, tilePx } = viewRef.current;
+        let { cx, cy } = viewRef.current; const { tilePx } = viewRef.current;
+        { // v495 GTA5 Circle look back in vehicle
+          const fa = carRef.current.driving ? carRef.current.angle : heroRef.current.angle;
+          if (inputRef.current.lookBehind) { cx -= Math.cos(fa) * 26; cy -= Math.sin(fa) * 26; }
+        }
         const pxPerM = tilePx / TILE_M;
-        ctx.fillStyle = '#bfb9a8';
+        ctx.fillStyle = '#7d9a55';
         ctx.fillRect(0, 0, w, h);
         // Streets drawn right: continuous ribbons along the real Open Map
         // centerlines. No squares, no stamps, one layer.
@@ -2898,7 +3187,14 @@ export const StreetBoard: React.FC = () => {
         const sidewalkPattern =
           sidewalkImg && sidewalkImg.complete ? ctx.createPattern(sidewalkImg, 'repeat') : null;
         const drawStatic = () => {
-        { const pc = ((window as any).__concretePattern4 ??= (() => { const c = document.createElement('canvas'); c.width = 64; c.height = 64; const g = c.getContext('2d')!; g.fillStyle = '#c0baa9'; g.fillRect(0,0,64,64); const shades = ['#b7b1a0','#c9c3b2','#b0aa99','#d0cab9']; let seed = 7; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }; for (let i = 0; i < 35; i++) { g.fillStyle = shades[Math.floor(rnd() * shades.length)]; g.fillRect(rnd() * 64, rnd() * 64, 2, 2); }  return c; })()); ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? '#b7ae94'; ctx.fillRect(0, 0, drawW, drawH); }
+        { // v494 GROUND TEXTURE BACK: mottled grass/dirt under the whole world (was flat beige when no terrain polygon covered the block); terrain/roads paint over it
+          const pc = ((window as any).__groundPattern494 ??= (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 128; const g = c.getContext('2d')!; g.fillStyle = '#7d9a55'; g.fillRect(0,0,128,128); let seed = 494; const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+            for (let i = 0; i < 46; i++) { g.fillStyle = ['rgba(106,140,70,0.55)','rgba(143,170,92,0.50)','rgba(122,106,72,0.34)','rgba(94,124,62,0.55)'][i % 4]; g.beginPath(); g.ellipse(rnd()*128, rnd()*128, 9+rnd()*24, 6+rnd()*15, rnd()*3, 0, 7); g.fill(); }
+            for (let i = 0; i < 2600; i++) { g.strokeStyle = ['#5f8c3e','#86b45e','#6b9a48','#92c06a','#7a6a48'][Math.floor(rnd()*5)]; g.lineWidth = 1.3; const x = rnd()*128, y = rnd()*128; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(rnd()-0.5)*3, y-3-rnd()*4); g.stroke(); }
+            for (let i = 0; i < 260; i++) { g.fillStyle = ['rgba(90,72,44,0.5)','rgba(160,145,105,0.45)','rgba(70,95,50,0.5)'][i%3]; g.fillRect(rnd()*128, rnd()*128, 2.4, 1.6); }
+            return c; })());
+          const pat = ctx.createPattern(pc, 'repeat'); if (pat && (pat as any).setTransform) { const sc = Math.max(0.35, pxPerM * 9 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          ctx.fillStyle = pat ?? '#7d9a55'; ctx.fillRect(0, 0, drawW, drawH); }
         // real terrain from the map: grass, woods, sand, fields, water, land use
         const TERRAIN_COLORS: Record<string, string> = {
           grass: '#7aa653', wood: '#3d6b35', forest: '#3d6b35', sand: '#e3d29b',
@@ -2911,6 +3207,18 @@ export const StreetBoard: React.FC = () => {
           railway: '#8f8a7c', military: '#a89a7a', beach: '#e8d9a8',
           theme_park: '#86b364', water_park: '#7fc4bd',
         };
+        const concreteCanvas498 = () => ((window as any).__concretePattern498 ??= (() => {
+          const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+          const g = c.getContext('2d')!;
+          g.fillStyle = '#8e8a80'; g.fillRect(0, 0, 128, 128);
+          let seed = 498;
+          const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+          for (let i = 0; i < 42; i++) { g.fillStyle = ['rgba(122,118,108,0.55)','rgba(158,152,140,0.50)','rgba(104,102,96,0.45)','rgba(140,134,122,0.50)'][i % 4]; g.beginPath(); g.ellipse(rnd()*128, rnd()*128, 10+rnd()*26, 7+rnd()*16, rnd()*3, 0, 7); g.fill(); }
+          for (let i = 0; i < 5200; i++) { g.fillStyle = ['#7c786e','#9d988c','#6e6c64','#aaa496','#5f5e58','#b5b0a2'][Math.floor(rnd()*6)]; g.fillRect(rnd()*128, rnd()*128, 1.8, 1.4); }
+          for (let i = 0; i < 14; i++) { g.strokeStyle = 'rgba(70,68,62,0.5)'; g.lineWidth = 1.1; g.beginPath(); let x = rnd()*128, y = rnd()*128; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rnd()-0.5)*34; y += (rnd()-0.5)*34; g.lineTo(x, y); } g.stroke(); }
+          for (let i = 0; i < 10; i++) { g.fillStyle = 'rgba(52,52,50,0.20)'; g.beginPath(); g.ellipse(rnd()*128, rnd()*128, 5+rnd()*12, 3+rnd()*7, rnd()*3, 0, 7); g.fill(); }
+          return c;
+        })());
         const viewHalfW = drawW / 2 / pxPerM + 60; // bake margin included: houses + their rects cover the sliding screen
         const viewHalfH = drawH / 2 / pxPerM + 60;
         for (const t of terrainRef.current) {
@@ -2945,17 +3253,15 @@ export const StreetBoard: React.FC = () => {
               })());
               ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? color;
             } else if (['commercial','retail','industrial','railway'].includes(t.kind)) {
-              const pc = ((window as any).__concretePattern4 ??= (() => {
-                const c = document.createElement('canvas'); c.width = 64; c.height = 64;
-                const g = c.getContext('2d')!;
-                g.fillStyle = '#c0baa9'; g.fillRect(0, 0, 64, 64);
-                const shades = ['#b7b1a0','#c9c3b2','#b0aa99','#d0cab9'];
-                let seed = 7;
-                const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
-                for (let i = 0; i < 35; i++) { g.fillStyle = shades[Math.floor(rnd() * shades.length)]; g.fillRect(rnd() * 64, rnd() * 64, 2, 2); }
-                return c;
-              })());
-              ctx.fillStyle = ctx.createPattern(pc, 'repeat') ?? color;
+              // v498 CONCRETE/ASPHALT ground (his order): commercial
+              // ground is real concrete/asphalt -- dark aggregate,
+              // stains, cracks, NO tile border. The old pattern
+              // stroked a border on every 64px tile, which read as
+              // big beige squares all over the block.
+              const pc = concreteCanvas498();
+              const pat = ctx.createPattern(pc, 'repeat');
+              if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+              ctx.fillStyle = pat ?? color;
             } else if (['wood','forest','sand','beach','water','river','lake','pond','ocean','farmland','wetland','rock','glacier','ice','scrub','heath','military','quarry','landfill'].includes(t.kind)) {
               const key = t.kind;
               const cache: any = ((window as any).__terrainPatterns ??= {});
@@ -3012,10 +3318,35 @@ export const StreetBoard: React.FC = () => {
         const roads = roadsRef.current.filter((line) => line.some(([x, y]) => Math.abs(x - drawCx) < viewHalfW + 90 && Math.abs(y - drawCy) < viewHalfH + 90));
         // v309 CLEANER LOOK: sidewalk bed, curb, asphalt -- smoother
         // blue-gray road, pale sidewalk, soft tire wear (own palette)
-        for (const line of roads) strokeRoad(line, 34, '#cabd9f');
-        for (const line of roads) strokeRoad(line, 27, '#d8cfb4');
-        for (const line of roads) strokeRoad(line, 21.6, '#a39d8d');
-        for (const line of roads) strokeRoad(line, 20, '#4c565e');
+        // v498 ASPHALT roads + CONCRETE sidewalks (his order:
+        // "what happened to the asphalt" / squares = concrete).
+        // Asphalt: dark aggregate pattern, no flat grey, no tiles.
+        const asphaltPat = (() => {
+          const pc = ((window as any).__asphaltPattern498 ??= (() => {
+            const c = document.createElement('canvas'); c.width = 128; c.height = 128;
+            const g = c.getContext('2d')!;
+            g.fillStyle = '#454e56'; g.fillRect(0, 0, 128, 128);
+            let seed = 499;
+            const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+            for (let i = 0; i < 36; i++) { g.fillStyle = ['rgba(58,66,74,0.55)','rgba(72,80,88,0.45)','rgba(40,46,52,0.55)'][i % 3]; g.beginPath(); g.ellipse(rnd()*128, rnd()*128, 10+rnd()*24, 6+rnd()*14, rnd()*3, 0, 7); g.fill(); }
+            for (let i = 0; i < 6200; i++) { g.fillStyle = ['#39414a','#525c64','#2f363e','#5f6a72','#6b767e'][Math.floor(rnd()*5)]; g.fillRect(rnd()*128, rnd()*128, 1.7, 1.3); }
+            for (let i = 0; i < 12; i++) { g.strokeStyle = 'rgba(24,28,32,0.55)'; g.lineWidth = 1.1; g.beginPath(); let x = rnd()*128, y = rnd()*128; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (rnd()-0.5)*36; y += (rnd()-0.5)*36; g.lineTo(x, y); } g.stroke(); }
+            return c;
+          })());
+          const pat = ctx.createPattern(pc, 'repeat');
+          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          return pat ?? '#454e56';
+        })();
+        const concretePat = (() => {
+          const pc = concreteCanvas498();
+          const pat = ctx.createPattern(pc, 'repeat');
+          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          return pat ?? '#b0aa9c';
+        })();
+        for (const line of roads) strokeRoad(line, 34, '#a79f8c');
+        for (const line of roads) strokeRoad(line, 27, concretePat);
+        for (const line of roads) strokeRoad(line, 21.6, '#8f8a7c');
+        for (const line of roads) strokeRoad(line, 20, asphaltPat);
         for (const line of roads) strokeRoad(line, 13, 'rgba(255,255,255,0.045)');
         // soft tire-wear bands in each lane
         for (const line of roads) {
@@ -3384,7 +3715,7 @@ export const StreetBoard: React.FC = () => {
                 if (Math.hypot(ax+vx*tt-px2, ay+vy*tt-py2) < 28) onTracks=true; }
               if (onTracks) continue;
               housePlaced.push({ x: px2, y: py2, s: sizeM });
-              drawnHouseRects.push({ x: px2, y: py2, half: sizeM / 2 });
+              drawnHouseRects.push({ x: px2, y: py2 + sizeM * 0.06, half: sizeM * 0.40 }); // v494 collision on visible walls, can walk right up to front
               const [hx, hy] = toScreen(px2, py2);
               const size = sizeM * pxPerM;
               drawBuilding3D(houseImg, hx, hy, size); // face south, front down, clean base, no slabs
@@ -3464,9 +3795,11 @@ export const StreetBoard: React.FC = () => {
         // snapping is what made stair-step rows). Houses face south and are
         // drawn axis-aligned, so clearance is checked on the axis-aligned
         // corners as drawn: every corner/edge midpoint stays at least
-        // 12.5m from every street/rail centerline (asphalt edge is 10m;
-        // his order: off the street, don't worry about sidewalks right
-        // now), so no house sits in a street anywhere. The row
+        // 18.5m from every street/rail centerline (asphalt edge 10m,
+        // curb/sidewalk bed ends 17m) -- v497 his order: no houses in
+        // the street, on the curb/sidewalk, or on intersection corners
+        // anywhere; a candidate that can't clear is dropped, never
+        // shrunk. The row
         // offset grows on diagonal streets so the nearest corner, not just
         // the center, clears the asphalt. Spacing keeps the 22m units
         // 1m apart without overlapping on diagonal streets.
@@ -3519,7 +3852,7 @@ export const StreetBoard: React.FC = () => {
                 for (const s of segs) {
                   const vx = s.bx - s.ax, vy = s.by - s.ay; const vv = vx * vx + vy * vy || 1;
                   const tt = Math.max(0, Math.min(1, ((qx - s.ax) * vx + (qy - s.ay) * vy) / vv));
-                  if (Math.hypot(s.ax + vx * tt - qx, s.ay + vy * tt - qy) < 12.5) return false;
+                  if (Math.hypot(s.ax + vx * tt - qx, s.ay + vy * tt - qy) < 18.5) return false; // v497 clear of asphalt (10m) + curb + whole sidewalk (17m)
                 }
               }
               return true;
@@ -3566,6 +3899,32 @@ export const StreetBoard: React.FC = () => {
             // run-local point: a = along the street, d = depth from centerline on `side`
             const runPt = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, a: number, d: number): [number, number] =>
               [ax + ux * a + nx * side * d, ay + uy * a + ny * side * d];
+            // v497 REVALIDATE remembered houses/driveways/lots against
+            // the streets as loaded now: a stale remembered house that
+            // sits in a street/on a sidewalk/intersection corner (the
+            // old 12.5m clearance put fronts at 13.5m, on the sidewalk,
+            // and corners clipped cross streets) is EVICTED from the
+            // store, never redrawn. Only judged where this bake has
+            // the road data to judge it.
+            for (const [k, v] of hStore.houses) {
+              if (Math.abs(v.x - drawCx) < viewHalfW + 60 && Math.abs(v.y - drawCy) < viewHalfH + 60 && !clearOfStreets(v.x, v.y)) hStore.houses.delete(k);
+            }
+            for (const [k, v] of hStore.drives) {
+              if (Math.abs(v.x - drawCx) < viewHalfW + 60 && Math.abs(v.y - drawCy) < viewHalfH + 60 && !clearOfStreets(v.x, v.y)) hStore.drives.delete(k);
+            }
+            for (const [k, v] of hStore.lots) {
+              if (Math.abs(v.x - drawCx) >= viewHalfW + 60 || Math.abs(v.y - drawCy) >= viewHalfH + 60) continue;
+              let lotOk = true;
+              for (const [da, dd] of [[-19, -8.5], [19, -8.5], [-19, 8.5], [19, 8.5]] as const) {
+                const [qx, qy] = runPt(v.ax, v.ay, v.ux, v.uy, v.nx, v.ny, v.side, v.alongC + da, v.depthC + dd);
+                if (streetDist(qx, qy) < 19) { lotOk = false; break; }
+              }
+              if (!lotOk) hStore.lots.delete(k);
+            }
+            storedNear.length = 0;
+            for (const hh of hStore.houses.values()) if (Math.abs(hh.x - drawCx) < viewHalfW + 60 && Math.abs(hh.y - drawCy) < viewHalfH + 60) storedNear.push(hh);
+            fillPlaced.length = 0;
+            for (const hh of storedNear) fillPlaced.push({ x: hh.x, y: hh.y });
             const drawDriveway = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, aC: number, offset: number) => {
               const P = (a: number, d: number) => runPt(ax, ay, ux, uy, nx, ny, side, a, d);
               // concrete strip: curb apron -> over sidewalk -> beside the house to near its back
@@ -3603,7 +3962,7 @@ export const StreetBoard: React.FC = () => {
                 const ak = 'h:' + Math.round(already.x) + ',' + Math.round(already.y);
                 if (!drawnStore.has(ak)) {
                   drawnStore.add(ak);
-                  drawnHouseRects.push({ x: already.x, y: already.y, half: 11 });
+                  drawnHouseRects.push({ x: already.x, y: already.y + 1.3, half: 8.8 });
                   const [ahx, ahy] = toScreen(already.x, already.y);
                   drawBuilding3D(sq, ahx, ahy, 22 * pxPerM, 0.12, true);
                 }
@@ -3628,7 +3987,7 @@ export const StreetBoard: React.FC = () => {
               hStore.houses.set(hk, { x: gx, y: gy });
               storedNear.push({ x: gx, y: gy });
               drawnStore.add('h:' + hk);
-              drawnHouseRects.push({ x: gx, y: gy, half: 11 });
+              drawnHouseRects.push({ x: gx, y: gy + 1.3, half: 8.8 });
               const [hx, hy] = toScreen(gx, gy);
               const unit = 22 * pxPerM;
               drawBuilding3D(sq, hx, hy, unit, 0.12, true); // face south, front down, clean base, no slabs
@@ -3643,7 +4002,7 @@ export const StreetBoard: React.FC = () => {
                 if (!run || run.len < 40) { run = null; return; }
                 const { ax, ay, ux, uy, len } = run;
                 const nx = -uy, ny = ux;
-                const offset = 13.5 + 11 * (Math.abs(nx) + Math.abs(ny));
+                const offset = 18.5 + 11 * (Math.abs(nx) + Math.abs(ny)); // v497 front wall 18.5m off centerline: behind the sidewalk, mid-block
                 const spacing = 23 / Math.max(Math.abs(ux), Math.abs(uy));
                 // v490 mid-block parking lots first (so the house row
                 // leaves the entrance gap and no house lands in a lot):
@@ -3783,7 +4142,7 @@ export const StreetBoard: React.FC = () => {
               const hk2 = 'h:' + Math.round(hh.x) + ',' + Math.round(hh.y);
               if (drawnStore.has(hk2)) continue;
               drawnStore.add(hk2);
-              drawnHouseRects.push({ x: hh.x, y: hh.y, half: 11 });
+              drawnHouseRects.push({ x: hh.x, y: hh.y + 1.3, half: 8.8 });
               const [hhx, hhy] = toScreen(hh.x, hh.y);
               drawBuilding3D(sq, hhx, hhy, 22 * pxPerM, 0.12, true);
             }
@@ -3804,9 +4163,9 @@ export const StreetBoard: React.FC = () => {
             for (let row = -4; row <= 4; row++) for (let col = -5; col <= 5; col++) {
               const mx = g.x + col * 25; const my = g.y + row * 28;
               if (Math.abs(mx - drawCx) > viewHalfW || Math.abs(my - drawCy) > viewHalfH) continue;
-              if (nearestRoadPt(mx, my, roadsRef.current).d < 22) continue;
+              if (nearestRoadPt(mx, my, roadsRef.current).d < 31 /* v497 24m mobile home: edge 19m+ off centerline, off street+sidewalk */) continue;
               if (terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (()=>{let ins=false;const poly=tt.polygon;for(let a=0,b=poly.length-1;a<poly.length;b=a++){const [xi,yi]=poly[a];const [xj,yj]=poly[b];if(((yi>my)!==(yj>my))&&(mx<(xj-xi)*(my-yi)/(yj-yi)+xi))ins=!ins;}return ins;})())) continue;
-              drawnHouseRects.push({ x: mx, y: my, half: 12 });
+              drawnHouseRects.push({ x: mx, y: my + 1.4, half: 9.6 });
             }
           }
         }
@@ -4074,14 +4433,20 @@ export const StreetBoard: React.FC = () => {
             fireTruckRef.current = ft = { x: hx, y: hy, stage: 'come', until: 0, homeX: hx, homeY: hy, t: nowF, angle: 0, target: carFireRef.current.onFire ? 'car' : tgt0 };
           }
           if (ft) {
-            const dtF = Math.min(0.05, Math.max(0, (nowF - ft.t) / 1000)); ft.t = nowF;
-            const moveTo = (tx: number, ty: number, spd: number) => {
+            const dtF = Math.min(0.1, Math.max(0, (nowF - ft.t) / 1000)); ft.t = nowF;
+            const moveTo = (tx: number, ty: number, spd: number, arrive = 1.5) => {
               const dx = tx - ft.x, dy = ty - ft.y; const d = Math.hypot(dx, dy);
-              if (d < 1) return true;
-              ft.angle = Math.atan2(dy, dx);
+              if (d < arrive) return true;
+              // v497 fire truck queues behind vehicles too (its spray
+              // spot is 13m off the burning car, outside this range)
+              const ftBlocked = [...(copCarsRef.current as any[]), ...allVehicles()].some((o: any) => { const ox = o.x - ft.x, oy = o.y - ft.y; const od = Math.hypot(ox, oy); return od < 9.5 && (ox * dx + oy * dy) / (d * (od || 1)) > 0.4; });
+              if (ftBlocked && d > 4) return false;
               const step = Math.min(d, spd * dtF);
-              ft.x += dx / d * step; ft.y += dy / d * step;
-              return d - step < 1.5;
+              // v499 steer around houses, never through; if a house
+              // blocks the exact spot, close enough counts as arrived
+              const moved = steerVehMove(ft, tx, ty, step);
+              if (!moved) return d < 18;
+              return Math.hypot(tx - ft.x, ty - ft.y) < arrive;
             };
             // chain fires count too: if another car is burning while the
             // truck is leaving, it turns back instead of going home first
@@ -4092,7 +4457,7 @@ export const StreetBoard: React.FC = () => {
             if (tgt) ft.target = tgt === carF ? 'car' : tgt;
             if (!tgt && ft.stage !== 'leave') ft.stage = 'leave';
             if (ft.stage === 'come' && tgt) {
-              if (moveTo(tgt.x + 13, tgt.y, 26)) { ft.stage = 'spray'; ft.until = nowF + 4500; }
+              if (moveTo(tgt.x + 13, tgt.y, 26, 4)) { ft.stage = 'spray'; ft.until = nowF + 4500; }
             } else if (ft.stage === 'spray' && tgt) {
               ft.angle = Math.atan2(tgt.y - ft.y, tgt.x - ft.x);
               // water spray from spout to the burning car
@@ -4118,7 +4483,7 @@ export const StreetBoard: React.FC = () => {
                 ft.stage = (carFireRef.current.onFire || burningCop()) ? 'come' : 'leave';
               }
             } else if (ft.stage === 'leave') {
-              if (moveTo(ft.homeX, ft.homeY, 26) || Math.hypot(ft.x - heroRef.current.x, ft.y - heroRef.current.y) > 250) fireTruckRef.current = null;
+              if (moveTo(ft.homeX, ft.homeY, 26, 15) || Math.hypot(ft.x - heroRef.current.x, ft.y - heroRef.current.y) > 250) fireTruckRef.current = null;
             }
             const ftImg = images.get('fire-truck');
             if (ftImg && ftImg.complete && fireTruckRef.current) {
@@ -4136,7 +4501,7 @@ export const StreetBoard: React.FC = () => {
         // cop cars patrol the streets around the player
         if (!undergroundRef.current) {
           const nowC = performance.now();
-          const dtC = Math.min(0.05, Math.max(0, (nowC - ((draw as any)._copT || nowC)) / 1000)); (draw as any)._copT = nowC; // v483 clock runs even with no cop cars (water)
+          const dtC = Math.min(0.1, Math.max(0, (nowC - ((draw as any)._copT || nowC)) / 1000)); (draw as any)._copT = nowC; // v483 clock runs even with no cop cars (water)
           const cops = copCarsRef.current as any[];
           const heroC = heroRef.current;
           const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (cops.length < Math.max(3, wantCars)) {
@@ -4217,13 +4582,13 @@ export const StreetBoard: React.FC = () => {
               }
               // vehicle units by sirens (+ water units even on water)
               const wantUnits: Array<{ type: string; img: string; label: string; len: number; stop: number; speed: number }> = [];
-              if (lv >= 3 && !onWater) wantUnits.push({ type: 'swat', img: 'swattruck-black', label: 'SWAT', len: 10.5, stop: 15, speed: 17 });
-              if (lv >= 4) wantUnits.push({ type: 'heli', img: lv >= 5 ? 'policehelicopter-darkblue' : 'policehelicopter-blue', label: lv >= 5 ? 'MILITARY HELI' : 'POLICE HELI', len: 13.4, stop: 19, speed: 30 });
-              if (lv >= 5 && !onWater) { wantUnits.push({ type: 'military', img: 'humvee-olive', label: 'MILITARY', len: 7.6, stop: 14, speed: 18 }); wantUnits.push({ type: 'military2', img: 'militarytruck-olive', label: 'MILITARY', len: 10.8, stop: 17, speed: 15 }); wantUnits.push({ type: 'tank', img: 'tank-olive', label: 'TANK', len: 11.5, stop: 18, speed: 13 }); }
+              if (lv >= 3 && !onWater) wantUnits.push({ type: 'swat', img: 'swattruck-black', label: 'SWAT', len: 12.3, stop: 15, speed: 17 });
+              if (lv >= 4) wantUnits.push({ type: 'heli', img: lv >= 5 ? 'policehelicopter-darkblue' : 'policehelicopter-blue', label: lv >= 5 ? 'MILITARY HELI' : 'POLICE HELI', len: 14.1, stop: 19, speed: 30 });
+              if (lv >= 5 && !onWater) { wantUnits.push({ type: 'military', img: 'humvee-olive', label: 'MILITARY', len: 8.6, stop: 14, speed: 18 }); wantUnits.push({ type: 'military2', img: 'militarytruck-olive', label: 'MILITARY', len: 13.6, stop: 17, speed: 15 }); wantUnits.push({ type: 'tank', img: 'tank-olive', label: 'TANK', len: 13.6, stop: 18, speed: 13 }); }
               if (onWater) {
-                for (let bi = 0; bi < Math.min(lv, 3); bi++) wantUnits.push({ type: 'boat' + bi, img: 'speedboat-blue', label: 'POLICE BOAT', len: 8.2, stop: 12, speed: 21 });
-                if (lv >= 4) wantUnits.push({ type: 'coast', img: 'speedboat-white', label: 'COAST GUARD', len: 8.2, stop: 13, speed: 22 });
-                if (lv >= 5) wantUnits.push({ type: 'navy', img: 'tugboat-blue', label: 'NAVY', len: 10.2, stop: 16, speed: 17 });
+                for (let bi = 0; bi < Math.min(lv, 3); bi++) wantUnits.push({ type: 'boat' + bi, img: 'speedboat-blue', label: 'POLICE BOAT', len: 9.4, stop: 12, speed: 21 });
+                if (lv >= 4) wantUnits.push({ type: 'coast', img: 'speedboat-white', label: 'COAST GUARD', len: 9.4, stop: 13, speed: 22 });
+                if (lv >= 5) wantUnits.push({ type: 'navy', img: 'tugboat-blue', label: 'NAVY', len: 11.7, stop: 16, speed: 17 });
               }
               const units = wantedUnitsRef.current;
               for (let i = units.length - 1; i >= 0; i--) if (!wantUnits.some((u) => u.type === units[i].type)) units.splice(i, 1);
@@ -4231,7 +4596,7 @@ export const StreetBoard: React.FC = () => {
                 let u = units.find((x: any) => x.type === spec.type);
                 if (!u) {
                   let spot: number[] | null = null;
-                  for (let tr = 0; tr < 40 && !spot; tr++) { const a = Math.random() * Math.PI * 2; const d = 55 + Math.random() * 45; const px = heroC.x + Math.cos(a) * d, py = heroC.y + Math.sin(a) * d; const waterUnit = spec.type.startsWith('boat') || spec.type === 'coast' || spec.type === 'navy'; if (spec.type === 'heli' || (waterUnit ? rawInWater(px, py) : !rawInWater(px, py))) spot = [px, py]; }
+                  for (let tr = 0; tr < 40 && !spot; tr++) { const a = Math.random() * Math.PI * 2; const d = 55 + Math.random() * 45; const px = heroC.x + Math.cos(a) * d, py = heroC.y + Math.sin(a) * d; const waterUnit = spec.type.startsWith('boat') || spec.type === 'coast' || spec.type === 'navy'; if (spec.type === 'heli' || ((waterUnit ? rawInWater(px, py) : !rawInWater(px, py)) && vehHouseHits({ type: spec.type, x: px, y: py, angle: 0 }) === 0)) spot = [px, py]; } // v499 never spawn in a house
                 if (!spot) continue;
                   u = { ...spec, x: spot[0], y: spot[1], angle: Math.atan2(heroC.y - spot[1], heroC.x - spot[0]) };
                   units.push(u);
@@ -4240,7 +4605,8 @@ export const StreetBoard: React.FC = () => {
                 const txu = seen ? heroC.x : w.hotX + Math.cos(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45, tyu = seen ? heroC.y : w.hotY + Math.sin(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45; // search the hot circle
                 const dxu = txu - u.x, dyu = tyu - u.y; const du = Math.hypot(dxu, dyu) || 1;
                 u.angle = Math.atan2(dyu, dxu);
-                if (du > u.stop) { const step = Math.min(du - u.stop, u.speed * dtC); u.x += dxu / du * step; u.y += dyu / du * step; }
+                const uBlocked = u.type !== 'heli' && (performance.now() < (u._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => { if (o === u || o.type === 'heli' || (o.alt || 0) > 2.5) return false; const ox = o.x - u.x, oy = o.y - u.y; const od = Math.hypot(ox, oy); return od < u.len * 0.72 + 4.5 && (ox * dxu + oy * dyu) / (du * (od || 1)) > 0.35; }));
+                if (du > u.stop && !uBlocked) { const step = Math.min(du - u.stop, u.speed * dtC); if (u.type === 'heli') { u.x += dxu / du * step; u.y += dyu / du * step; } else steerVehMove(u, txu, tyu, step, (u.type.startsWith('boat') || u.type === 'coast' || u.type === 'navy') ? (x: number, y: number) => !rawInWater(x, y) : undefined); } // v499 ground/water units steer around houses, boats stay in water
                 const img = images.get(u.img);
                 if (img && img.complete && img.naturalWidth > 0) {
                   const [sxu, syu] = toScreen(u.x, u.y); const len = u.len * pxPerM;
@@ -4315,8 +4681,16 @@ export const StreetBoard: React.FC = () => {
               if (best) { c.tx = best[0]; c.ty = best[1]; }
             } else {
               c.angle = Math.atan2(dy, dx);
-              const step = Math.min(d, (c.chasingStolen ? 19 : 13) * dtC);
-              c.x += dx / d * step; c.y += dy / d * step;
+              // v497 queue: never drive into/onto another vehicle --
+              // stop behind it (responders line up instead of piling
+              // into the same spot at an intersection)
+              const blockedAhead = performance.now() < (c._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => {
+                if (o === c || o.type === 'heli' || (o.alt || 0) > 2.5) return false;
+                const ox = o.x - c.x, oy = o.y - c.y; const od = Math.hypot(ox, oy);
+                return od < 8.6 && (ox * dx + oy * dy) / (d * (od || 1)) > 0.35;
+              });
+              if (!blockedAhead) { const step = Math.min(d, (c.chasingStolen ? 19 : 13) * dtC);
+              steerVehMove(c, c.tx, c.ty, step); } // v499 cop cars steer around houses, never through
             }
             if (c.onFire && nowC - c.fireAt > 90000 && !c.explodedAt) {
               c.explodedAt = nowC; c.fireAt = nowC;
@@ -4331,7 +4705,7 @@ export const StreetBoard: React.FC = () => {
             if (c.explodedAt && nowC - c.explodedAt > 120000) { c.onFire = false; c.explodedAt = 0; c.health = 100; c.outAt = nowC; } // burn-out done, restored
             if (copImg && copImg.complete) {
               const [sx, sy] = toScreen(c.x, c.y);
-              const len = 8.5 * pxPerM;
+              const len = 8.9 * pxPerM; // v496 cop car visible length matches sedan
               const wrecked = !!c.explodedAt;
               if (wrecked) { // scorch mark + blown-off debris around it
                 ctx.fillStyle = 'rgba(12,10,9,0.38)';
@@ -4382,6 +4756,15 @@ export const StreetBoard: React.FC = () => {
                   ctx.fill();
                 }
               }
+              if (!wrecked && !c.onFire && c.maxHealth && c.health < c.maxHealth * 0.45) { // v497 damaged cop car smokes before it burns
+                for (let si2 = 0; si2 < 4; si2++) {
+                  const ph = (nowC / 1300 + si2 * 0.27) % 1;
+                  ctx.fillStyle = `rgba(70,70,73,${(0.36 * (1 - ph)).toFixed(3)})`;
+                  ctx.beginPath();
+                  ctx.ellipse(sx + Math.sin(si2 * 2.7 + nowC / 700) * len * 0.11 + ph * len * 0.16, sy - len * (0.24 + ph * 0.48), len * (0.11 + ph * 0.16), len * (0.08 + ph * 0.11), 0, 0, Math.PI * 2);
+                  ctx.fill();
+                }
+              }
               if (wrecked) { // smoke keeps pouring off the wreck
                 for (let si2 = 0; si2 < 4; si2++) {
                   const ph = (nowC / 1500 + si2 * 0.27) % 1;
@@ -4394,6 +4777,7 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        resolveVehicleCollisions(); // v497 cops/responders/fire truck separated before anything else draws
         // blood pools: over the street layer, under people and vehicles
         if (!undergroundRef.current) {
           for (const q of peopleRef.current as any[]) {
@@ -4442,7 +4826,7 @@ export const StreetBoard: React.FC = () => {
             let bestSp: any = null; let bestSpD = 170;
             for (const sp of parkSpotsRef.current) {
               const dd = Math.hypot(sp.x - heroP.x, sp.y - heroP.y);
-              if (dd > 12 && dd < bestSpD) { bestSpD = dd; bestSp = sp; }
+              if (dd > 12 && dd < bestSpD && vehHouseHits({ kind: 'sedan', x: sp.x, y: sp.y, angle: sp.ang }) === 0) { bestSpD = dd; bestSp = sp; } // v499 not in a house
             }
             if (bestSp) {
               sedan0._spotParked = true;
@@ -4712,6 +5096,7 @@ export const StreetBoard: React.FC = () => {
                   spotCarRef.current.set(spotKey, { kind: newTruck.kind, color: newTruck.color });
                 }
               }
+              if (vehHouseHits(newTruck) > 0) continue; // v499 never spawn parked in a house
               trucks.push(newTruck); vehAdded++;
             }
           }
@@ -4839,7 +5224,7 @@ export const StreetBoard: React.FC = () => {
                 for (const [k, cols, wt] of TRAFFIC_KINDS) { roll -= wt; if (roll < 0) { kind = k; colors = cols; break; } }
                 const tN = ((traffic as any)._n = ((traffic as any)._n || 0) + 1);
                 const cruise = kind === 'citybus' || kind === 'deliverytruck' ? 7 + Math.random() * 2 : 8.5 + Math.random() * 4;
-                const carT: any = { x: sx, y: sy, angle: Math.atan2(uy, ux), speed: cruise * 0.75, driving: false, kind, color: colors[tN % colors.length], health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, traffic: true, cruise, tPrev: dir > 0 ? ka : kb, tCur: dir > 0 ? kb : ka, tSegX: ux, tSegY: uy };
+                const carT: any = { x: sx, y: sy, angle: Math.atan2(uy, ux), speed: cruise * 0.75, driving: false, kind, color: colors[tN % colors.length], health: kind === 'citybus' ? 230 : kind === 'deliverytruck' ? 195 : kind.includes('suv') || kind.includes('pickup') || kind === 'minivan' || kind === 'crossover' ? 168 : kind.includes('van') ? 175 : 132, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false, traffic: true, cruise, tPrev: dir > 0 ? ka : kb, tCur: dir > 0 ? kb : ka, tSegX: ux, tSegY: uy };
                 const drv: any = { x: sx, y: sy, tx: sx, ty: sy, kind: 106 + (tN % 28), officer: false, personality: 'busy', speed: 1.8, health: 100, dead: false, act: 'driverSit', actUntil: 0, angle: carT.angle, stealCar: carT, doorSide: -1 };
                 carT.driver = drv;
                 (peopleRef.current as any[]).push(drv);
@@ -4848,6 +5233,7 @@ export const StreetBoard: React.FC = () => {
                   carT.passenger = pas;
                   (peopleRef.current as any[]).push(pas);
                 }
+                if (vehHouseHits(carT) > 0) continue; // v499 traffic never spawns in a house
                 traffic.push(carT); added++;
               }
             }
@@ -4896,7 +5282,7 @@ export const StreetBoard: React.FC = () => {
                 if (dx * dx + dy * dy > 30 * 30) continue;
                 const fwd = dx * fx + dy * fy;
                 const side = Math.abs(dx * fy - dy * fx);
-                if (fwd > 0 && fwd < 27 && side < 2.25) { // v489 same-lane only: parked at the edge (2.8m over) is passed, not queued behind
+                if (fwd > 0 && fwd < 27 && side < 3.4) { // v497 crossing/turning cars at intersections count too, not just same-lane (parked driveway cars sit 13m+ off the lane)
                   targetSpeed = Math.min(targetSpeed, fwd < 11.5 ? 0 : (fwd - 11.5) * 0.85);
                 }
               }
@@ -4915,10 +5301,13 @@ export const StreetBoard: React.FC = () => {
               const accel = targetSpeed > v.speed ? 4.6 : 9.5; // brake harder than go
               v.speed += Math.max(-accel * dt, Math.min(accel * dt, targetSpeed - v.speed));
               if (v.speed < 0.02 && targetSpeed === 0) v.speed = 0;
-              v.x += Math.cos(v.angle) * v.speed * dt;
-              v.y += Math.sin(v.angle) * v.speed * dt;
+              // v499 traffic never drives through a house (corner cuts)
+              const tnx = v.x + Math.cos(v.angle) * v.speed * dt;
+              const tny = v.y + Math.sin(v.angle) * v.speed * dt;
+              if (vehMoveOk(v, tnx, tny)) { v.x = tnx; v.y = tny; } else v.speed = 0;
             }
           }
+          resolveVehicleCollisions(); // v497 traffic/player/criminal cars separated + crash damage before vehicles draw
           // v422 ROWBOAT: rare water spawn, one at a time, floating just
           // off a real shoreline so he can step in from the bank and row.
           // Water-only movement above keeps it off land; boats list next:
@@ -5177,7 +5566,7 @@ export const StreetBoard: React.FC = () => {
           { const [vx0, vy0] = toScreen(veh.x, veh.y); const cull0 = ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter' || veh.kind === 'smallplane' || veh.kind === 'seaplane' || veh.kind === 'jet' || veh.kind === 'cargoplane' || veh.kind === 'fighterjet' || veh.kind === 'cropduster' || veh.kind === 'glider' || veh.kind === 'biplane') ? 36 : 16) * pxPerM; if (vx0 < -cull0 || vx0 > w + cull0 || vy0 < -cull0 || vy0 > h + cull0) continue; } // v339 cull before sprite decode/draw
           const carImg = images.get(veh.kind === 'biplane' ? `biplane-${veh.color}` : veh.kind === 'glider' ? `glider-${veh.color}` : veh.kind === 'cropduster' ? `cropduster-${veh.color}` : veh.kind === 'fighterjet' ? `fighterjet-${veh.color}` : veh.kind === 'cargoplane' ? `cargoplane-${veh.color}` : veh.kind === 'jet' ? `jet-${veh.color}` : veh.kind === 'seaplane' ? `seaplane-${veh.color}` : veh.kind === 'smallplane' ? `smallplane-${veh.color}` : veh.kind === 'cargohelicopter' ? `cargohelicopter-${veh.color}` : veh.kind === 'tourhelicopter' ? `tourhelicopter-${veh.color}` : veh.kind === 'militaryhelicopter' ? `militaryhelicopter-${veh.color}` : veh.kind === 'medicalhelicopter' ? `medicalhelicopter-${veh.color}` : veh.kind === 'newshelicopter' ? `newshelicopter-${veh.color}` : veh.kind === 'policehelicopter' ? `policehelicopter-${veh.color}` : veh.kind === 'cargoship' ? `cargoship-${veh.color}` : veh.kind === 'tugboat' ? `tugboat-${veh.color}` : veh.kind === 'sailboat' ? `sailboat-${veh.color}` : veh.kind === 'yacht' ? `yacht-${veh.color}` : veh.kind === 'pontoon' ? `pontoon-${veh.color}` : veh.kind === 'speedboat' ? `speedboat-${veh.color}` : veh.kind === 'fishingboat' ? `fishingboat-${veh.color}` : veh.kind === 'rowboat' ? `rowboat-${veh.color}` : veh.kind === 'musclewagon' ? `musclewagon-${veh.color}` : veh.kind === 'sleepersedan' ? `sleepersedan-${veh.color}` : veh.kind === 'gasser' ? `gasser-${veh.color}` : veh.kind === 'prostreet' ? `prostreet-${veh.color}` : veh.kind === 'streetmachine' ? `streetmachine-${veh.color}` : veh.kind === 'hemicoupe' ? `hemicoupe-${veh.color}` : veh.kind === 'bigblockcoupe' ? `bigblockcoupe-${veh.color}` : veh.kind === 'ponycar' ? `ponycar-${veh.color}` : veh.kind === 'mudtruck' ? `mudtruck-${veh.color}` : veh.kind === 'bajatruck' ? `bajatruck-${veh.color}` : veh.kind === 'monstertruck' ? `monstertruck-${veh.color}` : veh.kind === 'rockcrawler' ? `rockcrawler-${veh.color}` : veh.kind === 'offroadtruck' ? `offroadtruck-${veh.color}` : veh.kind === 'dunebuggy' ? `dunebuggy-${veh.color}` : veh.kind === 'sidebyside' ? `sidebyside-${veh.color}` : veh.kind === 'atv' ? `atv-${veh.color}` : veh.kind === 'bicycle' ? `bicycle-${veh.color}` : veh.kind === 'touringbicycle' ? `touringbicycle-${veh.color}` : veh.kind === 'moped' ? `moped-${veh.color}` : veh.kind === 'scooter' ? `scooter-${veh.color}` : veh.kind === 'dirtbike' ? `dirtbike-${veh.color}` : veh.kind === 'sportbike' ? `sportbike-${veh.color}` : veh.kind === 'chopper' ? `chopper-${veh.color}` : veh.kind === 'trike' ? `trike-${veh.color}` : veh.kind === 'cruisermotorcycle' ? `cruisermotorcycle-${veh.color}` : veh.kind === 'classicrallycar' ? `classicrallycar-${veh.color}` : veh.kind === 'prewarroadster' ? `prewarroadster-${veh.color}` : veh.kind === 'classicmuscleroadster' ? `classicmuscleroadster-${veh.color}` : veh.kind === 'vintageconvertible' ? `vintageconvertible-${veh.color}` : veh.kind === 'vintagecoupe' ? `vintagecoupe-${veh.color}` : veh.kind === 'classicracecar' ? `classicracecar-${veh.color}` : veh.kind === 'classicgt' ? `classicgt-${veh.color}` : veh.kind === 'classicroadster' ? `classicroadster-${veh.color}` : veh.kind === 'turbocoupe' ? `turbocoupe-${veh.color}` : veh.kind === 'widebodycar' ? `widebodycar-${veh.color}` : veh.kind === 'stancecar' ? `stancecar-${veh.color}` : veh.kind === 'rallycar' ? `rallycar-${veh.color}` : veh.kind === 'dragcar' ? `dragcar-${veh.color}` : veh.kind === 'driftcar' ? `driftcar-${veh.color}` : veh.kind === 'streetracer' ? `streetracer-${veh.color}` : veh.kind === 'utecoupe' ? `utecoupe-${veh.color}` : veh.kind === 'twodoorsedan' ? `twodoorsedan-${veh.color}` : veh.kind === 'shootingbrake' ? `shootingbrake-${veh.color}` : veh.kind === 'grandtourer' ? `grandtourer-${veh.color}` : veh.kind === 'liftbackcoupe' ? `liftbackcoupe-${veh.color}` : veh.kind === 'ttopcoupe' ? `ttopcoupe-${veh.color}` : veh.kind === 'fastbackcoupe' ? `fastbackcoupe-${veh.color}` : veh.kind === 'hardtopcoupe' ? `hardtopcoupe-${veh.color}` : veh.kind === 'coronervan' ? `coronervan-${veh.color}` : veh.kind === 'hazmattruck' ? `hazmattruck-${veh.color}` : veh.kind === 'firechiefsuv' ? `firechiefsuv-${veh.color}` : veh.kind === 'policemotorcycle' ? `policemotorcycle-${veh.color}` : veh.kind === 'swattruck' ? `swattruck-${veh.color}` : veh.kind === 'telehandler' ? `telehandler-${veh.color}` : veh.kind === 'backhoe' ? `backhoe-${veh.color}` : veh.kind === 'steamroller' ? `steamroller-${veh.color}` : veh.kind === 'wheelloader' ? `wheelloader-${veh.color}` : veh.kind === 'excavator' ? `excavator-${veh.color}` : veh.kind === 'bulldozer' ? `bulldozer-${veh.color}` : veh.kind === 'cranetruck' ? `cranetruck-${veh.color}` : veh.kind === 'cementmixer' ? `cementmixer-${veh.color}` : veh.kind === 'militarymotorcycle' ? `militarymotorcycle-${veh.color}` : veh.kind === 'missilelauncher' ? `missilelauncher-${veh.color}` : veh.kind === 'militaryambulance' ? `militaryambulance-${veh.color}` : veh.kind === 'tank' ? `tank-${veh.color}` : veh.kind === 'apc' ? `apc-${veh.color}` : veh.kind === 'militaryjeep' ? `militaryjeep-${veh.color}` : veh.kind === 'humvee' ? `humvee-${veh.color}` : veh.kind === 'hotrod' ? `hotrod-${veh.color}` : veh.kind === 'classiccar' ? `classiccar-${veh.color}` : veh.kind === 'lowrider' ? `lowrider-${veh.color}` : veh.kind === 'wingsupercar' ? `wingsupercar-${veh.color}` : veh.kind === 'carbonsupercar' ? `carbonsupercar-${veh.color}` : veh.kind === 'twinturbosupercar' ? `twinturbosupercar-${veh.color}` : veh.kind === 'v12supercar' ? `v12supercar-${veh.color}` : veh.kind === 'electrichypercar' ? `electrichypercar-${veh.color}` : veh.kind === 'tracksupercar' ? `tracksupercar-${veh.color}` : veh.kind === 'roadstersupercar' ? `roadstersupercar-${veh.color}` : veh.kind === 'hypercar' ? `hypercar-${veh.color}` : veh.kind === 'supercar' ? `supercar-${veh.color}` : veh.kind === 'sportscar' ? `sportscar-${veh.color}` : veh.kind === 'musclecar' ? `musclecar-${veh.color}` : veh.kind === 'coupe' ? `coupe-${veh.color}` : veh.kind === 'convertible' ? `convertible-${veh.color}` : veh.kind === 'wagon' ? `wagon-${veh.color}` : veh.kind === 'hatchback' ? `hatchback-${veh.color}` : veh.kind === 'electricsedan' ? `electricsedan-${veh.color}` : veh.kind === 'sportsedan' ? `sportsedan-${veh.color}` : veh.kind === 'luxurysedan' ? `luxurysedan-${veh.color}` : veh.kind === 'fullsizesedan' ? `fullsizesedan-${veh.color}` : veh.kind === 'compactsedan' ? `compactsedan-${veh.color}` : veh.kind === 'militarytruck' ? `militarytruck-${veh.color}` : veh.kind === 'newsvan' ? `newsvan-${veh.color}` : veh.kind === 'foodtruck' ? `foodtruck-${veh.color}` : veh.kind === 'citybus' ? `citybus-${veh.color}` : veh.kind === 'schoolbus' ? `schoolbus-${veh.color}` : veh.kind === 'deliverytruck' ? `deliverytruck-${veh.color}` : veh.kind === 'mailtruck' ? `mailtruck-${veh.color}` : veh.kind === 'taxi' ? `taxi-${veh.color}` : veh.kind === 'threerowsuv' ? `threerowsuv-${veh.color}` : veh.kind === 'electricsuv' ? `electricsuv-${veh.color}` : veh.kind === 'crossover' ? `crossover-${veh.color}` : veh.kind === 'policesuv' ? `policesuv-${veh.color}` : veh.kind === 'offroadsuv' ? `offroadsuv-${veh.color}` : veh.kind === 'luxurysuv' ? `luxurysuv-${veh.color}` : veh.kind === 'fullsizesuv' ? `fullsizesuv-${veh.color}` : veh.kind === 'midsizesuv' ? `midsizesuv-${veh.color}` : veh.kind === 'compactsuv' ? `compactsuv-${veh.color}` : veh.kind === 'forklift' ? `forklift-${veh.color}` : veh.kind === 'golfcart' ? `golfcart-${veh.color}` : veh.kind === 'limousine' ? `limousine-${veh.color}` : veh.kind === 'hearse' ? `hearse-${veh.color}` : veh.kind === 'armoredtruck' ? `armoredtruck-${veh.color}` : veh.kind === 'buckettruck' ? `buckettruck-${veh.color}` : veh.kind === 'streetsweeper' ? `streetsweeper-${veh.color}` : veh.kind === 'garbagetruck' ? `garbagetruck-${veh.color}` : veh.kind === 'rv' ? `rv-${veh.color}` : veh.kind === 'icecream' ? `icecream-${veh.color}` : veh.kind === 'conversionvan' ? `conversionvan-${veh.color}` : veh.kind === 'minivan' ? `minivan-${veh.color}` : veh.kind === 'passengervan' ? `passengervan-${veh.color}` : veh.kind === 'cargovan' ? `cargovan-${veh.color}` : veh.kind === 'semi' ? `semitractor-${veh.color}` : veh.kind === 'boxtruck' ? `boxtruck-${veh.color}` : veh.kind === 'dumptruck' ? `dumptruck-${veh.color}` : veh.kind === 'towtruck' ? `towtruck-${veh.color}` : veh.kind === 'flatbed' ? `flatbed-${veh.color}` : veh.kind === 'pickupdually' ? `pickupdually-${veh.color}` : veh.kind === 'pickuplong' ? `pickuplong-${veh.color}` : veh.kind === 'pickup' ? `pickup-${veh.color}` : 'car-red');
           if (!carImg || !carImg.complete) continue;
-          const carLen = (veh.kind === 'biplane' ? 19.0 : veh.kind === 'glider' ? 24.0 : veh.kind === 'cropduster' ? 16.8 : veh.kind === 'fighterjet' ? 17.6 : veh.kind === 'cargoplane' ? 19.2 : veh.kind === 'jet' ? 15.8 : veh.kind === 'seaplane' ? 13.4 : veh.kind === 'smallplane' ? 12.8 : veh.kind === 'cargohelicopter' ? 15.2 : veh.kind === 'tourhelicopter' ? 13.0 : veh.kind === 'militaryhelicopter' ? 14.2 : veh.kind === 'medicalhelicopter' ? 13.0 : veh.kind === 'newshelicopter' ? 12.6 : veh.kind === 'policehelicopter' ? 13.4 : veh.kind === 'cargoship' ? 17.0 : veh.kind === 'tugboat' ? 10.2 : veh.kind === 'sailboat' ? 10.7 : veh.kind === 'yacht' ? 11.8 : veh.kind === 'pontoon' ? 9.0 : veh.kind === 'speedboat' ? 8.2 : veh.kind === 'fishingboat' ? 7.8 : veh.kind === 'rowboat' ? 5.4 : veh.kind === 'musclewagon' ? 6.6 : veh.kind === 'sleepersedan' ? 6.2 : veh.kind === 'gasser' ? 6.4 : veh.kind === 'prostreet' ? 6.6 : veh.kind === 'streetmachine' ? 6.4 : veh.kind === 'hemicoupe' ? 6.4 : veh.kind === 'bigblockcoupe' ? 6.4 : veh.kind === 'ponycar' ? 6.0 : veh.kind === 'mudtruck' ? 9.8 : veh.kind === 'bajatruck' ? 9.0 : veh.kind === 'monstertruck' ? 9.4 : veh.kind === 'rockcrawler' ? 5.6 : veh.kind === 'offroadtruck' ? 8.8 : veh.kind === 'dunebuggy' ? 4.9 : veh.kind === 'sidebyside' ? 5.2 : veh.kind === 'atv' ? 4.0 : veh.kind === 'bicycle' ? 3.6 : veh.kind === 'touringbicycle' ? 3.8 : veh.kind === 'moped' ? 3.6 : veh.kind === 'scooter' ? 3.4 : veh.kind === 'dirtbike' ? 4.1 : veh.kind === 'sportbike' ? 4.0 : veh.kind === 'chopper' ? 4.8 : veh.kind === 'trike' ? 4.4 : veh.kind === 'cruisermotorcycle' ? 4.2 : veh.kind === 'classicrallycar' ? 6.3 : veh.kind === 'prewarroadster' ? 6.6 : veh.kind === 'classicmuscleroadster' ? 6.6 : veh.kind === 'vintageconvertible' ? 6.6 : veh.kind === 'vintagecoupe' ? 6.6 : veh.kind === 'classicracecar' ? 6.4 : veh.kind === 'classicgt' ? 6.6 : veh.kind === 'classicroadster' ? 6.0 : veh.kind === 'turbocoupe' ? 6.4 : veh.kind === 'widebodycar' ? 6.6 : veh.kind === 'stancecar' ? 6.6 : veh.kind === 'rallycar' ? 6.2 : veh.kind === 'dragcar' ? 7.4 : veh.kind === 'driftcar' ? 6.4 : veh.kind === 'streetracer' ? 6.3 : veh.kind === 'utecoupe' ? 6.8 : veh.kind === 'twodoorsedan' ? 6.6 : veh.kind === 'shootingbrake' ? 6.9 : veh.kind === 'grandtourer' ? 6.8 : veh.kind === 'liftbackcoupe' ? 6.4 : veh.kind === 'ttopcoupe' ? 6.4 : veh.kind === 'fastbackcoupe' ? 6.4 : veh.kind === 'hardtopcoupe' ? 6.6 : veh.kind === 'coronervan' ? 8.6 : veh.kind === 'hazmattruck' ? 11.4 : veh.kind === 'firechiefsuv' ? 7.3 : veh.kind === 'policemotorcycle' ? 4.0 : veh.kind === 'swattruck' ? 9.6 : veh.kind === 'telehandler' ? 8.8 : veh.kind === 'backhoe' ? 8.8 : veh.kind === 'steamroller' ? 7.5 : veh.kind === 'wheelloader' ? 9.6 : veh.kind === 'excavator' ? 10.8 : veh.kind === 'bulldozer' ? 8.6 : veh.kind === 'cranetruck' ? 11.0 : veh.kind === 'cementmixer' ? 10.6 : veh.kind === 'militarymotorcycle' ? 3.9 : veh.kind === 'missilelauncher' ? 11.0 : veh.kind === 'militaryambulance' ? 10.6 : veh.kind === 'tank' ? 10.6 : veh.kind === 'apc' ? 9.0 : veh.kind === 'militaryjeep' ? 5.2 : veh.kind === 'humvee' ? 6.7 : veh.kind === 'hotrod' ? 6.4 : veh.kind === 'classiccar' ? 6.8 : veh.kind === 'lowrider' ? 6.9 : veh.kind === 'wingsupercar' ? 7.25 : veh.kind === 'carbonsupercar' ? 7.2 : veh.kind === 'twinturbosupercar' ? 7.25 : veh.kind === 'v12supercar' ? 7.3 : veh.kind === 'electrichypercar' ? 7.25 : veh.kind === 'tracksupercar' ? 7.2 : veh.kind === 'roadstersupercar' ? 7.1 : veh.kind === 'hypercar' ? 7.3 : veh.kind === 'supercar' ? 6.8 : veh.kind === 'sportscar' ? 6.4 : veh.kind === 'musclecar' ? 6.6 : veh.kind === 'coupe' ? 6.4 : veh.kind === 'convertible' ? 6.4 : veh.kind === 'wagon' ? 6.4 : veh.kind === 'hatchback' ? 5.5 : veh.kind === 'electricsedan' ? 6.5 : veh.kind === 'sportsedan' ? 6.5 : veh.kind === 'luxurysedan' ? 6.6 : veh.kind === 'fullsizesedan' ? 6.8 : veh.kind === 'compactsedan' ? 5.6 : veh.kind === 'foodtruck' ? 9.6 : veh.kind === 'citybus' ? 13.1 : veh.kind === 'schoolbus' ? 12.8 : veh.kind === 'deliverytruck' ? 8.6 : veh.kind === 'mailtruck' ? 7.6 : veh.kind === 'taxi' ? 6.4 : veh.kind === 'threerowsuv' ? 7.2 : veh.kind === 'electricsuv' ? 6.8 : veh.kind === 'crossover' ? 6.8 : veh.kind === 'policesuv' ? 7.3 : veh.kind === 'offroadsuv' ? 6.7 : veh.kind === 'luxurysuv' ? 7.0 : veh.kind === 'fullsizesuv' ? 7.3 : veh.kind === 'midsizesuv' ? 6.8 : veh.kind === 'compactsuv' ? 6.9 : veh.kind === 'forklift' ? 5.7 : veh.kind === 'golfcart' ? 9.4 : (veh.kind === 'cargovan' || veh.kind === 'passengervan' || veh.kind === 'minivan' || veh.kind === 'conversionvan' || veh.kind === 'icecream' || veh.kind === 'newsvan') ? 10.6 : veh.kind === 'semi' ? 10.6 : veh.kind === 'limousine' || veh.kind === 'hearse' || veh.kind === 'armoredtruck' || veh.kind === 'buckettruck' || veh.kind === 'streetsweeper' || veh.kind === 'garbagetruck' || veh.kind === 'militarytruck' || veh.kind === 'rv' || veh.kind === 'flatbed' || veh.kind === 'towtruck' || veh.kind === 'dumptruck' || veh.kind === 'boxtruck' ? 10.6 : veh.kind === 'pickuplong' || veh.kind === 'pickupdually' ? 10.1 : veh.kind === 'pickup' ? 7.8 : 6.4) * pxPerM; // v307 golf cart scaled up: canvas 9.4m, visible ~4.4m (240/512), close to sedan 5.1m but clearly smaller; v306 design unchanged // v283 flatbed 9.8m visible (474/512), v284 tow 8.3m (400/512), v285 dump 8.5m (410/512), v286 box 8.6m (414/512), v288 cargo van 7.2m visible (348/512) same scale, long/dually 8.9m (451/512)
+          const carLen = (veh.kind === 'biplane' ? 19.0 : veh.kind === 'glider' ? 24.0 : veh.kind === 'cropduster' ? 16.8 : veh.kind === 'fighterjet' ? 17.6 : veh.kind === 'cargoplane' ? 19.2 : veh.kind === 'jet' ? 15.8 : veh.kind === 'seaplane' ? 13.4 : veh.kind === 'smallplane' ? 12.8 : veh.kind === 'cargohelicopter' ? 15.2 : veh.kind === 'tourhelicopter' ? 13.0 : veh.kind === 'militaryhelicopter' ? 14.2 : veh.kind === 'medicalhelicopter' ? 13.0 : veh.kind === 'newshelicopter' ? 12.6 : veh.kind === 'policehelicopter' ? 13.4 : veh.kind === 'cargoship' ? 17.0 : veh.kind === 'tugboat' ? 10.2 : veh.kind === 'sailboat' ? 10.7 : veh.kind === 'yacht' ? 11.8 : veh.kind === 'pontoon' ? 9.0 : veh.kind === 'speedboat' ? 8.2 : veh.kind === 'fishingboat' ? 7.8 : veh.kind === 'rowboat' ? 5.4 : veh.kind === 'musclewagon' ? 6.6 : veh.kind === 'sleepersedan' ? 6.2 : veh.kind === 'gasser' ? 6.4 : veh.kind === 'prostreet' ? 6.6 : veh.kind === 'streetmachine' ? 6.4 : veh.kind === 'hemicoupe' ? 6.4 : veh.kind === 'bigblockcoupe' ? 6.4 : veh.kind === 'ponycar' ? 6.0 : veh.kind === 'mudtruck' ? 9.8 : veh.kind === 'bajatruck' ? 9.0 : veh.kind === 'monstertruck' ? 9.4 : veh.kind === 'rockcrawler' ? 5.6 : veh.kind === 'offroadtruck' ? 8.8 : veh.kind === 'dunebuggy' ? 4.9 : veh.kind === 'sidebyside' ? 5.2 : veh.kind === 'atv' ? 4.0 : veh.kind === 'bicycle' ? 3.6 : veh.kind === 'touringbicycle' ? 3.8 : veh.kind === 'moped' ? 3.6 : veh.kind === 'scooter' ? 3.4 : veh.kind === 'dirtbike' ? 4.1 : veh.kind === 'sportbike' ? 4.0 : veh.kind === 'chopper' ? 4.8 : veh.kind === 'trike' ? 4.4 : veh.kind === 'cruisermotorcycle' ? 4.2 : veh.kind === 'classicrallycar' ? 6.3 : veh.kind === 'prewarroadster' ? 6.6 : veh.kind === 'classicmuscleroadster' ? 6.6 : veh.kind === 'vintageconvertible' ? 6.6 : veh.kind === 'vintagecoupe' ? 6.6 : veh.kind === 'classicracecar' ? 6.4 : veh.kind === 'classicgt' ? 6.6 : veh.kind === 'classicroadster' ? 6.0 : veh.kind === 'turbocoupe' ? 6.4 : veh.kind === 'widebodycar' ? 6.6 : veh.kind === 'stancecar' ? 6.6 : veh.kind === 'rallycar' ? 6.2 : veh.kind === 'dragcar' ? 7.4 : veh.kind === 'driftcar' ? 6.4 : veh.kind === 'streetracer' ? 6.3 : veh.kind === 'utecoupe' ? 6.8 : veh.kind === 'twodoorsedan' ? 6.6 : veh.kind === 'shootingbrake' ? 6.9 : veh.kind === 'grandtourer' ? 6.8 : veh.kind === 'liftbackcoupe' ? 6.4 : veh.kind === 'ttopcoupe' ? 6.4 : veh.kind === 'fastbackcoupe' ? 6.4 : veh.kind === 'hardtopcoupe' ? 6.6 : veh.kind === 'coronervan' ? 8.6 : veh.kind === 'hazmattruck' ? 11.4 : veh.kind === 'firechiefsuv' ? 7.3 : veh.kind === 'policemotorcycle' ? 4.0 : veh.kind === 'swattruck' ? 9.6 : veh.kind === 'telehandler' ? 8.8 : veh.kind === 'backhoe' ? 8.8 : veh.kind === 'steamroller' ? 7.5 : veh.kind === 'wheelloader' ? 9.6 : veh.kind === 'excavator' ? 10.8 : veh.kind === 'bulldozer' ? 8.6 : veh.kind === 'cranetruck' ? 11.0 : veh.kind === 'cementmixer' ? 10.6 : veh.kind === 'militarymotorcycle' ? 3.9 : veh.kind === 'missilelauncher' ? 11.0 : veh.kind === 'militaryambulance' ? 10.6 : veh.kind === 'tank' ? 10.6 : veh.kind === 'apc' ? 9.0 : veh.kind === 'militaryjeep' ? 5.2 : veh.kind === 'humvee' ? 6.7 : veh.kind === 'hotrod' ? 6.4 : veh.kind === 'classiccar' ? 6.8 : veh.kind === 'lowrider' ? 6.9 : veh.kind === 'wingsupercar' ? 7.25 : veh.kind === 'carbonsupercar' ? 7.2 : veh.kind === 'twinturbosupercar' ? 7.25 : veh.kind === 'v12supercar' ? 7.3 : veh.kind === 'electrichypercar' ? 7.25 : veh.kind === 'tracksupercar' ? 7.2 : veh.kind === 'roadstersupercar' ? 7.1 : veh.kind === 'hypercar' ? 7.3 : veh.kind === 'supercar' ? 6.8 : veh.kind === 'sportscar' ? 6.4 : veh.kind === 'musclecar' ? 6.6 : veh.kind === 'coupe' ? 6.4 : veh.kind === 'convertible' ? 6.4 : veh.kind === 'wagon' ? 6.4 : veh.kind === 'hatchback' ? 5.5 : veh.kind === 'electricsedan' ? 6.5 : veh.kind === 'sportsedan' ? 6.5 : veh.kind === 'luxurysedan' ? 6.6 : veh.kind === 'fullsizesedan' ? 6.8 : veh.kind === 'compactsedan' ? 5.6 : veh.kind === 'foodtruck' ? 9.6 : veh.kind === 'citybus' ? 13.1 : veh.kind === 'schoolbus' ? 12.8 : veh.kind === 'deliverytruck' ? 8.6 : veh.kind === 'mailtruck' ? 7.6 : veh.kind === 'taxi' ? 6.4 : veh.kind === 'threerowsuv' ? 7.2 : veh.kind === 'electricsuv' ? 6.8 : veh.kind === 'crossover' ? 6.8 : veh.kind === 'policesuv' ? 7.3 : veh.kind === 'offroadsuv' ? 6.7 : veh.kind === 'luxurysuv' ? 7.0 : veh.kind === 'fullsizesuv' ? 7.3 : veh.kind === 'midsizesuv' ? 6.8 : veh.kind === 'compactsuv' ? 6.9 : veh.kind === 'forklift' ? 5.7 : veh.kind === 'golfcart' ? 9.4 : (veh.kind === 'cargovan' || veh.kind === 'passengervan' || veh.kind === 'minivan' || veh.kind === 'conversionvan' || veh.kind === 'icecream' || veh.kind === 'newsvan') ? 10.6 : veh.kind === 'semi' ? 10.6 : veh.kind === 'limousine' || veh.kind === 'hearse' || veh.kind === 'armoredtruck' || veh.kind === 'buckettruck' || veh.kind === 'streetsweeper' || veh.kind === 'garbagetruck' || veh.kind === 'militarytruck' || veh.kind === 'rv' || veh.kind === 'flatbed' || veh.kind === 'towtruck' || veh.kind === 'dumptruck' || veh.kind === 'boxtruck' ? 10.6 : veh.kind === 'pickuplong' || veh.kind === 'pickupdually' ? 10.1 : veh.kind === 'pickup' ? 6.2 : 6.4) * pxPerM * (['bicycle','touringbicycle','moped','scooter','dirtbike','sportbike','chopper','trike','cruisermotorcycle','policemotorcycle','militarymotorcycle'].includes(veh.kind) ? 0.92 : ['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship'].includes(veh.kind) ? 1.15 : ['biplane','glider','cropduster','fighterjet','cargoplane','jet','seaplane','smallplane','cargohelicopter','tourhelicopter','militaryhelicopter','medicalhelicopter','newshelicopter','policehelicopter'].includes(veh.kind) ? 1.05 : veh.kind === 'golfcart' ? 1.1 : 1.28); // v496 right sizes: cars/trucks up vs people+roads, bikes down // v307 golf cart scaled up: canvas 9.4m, visible ~4.4m (240/512), close to sedan 5.1m but clearly smaller; v306 design unchanged // v283 flatbed 9.8m visible (474/512), v284 tow 8.3m (400/512), v285 dump 8.5m (410/512), v286 box 8.6m (414/512), v288 cargo van 7.2m visible (348/512) same scale, long/dually 8.9m (451/512)
           const nowCar = performance.now();
           const wrecked = !!veh.explodedAt;
           const [carSx, carSy] = toScreen(veh.x, veh.y);
@@ -5200,7 +5589,7 @@ export const StreetBoard: React.FC = () => {
             veh.trAngle = Math.atan2(dy, dx);
             const trImg = images.get(`semitrailer-${veh.color}`);
             if (trImg && trImg.complete) {
-              const trLen = 15.9 * pxPerM; // 768px canvas, same scale as tractor (trailer ~13m visible)
+              const trLen = 15.9 * 1.28 * pxPerM; // v496 trailer scales with tractor // 768px canvas, same scale as tractor (trailer ~13m visible)
               const [trSx, trSy] = toScreen(veh.trX, veh.trY);
               ctx.save(); ctx.translate(trSx, trSy); ctx.rotate(-veh.trAngle + (wrecked ? 0.12 : 0));
               ctx.fillStyle = 'rgba(10,14,20,0.13)';
@@ -5623,6 +6012,17 @@ export const StreetBoard: React.FC = () => {
               ctx.ellipse(carSx + Math.sin(si2 * 2.7 + nowCar / 700) * carLen * 0.14 + ph * carLen * 0.18, carSy - carLen * (0.26 + ph * 0.52), carLen * (0.13 + ph * 0.18), carLen * (0.09 + ph * 0.12), 0, 0, Math.PI * 2);
               ctx.fill();
             }
+          } else if (!veh.onFire && veh.maxHealth && veh.health < veh.maxHealth * 0.45) {
+            // v497 crash damage shows: grey smoke under 45% health,
+            // darker/thicker under 25%, fire at 0
+            const hurt = veh.health < veh.maxHealth * 0.25;
+            for (let si2 = 0; si2 < (hurt ? 5 : 3); si2++) {
+              const ph = (nowCar / (hurt ? 1100 : 1500) + si2 * 0.27) % 1;
+              ctx.fillStyle = `rgba(${hurt ? '45,45,48' : '95,95,98'},${((hurt ? 0.42 : 0.30) * (1 - ph)).toFixed(3)})`;
+              ctx.beginPath();
+              ctx.ellipse(carSx + Math.sin(si2 * 2.7 + nowCar / 700) * carLen * 0.10 + ph * carLen * 0.16, carSy - carLen * (0.24 + ph * 0.48), carLen * (0.11 + ph * 0.16), carLen * (0.08 + ph * 0.11), 0, 0, Math.PI * 2);
+              ctx.fill();
+            }
           } else if (!veh.onFire && veh.outAt && nowCar - veh.outAt < 6000) {
             const fade = 1 - (nowCar - veh.outAt) / 6000;
             ctx.fillStyle = `rgba(70,70,70,${0.55 * fade})`;
@@ -5632,6 +6032,23 @@ export const StreetBoard: React.FC = () => {
             ctx.strokeStyle = 'rgba(255,40,40,0.9)'; ctx.lineWidth = 3;
             ctx.beginPath(); ctx.arc(carSx, carSy, carLen * (0.75 + 0.12 * Math.sin(performance.now() / 180)), 0, Math.PI * 2); ctx.stroke();
           }
+        }
+        // v495 L1 vehicle shoot TARGET: reticle where the right
+        // stick points, so he can see what he is shooting at
+        if (carRef.current.driving && inputRef.current.square && weaponRef.current.slot >= 1 && weaponRef.current.slot <= 6) {
+          const ta495 = inputRef.current.aimAngle;
+          const [tx495, ty495] = toScreen(carRef.current.x + Math.cos(ta495) * 10, carRef.current.y + Math.sin(ta495) * 10);
+          const [cx495, cy495] = toScreen(carRef.current.x, carRef.current.y);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,60,60,0.55)'; ctx.lineWidth = 2; ctx.setLineDash([6, 7]);
+          ctx.beginPath(); ctx.moveTo(cx495, cy495); ctx.lineTo(tx495, ty495); ctx.stroke(); ctx.setLineDash([]);
+          ctx.strokeStyle = '#ff3c3c'; ctx.lineWidth = 3;
+          ctx.beginPath(); ctx.arc(tx495, ty495, 15, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(tx495 - 22, ty495); ctx.lineTo(tx495 - 7, ty495); ctx.moveTo(tx495 + 7, ty495); ctx.lineTo(tx495 + 22, ty495);
+          ctx.moveTo(tx495, ty495 - 22); ctx.lineTo(tx495, ty495 - 7); ctx.moveTo(tx495, ty495 + 7); ctx.lineTo(tx495, ty495 + 22);
+          ctx.stroke(); ctx.fillStyle = '#ff3c3c'; ctx.beginPath(); ctx.arc(tx495, ty495, 2.6, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
         }
         // character
         const aimingCar = carRef.current.driving && carRef.current.kind !== 'policehelicopter' && carRef.current.kind !== 'newshelicopter' && carRef.current.kind !== 'medicalhelicopter' && carRef.current.kind !== 'militaryhelicopter' && carRef.current.kind !== 'tourhelicopter' && carRef.current.kind !== 'cargohelicopter' && carRef.current.kind !== 'smallplane' && carRef.current.kind !== 'seaplane' && carRef.current.kind !== 'jet' && carRef.current.kind !== 'cargoplane' && carRef.current.kind !== 'fighterjet' && carRef.current.kind !== 'cropduster' && carRef.current.kind !== 'glider' && carRef.current.kind !== 'biplane' && inputRef.current.square && weaponRef.current.slot >= 1 && weaponRef.current.slot <= 6; // car bomb: no aim pop-up
@@ -5670,10 +6087,10 @@ export const StreetBoard: React.FC = () => {
           const heroAltPx = (carRef.current.driving ? 0 : (heroRef.current.alt || 0)) * pxPerM * 0.55; // v452 hero on roof/vehicle top
           const hy = hy0 - heroAltPx;
           const size = (ridingBike && !heroDoorStep ? 2.9 : drivingConvertible && !aimingCar && !heroDoorStep ? 2.9 : 4.4) * pxPerM;
-          const jumpAge = performance.now() - inputRef.current.jumpAt; const bob = aimingCar && !ridingBike ? -size * 0.38 : jumpAge < 520 ? -Math.sin((jumpAge / 520) * Math.PI) * size * 0.55 : 0; // pops up out of the car to aim
-          ctx.fillStyle = 'rgba(0,0,0,0.35)';
-          ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * 0.3, size * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size);
+          const jumpAge = performance.now() - inputRef.current.jumpAt; const jumpLift = jumpAge < 620 ? Math.sin((jumpAge / 620) * Math.PI) : 0; const bob = aimingCar && !ridingBike ? -size * 0.38 : -jumpLift * size * 0.85; // v495 jump you can SEE: lifts clear off the ground
+          ctx.fillStyle = `rgba(0,0,0,${(0.35 - jumpLift * 0.16).toFixed(3)})`; // shadow stays on the ground and shrinks as he jumps
+          ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * (0.3 - jumpLift * 0.13), size * (0.13 - jumpLift * 0.05), 0, 0, Math.PI * 2); ctx.fill();
+          ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size); // no crouch
           if ((weaponRef.current.slot >= 1 || (weaponRef.current.slot === 0 && !!weaponRef.current.melee)) && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) { // melee shows in the fist slot
             // gun in hand, pointed where he faces (pistol / machine gun)
             const pa = aimingCar ? inputRef.current.aimAngle : heroRef.current.angle;
@@ -5922,7 +6339,7 @@ export const StreetBoard: React.FC = () => {
         // back to what they were doing.
         if (!undergroundRef.current) {
           const nowMs = performance.now();
-          const dt = Math.min(0.05, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000));
+          const dt = Math.min(0.1, Math.max(0, (nowMs - (peopleClockRef.current || nowMs)) / 1000)); // v496 real time, no slow-mo at low fps
           peopleClockRef.current = nowMs;
           const hero = heroRef.current;
           type Person = { x: number; y: number; tx: number; ty: number; kind: number; officer: boolean; dealer?: boolean; bum?: boolean; pro?: boolean; criminal?: boolean; rich?: boolean; harassTarget?: any; harassCooldownUntil?: number; harassedUntil?: number; scaredBy?: any; gang?: string; gun?: number; lastShot?: number; burst?: number; territory?: string; gangAggroUntil?: number; gangLastSeen?: number; violatedUntil?: number; route?: any[]; routeIdx?: number; routeTx?: number; routeTy?: number; routeFrom?: any; routeFallback?: boolean; waitingLight?: boolean; mugTarget?: any; stealCar?: any; nextCrime?: number; crimeMode?: string; chaseUntil?: number; fleeFromCop?: boolean; chaseTarget?: any; homeX?: number; homeY?: number; paceDir?: number; fightWith?: any; lastHit?: number; chasingDealer?: boolean; personality: string; speed: number; health: number; dead: boolean; act: string; actUntil: number; angle: number; deadAt?: number; flattened?: boolean; flatAngle?: number; onFire?: boolean; fireAt?: number; smoking?: boolean; dropDone?: boolean; copCar?: any; doorSide?: number; seatF?: number; seatL?: number; exitFromX?: number; exitFromY?: number; exitX?: number; exitY?: number; drowned?: boolean; drownUntil?: number; shoreX?: number; shoreY?: number; wantedRole?: string; searchSeed?: number; bleedShotAt?: number; nextDripAt?: number }; // v487 shot wound: blood drips till healed or dead
@@ -7482,9 +7899,12 @@ export const StreetBoard: React.FC = () => {
                 }
               }
             };
-            // really fast bullets in flight (240 m/s, no line)
+            // bullets in flight as white dots (v500: 130 m/s so
+            // the dots visibly stream out toward people and read
+            // as shooting; at 240 they crossed before a frame
+            // could draw them -- his "where's the white dots")
             for (const b of [...wp.bullets]) {
-              const step = 240 * dt;
+              const step = 130 * dt;
               b.x += b.dx * step; b.y += b.dy * step; b.left -= step;
               if (b.left <= 0) { wp.bullets.splice(wp.bullets.indexOf(b), 1); applyBulletHit(b.hitPerson, b.hitCar, b.kind || 1, b.shooter, !!b.hitHero); }
             }
@@ -7604,7 +8024,7 @@ export const StreetBoard: React.FC = () => {
               wp.shots.push({ x: hero.x + dx * muzzleD, y: hero.y + dy * muzzleD, angle: aim, at: nowMs, kind: 4 });
               // backblast smoke behind him
               for (let i = 0; i < 6 && wp.smokes.length < 120; i++) wp.smokes.push({ x: hero.x - dx * (2 + i * 0.7), y: hero.y - dy * (2 + i * 0.7), vx: -dx * 4, vy: -dy * 4, z: 0.8, at: nowMs, life: 800, seed: Math.random() });
-              if (wp.rocketAmmo > 0) { wp.msg = '□ RELOAD'; wp.msgUntil = nowMs + 2500; }
+              if (wp.rocketAmmo > 0) { wp.msg = 'RELOADING'; wp.reloadUntil = nowMs + 900; wp.reloading = true; wp.msgUntil = nowMs + 2500; }
               else { wp.slot = fallbackSlot(); wp.msg = 'OUT OF ROCKETS'; wp.msgUntil = nowMs + 2500; }
             }
             // TANK CANNON (v352): driving the tank, R2 (no Square)
@@ -7682,7 +8102,7 @@ export const StreetBoard: React.FC = () => {
               const dx = Math.cos(aim), dy = Math.sin(aim);
               const spd = 17; // throw range ~30m with bounce/roll
               wp.grenades.push({ x: hero.x + dx * 1.6, y: hero.y + dy * 1.6, vx: dx * spd, vy: dy * spd, z: 1.4, vz: 8.5, at: nowMs, spin: 0 });
-              if (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0) { wp.msg = '□ RELOAD'; wp.msgUntil = nowMs + 2500; }
+              if (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0) { wp.msg = 'RELOADING'; wp.reloadUntil = nowMs + 900; wp.reloading = true; wp.msgUntil = nowMs + 2500; }
               else if (wp.grenadeMag <= 0) { wp.slot = fallbackSlot(); wp.msg = 'OUT OF GRENADES'; wp.msgUntil = nowMs + 2500; }
             }
             // CAR BOMB (Slot 7): R2 plants it on the car he is in
@@ -7795,7 +8215,7 @@ export const StreetBoard: React.FC = () => {
                 if (target) {
                   wp.carBombAmmo -= 1;
                   wp.carBombArmed = true; wp.carBombCar = target; wp.carBombPlayer = allVehicles().includes(target); // sedan/pickup: detonate uses its own fire fields
-                  wp.msg = 'BOMB ARMED · R2 DETONATE'; wp.msgUntil = nowMs + 3000;
+                  wp.msg = 'BOMB ARMED · ○ DETONATE'; wp.msgUntil = nowMs + 3000;
                 } else { wp.msg = 'GET BY A CAR'; wp.msgUntil = nowMs + 1800; }
               }
             }
@@ -7873,7 +8293,7 @@ export const StreetBoard: React.FC = () => {
                   if (q.officer && q.act !== 'hostile' && dd < 45) { q.act = 'hostile'; q.actUntil = nowMs + 15000; }
                   else if (!q.officer && q.act !== 'flee' && dd < 30) { q.act = 'flee'; q.actUntil = nowMs + 4000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
                 }
-                if (wp.flameTank <= 0 && wp.flameFuel > 0) { wp.msg = '□ RELOAD'; wp.msgUntil = nowMs + 2500; }
+                if (wp.flameTank <= 0 && wp.flameFuel > 0) { wp.msg = 'RELOADING'; wp.reloadUntil = nowMs + 900; wp.reloading = true; wp.msgUntil = nowMs + 2500; }
                 else if (wp.flameTank <= 0) { wp.slot = fallbackSlot(); wp.msg = 'OUT OF FUEL'; wp.msgUntil = nowMs + 2500; }
               }
             }
@@ -7919,7 +8339,7 @@ export const StreetBoard: React.FC = () => {
               }
               const magLeft = wp.slot === 5 ? wp.shotgunMag : wp.slot === 2 ? wp.mgMag : wp.mag;
               const reserveLeft = wp.slot === 5 ? wp.shotgunAmmo : wp.slot === 2 ? wp.mgAmmo : wp.pistolAmmo;
-              if (magLeft <= 0 && reserveLeft > 0) { wp.msg = '□ RELOAD'; wp.msgUntil = nowMs + 2500; }
+              if (magLeft <= 0 && reserveLeft > 0) { wp.msg = 'RELOADING'; wp.reloadUntil = nowMs + 900; wp.reloading = true; wp.msgUntil = nowMs + 2500; }
               else if (magLeft <= 0) { wp.slot = fallbackSlot(); wp.msg = wp.slot === 5 ? 'OUT OF SHELLS' : 'OUT OF AMMO'; wp.msgUntil = nowMs + 2500; }
             }
             // v269 GANG GUNS: every gang member armed (half pistol
@@ -8022,7 +8442,7 @@ export const StreetBoard: React.FC = () => {
             }
             // weapon HUD pill (tap to switch)
             if (weaponHudRef.current) {
-              const label = wp.reloading ? 'RELOADING' : nowMs < wp.msgUntil ? wp.msg : wp.slot === 7 ? (wp.carBombArmed ? 'CAR BOMB ARMED · R2' : `CAR BOMB · ${fmtN(wp.carBombAmmo)}`) : wp.slot === 6 ? (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0 ? '□ RELOAD' : `GRENADE · ${wp.grenadeMag}/${fmtN(wp.grenadeAmmo)}`) : wp.slot === 5 ? (wp.shotgunMag <= 0 && wp.shotgunAmmo > 0 ? '□ RELOAD' : `SHOTGUN · ${wp.shotgunMag}/${fmtN(wp.shotgunAmmo)}`) : wp.slot === 4 ? (wp.rocketMag <= 0 && wp.rocketAmmo > 0 ? '□ RELOAD' : `ROCKET · ${wp.rocketMag}/${fmtN(wp.rocketAmmo)}`) : wp.slot === 3 ? (wp.flameTank <= 0 && wp.flameFuel > 0 ? '□ RELOAD' : `FLAMETHROWER · ${wp.flameTank}/${fmtN(wp.flameFuel)}`) : wp.slot === 2 ? (wp.mgMag <= 0 && wp.mgAmmo > 0 ? '□ RELOAD' : `MACHINE GUN · ${wp.mgMag}/${fmtN(wp.mgAmmo)}`) : wp.slot === 1 ? (wp.mag <= 0 && wp.pistolAmmo > 0 ? '□ RELOAD' : `PISTOL · ${wp.mag}/${fmtN(wp.pistolAmmo)}`) : (wp.hasPistol && wp.pistolAmmo + wp.mag > 0) || (wp.hasMG && wp.mgAmmo + wp.mgMag > 0) || (wp.hasFlame && wp.flameFuel + wp.flameTank > 0) || (wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0) || (wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0) || (wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0) || (wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed)) ? (wp.melee ? wp.melee.toUpperCase() + ' · tap: weapon' : 'FIST · tap: weapon') : wp.melee ? wp.melee.toUpperCase() + ' · R2 SWING' : 'FIST';
+              const label = wp.reloading ? 'RELOADING' : nowMs < wp.msgUntil ? wp.msg : wp.slot === 7 ? (wp.carBombArmed ? 'CAR BOMB ARMED · R2' : `CAR BOMB · ${fmtN(wp.carBombAmmo)}`) : wp.slot === 6 ? (wp.grenadeMag <= 0 && wp.grenadeAmmo > 0 ? 'RELOADING' : `GRENADE · ${wp.grenadeMag}/${fmtN(wp.grenadeAmmo)}`) : wp.slot === 5 ? (wp.shotgunMag <= 0 && wp.shotgunAmmo > 0 ? 'RELOADING' : `SHOTGUN · ${wp.shotgunMag}/${fmtN(wp.shotgunAmmo)}`) : wp.slot === 4 ? (wp.rocketMag <= 0 && wp.rocketAmmo > 0 ? 'RELOADING' : `ROCKET · ${wp.rocketMag}/${fmtN(wp.rocketAmmo)}`) : wp.slot === 3 ? (wp.flameTank <= 0 && wp.flameFuel > 0 ? 'RELOADING' : `FLAMETHROWER · ${wp.flameTank}/${fmtN(wp.flameFuel)}`) : wp.slot === 2 ? (wp.mgMag <= 0 && wp.mgAmmo > 0 ? 'RELOADING' : `MACHINE GUN · ${wp.mgMag}/${fmtN(wp.mgAmmo)}`) : wp.slot === 1 ? (wp.mag <= 0 && wp.pistolAmmo > 0 ? 'RELOADING' : `PISTOL · ${wp.mag}/${fmtN(wp.pistolAmmo)}`) : (wp.hasPistol && wp.pistolAmmo + wp.mag > 0) || (wp.hasMG && wp.mgAmmo + wp.mgMag > 0) || (wp.hasFlame && wp.flameFuel + wp.flameTank > 0) || (wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0) || (wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0) || (wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0) || (wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed)) ? (wp.melee ? wp.melee.toUpperCase() + ' · tap: weapon' : 'FIST · tap: weapon') : wp.melee ? wp.melee.toUpperCase() + ' · R2 SWING' : 'FIST';
               if (weaponHudRef.current.textContent !== label) weaponHudRef.current.textContent = label;
             }
           }
@@ -8078,13 +8498,19 @@ export const StreetBoard: React.FC = () => {
               // v425 drowned body: ambulance dispatched toward shore,
               // starts offscreen (<=90m) so revive actually arrives
               if (deadPerson.drowned && bestD > 90) { const hd2 = Math.hypot(hx - deadPerson.x, hy - deadPerson.y) || 1; hx = deadPerson.x + (hx - deadPerson.x) / hd2 * 90; hy = deadPerson.y + (hy - deadPerson.y) / hd2 * 90; }
-              ambulanceRef.current = { x: hx, y: hy, stage: 'come', target: deadPerson, medicX: hx, medicY: hy, until: 0, homeX: hx, homeY: hy };
+              ambulanceRef.current = { kind: 'ambulance', x: hx, y: hy, stage: 'come', target: deadPerson, medicX: hx, medicY: hy, until: 0, homeX: hx, homeY: hy };
             }
           } else {
-            const moveToward = (obj: { x: number; y: number }, tx: number, ty: number, spd: number) => {
+            const moveToward = (obj: any, tx: number, ty: number, spd: number) => {
               const dx = tx - obj.x, dy = ty - obj.y; const d = Math.hypot(dx, dy);
               if (d < 0.5) return true;
               const step = Math.min(d, spd * dt);
+              if (obj === amb) { // v499 ambulance steers around houses; close + blocked = arrived (medic gets out)
+                if (d < 13 && vehHouseHits(amb, tx, ty) > 0) return true;
+                const moved = steerVehMove(amb, tx, ty, step);
+                if (!moved) return d < 16;
+                return Math.hypot(tx - amb.x, ty - amb.y) < 1.5;
+              }
               obj.x += dx / d * step; obj.y += dy / d * step;
               return d - step < 1;
             };
@@ -8122,7 +8548,7 @@ export const StreetBoard: React.FC = () => {
             } else if (amb.stage === 'leave') {
               const newDead = people.find((q) => q.dead && !q.flattened);
               if (newDead) { amb.target = newDead; amb.stage = 'come'; }
-              else if (moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null;
+              else if (Math.hypot(amb.x - amb.homeX, amb.y - amb.homeY) < 15 || moveToward(amb, amb.homeX, amb.homeY, 26) || Math.hypot(amb.x - hero.x, amb.y - hero.y) > 240) ambulanceRef.current = null; // v499 home is inside the hospital: arriving at its edge counts
             }
           }
           // prostitutes near clubs/bars talk to people walking by;
@@ -8608,7 +9034,12 @@ export const StreetBoard: React.FC = () => {
                   if (rp) { q.tx = rp[0]; q.ty = rp[1]; }
                 } else {
                   const step = Math.min(d, 17 * dt);
-                  q.x += dx / d * step; q.y += dy / d * step;
+                  // v499 stolen car steers around houses, never through
+                  if (q.stealCar) {
+                    q.stealCar.x = q.x; q.stealCar.y = q.y; q.stealCar.angle = q.angle;
+                    if (!steerVehMove(q.stealCar, q.tx, q.ty, step)) { const rp2 = roadPointNear(q.x, q.y, hero.x, hero.y, 35, 130); if (rp2) { q.tx = rp2[0]; q.ty = rp2[1]; } }
+                    q.x = q.stealCar.x; q.y = q.stealCar.y; q.angle = q.stealCar.angle;
+                  } else { q.x += dx / d * step; q.y += dy / d * step; }
                 }
                 if (q.stealCar) { q.stealCar.x = q.x; q.stealCar.y = q.y; q.stealCar.angle = q.angle; }
                 if (nowMs >= q.actUntil) {
@@ -8694,7 +9125,14 @@ export const StreetBoard: React.FC = () => {
                 // stay direct and may cross anywhere
                 let moveX = q.tx, moveY = q.ty, moveSpeed = q.speed, arrived = d < 2;
                 if (q.act === 'walk' && !arrived) {
-                  if (!q.route || Math.hypot(q.tx - (q.routeTx ?? q.tx), q.ty - (q.routeTy ?? q.ty)) > 15) planRoute(q);
+                  // v496 max 2 route plans per frame; rest wait a
+                  // frame instead of all replanning in one hitch
+                  if (!q.route || Math.hypot(q.tx - (q.routeTx ?? q.tx), q.ty - (q.routeTy ?? q.ty)) > 15) {
+                    const budget = ((draw as any)._planBudget ??= { at: 0, n: 0 });
+                    if (budget.at !== nowMs) { budget.at = nowMs; budget.n = 0; }
+                    if (budget.n < 2) { budget.n++; planRoute(q); }
+                    else moveSpeed = 0;
+                  }
                   while (q.route && (q.routeIdx ?? 0) < q.route.length && Math.hypot(q.route[q.routeIdx ?? 0].x - q.x, q.route[q.routeIdx ?? 0].y - q.y) < 2.2) {
                     q.routeFrom = q.route[q.routeIdx ?? 0]; q.routeIdx = (q.routeIdx ?? 0) + 1;
                   }
@@ -8760,7 +9198,7 @@ export const StreetBoard: React.FC = () => {
             // it); anyone already in water (boat exit, knocked in,
             // spawned there) drowns, body washes to shore, and the
             // ambulance/medic revive below brings them back.
-            if (!q.dead && q.act !== 'driverSit' && q.act !== 'passengerSit' && q.act !== 'drive' && q.act !== 'passengerExit') {
+            if (!q.dead && q.act !== 'driverSit' && q.act !== 'passengerSit' && q.act !== 'drive' && q.act !== 'passengerExit' && (q.act === 'drowning' || Math.hypot(q.x - hero.x, q.y - hero.y) < 170)) { // v496 far people skip water checks
               if (q.act === 'drowning') {
                 const sx3 = q.shoreX ?? q.x, sy3 = q.shoreY ?? q.y;
                 const dd = Math.hypot(sx3 - q.x, sy3 - q.y) || 1;
@@ -8900,7 +9338,7 @@ export const StreetBoard: React.FC = () => {
             const ambImg = images.get('ambulance');
             if (ambImg && ambImg.complete) {
               const [ax, ay] = toScreen(amb2.x, amb2.y);
-              const ambLen = 11 * pxPerM;
+              const ambLen = 10.4 * pxPerM; // v496 ambulance visible ~8.7m, van class
               const ang = Math.atan2(amb2.target.y - amb2.y, amb2.target.x - amb2.x);
               ctx.save(); ctx.translate(ax, ay); ctx.rotate(-ang + Math.PI / 2);
               ctx.drawImage(ambImg, -ambLen / 2, -ambLen / 2, ambLen, ambLen);
@@ -9324,7 +9762,7 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = '#ff3c28'; ctx.beginPath(); ctx.arc(tx2, ty2, 3.4, 0, Math.PI * 2); ctx.fill();
               if (isMsl2) { // tube count / reload under the reticle
                 const readyIn = Math.max(0, (wp.missileTubes > 0 ? 3000 : 6000) - (nowMs - wp.missileAt));
-                const lab = readyIn > 0 ? `RELOADING ${Math.ceil(readyIn / 1000)} · ${wp.missileTubes}/12` : `MISSILES ${wp.missileTubes}/12 · R2 FIRE`;
+                const lab = readyIn > 0 ? `RELOADING ${Math.ceil(readyIn / 1000)} · ${wp.missileTubes}/12` : `MISSILES ${wp.missileTubes}/12 · L1 FIRE`;
                 ctx.font = `bold ${Math.max(11, pxPerM * 1.35)}px sans-serif`; ctx.textAlign = 'center';
                 ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = readyIn > 0 ? '#ffd23c' : '#7dff6a';
                 ctx.strokeText(lab, tx2, ty2 + pr + pxPerM * 1.9); ctx.fillText(lab, tx2, ty2 + pr + pxPerM * 1.9);
@@ -9536,19 +9974,32 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = 'rgba(220,40,45,0.8)';
               ctx.beginPath(); ctx.arc(bx2 - br * 0.3, sy2 - br * 0.3, br * 0.34, 0, Math.PI * 2); ctx.fill();
             }
-            // the fast bullet itself, flame first, no line behind it
+            // v500 WHITE DOT BULLETS (his correction 2026-12-28:
+            // "Go back to the original animation. But also use
+            // white dots not circles dots. Gun supposed to shoot
+            // dots out toward people. They supposed to represent
+            // bullets flying at people so it look like shooting.
+            // Not this" -- the v498 copper projectile is gone).
+            // Original muzzle animation above stays as-is. Each
+            // bullet in flight is a small plain white DOT (solid
+            // fill, no outline ring, no casing/tip) travelling
+            // toward whoever it was fired at, with two smaller
+            // fading dots trailing behind so the flight reads.
             for (const b of wp.bullets) {
               const [sx, sy] = toScreen(b.x, b.y);
-              // v485 bullet DOTS flying with the animation
-              ctx.fillStyle = '#ffe45e'; ctx.strokeStyle = 'rgba(255,120,0,0.95)'; ctx.lineWidth = 1.6;
-              ctx.beginPath(); ctx.arc(sx, sy, Math.max(2.4, 0.20 * pxPerM), 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-              const img = images.get(b.kind === 5 ? 'shotgun-pellet' : b.kind === 2 ? 'mg-bullet' : 'bullet-anim-1'); // v263: shotgun pellets are the streak from his shotgun picture; v258 MG bullet from his MG picture
-              if (!img || !img.complete || !img.naturalWidth) continue;
-              const bw = (b.kind === 5 ? 0.85 : 1.15) * pxPerM; // v256 flying bullet half size; shotgun pellets smaller
-              const bh = bw * img.naturalHeight / img.naturalWidth;
-              ctx.save(); ctx.translate(sx, sy); ctx.rotate(-b.angle);
-              ctx.drawImage(img, -bw / 2, -bh / 2, bw, bh);
-              ctx.restore();
+              if (sx < -30 || sy < -30 || sx > w + 30 || sy > h + 30) continue;
+              const pellet = b.kind === 5;
+              const r = Math.max(pellet ? 2.2 : 3, (pellet ? 0.13 : 0.18) * pxPerM);
+              // trailing dots behind the flight path (screen y flips)
+              for (let i = 2; i >= 1; i--) {
+                const gap = i * 0.55 * pxPerM;
+                ctx.fillStyle = `rgba(255,255,255,${(0.55 - i * 0.18).toFixed(2)})`;
+                ctx.beginPath();
+                ctx.arc(sx - b.dx * gap, sy + b.dy * gap, Math.max(1.2, r * (1 - i * 0.28)), 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath(); ctx.arc(sx, sy, r, 0, Math.PI * 2); ctx.fill();
             }
           }
         }
@@ -10814,7 +11265,7 @@ export const StreetBoard: React.FC = () => {
             if (acc + segs[i] >= dist) { const tt = segs[i] ? (dist - acc) / segs[i] : 0; bx = pts[i][0] + (pts[i+1][0]-pts[i][0]) * tt; by = pts[i][1] + (pts[i+1][1]-pts[i][1]) * tt; ang = Math.atan2(-(pts[i+1][1]-pts[i][1]), pts[i+1][0]-pts[i][0]); break; }
             acc += segs[i];
           }
-          vehiclesRef.current.push({x:bx,y:by});
+          vehiclesRef.current.push({x:bx,y:by,angle:Math.atan2(-Math.sin(ang),Math.cos(ang)),half:6.2} as any); // v497 route bus body
           if (Math.hypot(bx - carRef.current.x, by - carRef.current.y) < 70) return;
           const [sx, sy] = toScreen(bx, by);
           const size = Math.max(26 * pxPerM, 44);
@@ -10928,7 +11379,7 @@ export const StreetBoard: React.FC = () => {
                      ang: Math.atan2(-(line[i+1][1]-line[i][1]), line[i+1][0]-line[i][0]) };
           };
           const ep = posAt(dist); const bx = ep.x; const by = ep.y; const ang = ep.ang;
-          vehiclesRef.current.push({x:bx,y:by});
+          vehiclesRef.current.push({x:bx,y:by,angle:Math.atan2(-Math.sin(ang),Math.cos(ang)),half:9} as any); // v497 train body
           const [sx, sy] = toScreen(bx, by);
           const size = Math.max(40 * pxPerM, 95);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
@@ -10973,7 +11424,7 @@ export const StreetBoard: React.FC = () => {
           for (let row = -4; row <= 4; row++) for (let col = -5; col <= 5; col++) {
             const mx = g.x + col * 25; const my = g.y + row * 28;
             { const [msx, msy] = toScreen(mx, my); const msz = 24 * pxPerM; if (msx < -msz || msy < -msz || msx > w + msz || msy > h + msz) continue; } // v339 cull before road scan
-            if (nearestRoadPt(mx, my, roadsRef.current).d < 22) continue;
+            if (nearestRoadPt(mx, my, roadsRef.current).d < 31 /* v497 24m mobile home: edge 19m+ off centerline, off street+sidewalk */) continue;
             if (terrainRef.current.some((tt) => ['water','river','lake','pond','ocean'].includes(tt.kind) && (()=>{let ins=false;const poly=tt.polygon;for(let a=0,b=poly.length-1;a<poly.length;b=a++){const [xi,yi]=poly[a];const [xj,yj]=poly[b];if(((yi>my)!==(yj>my))&&(mx<(xj-xi)*(my-yi)/(yj-yi)+xi))ins=!ins;}return ins;})())) continue;
             const [sx, sy] = toScreen(mx, my);
             const size = 24 * pxPerM;
@@ -11130,8 +11581,8 @@ export const StreetBoard: React.FC = () => {
           if (label !== timeRef.current.shown) { timeRef.current.shown = label; clockRef.current.textContent = label; }
         }
       }
-      // L2 weapon wheel overlay: all 8 weapons, stick picks,
-      // release L2 to equip. Dim = not picked up yet.
+      // L1 weapon wheel overlay: all 8 weapons, stick picks,
+      // release L1 to equip. Dim = not picked up yet.
       if (weaponRef.current.wheelOpen) {
         const wpW = weaponRef.current;
         const names = [wpW.melee ? wpW.melee.toUpperCase() : 'FIST', 'PISTOL', 'MACHINE GUN', 'FLAME THROWER', 'ROCKET', 'SHOTGUN', 'GRENADE', 'CAR BOMB']; // melee replaces fist
@@ -11174,7 +11625,7 @@ export const StreetBoard: React.FC = () => {
         if (selName.length > 1) { ctx.fillText(selName[0], cxw2, cyw2 + R * 0.035); ctx.fillText(selName.slice(1).join(' '), cxw2, cyw2 + R * 0.155); }
         else ctx.fillText(names[wpW.wheelSel], cxw2, cyw2 + R * 0.075);
         ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = `bold ${Math.max(10, R * 0.085)}px sans-serif`;
-        ctx.fillText(owned[wpW.wheelSel] ? 'release L2' : 'not picked up', cxw2, cyw2 + R * (selName.length > 1 ? 0.26 : 0.20));
+        ctx.fillText(owned[wpW.wheelSel] ? 'release L1' : 'not picked up', cxw2, cyw2 + R * (selName.length > 1 ? 0.26 : 0.20));
       }
         perfMark('buildingsTransport');
       // map hub (corner minimap): real streets + viewport box
@@ -11413,7 +11864,7 @@ export const StreetBoard: React.FC = () => {
   }, []);
 
   return (
-    <div className="fixed inset-0 bg-[#b7ae94] select-none"
+    <div className="fixed inset-0 bg-[#7d9a55] select-none"
       style={{ WebkitTouchCallout: 'none', WebkitUserSelect: 'none', userSelect: 'none', touchAction: 'none' }}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -11469,42 +11920,40 @@ export const StreetBoard: React.FC = () => {
         >△</button>
         <button
           className="absolute right-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-red-500 text-red-500 text-[36px] font-bold touch-none active:bg-red-500/40"
-          aria-label="Circle jump or brake"
-          onPointerDown={() => { inputRef.current.circleTouch = true; inputRef.current.circle = true; inputRef.current.jumpAt = performance.now(); }}
-          onPointerUp={() => { inputRef.current.circleTouch = false; inputRef.current.circle = false; }}
-          onPointerLeave={() => { inputRef.current.circleTouch = false; inputRef.current.circle = false; }}
+          aria-label="Circle look back"
+          onPointerDown={() => { inputRef.current.circleBtnTouch = true; }}
+          onPointerUp={() => { inputRef.current.circleBtnTouch = false; }}
+          onPointerLeave={() => { inputRef.current.circleBtnTouch = false; }}
         >○</button>
         <button
           className="absolute left-1/2 bottom-0 -ml-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-sky-400 text-sky-400 text-[36px] font-bold touch-none active:bg-sky-400/40"
-          aria-label="Cross run or gas"
-          onPointerDown={() => { inputRef.current.cross = true; inputRef.current.run = true; }}
-          onPointerUp={() => { inputRef.current.cross = false; inputRef.current.run = false; }}
-          onPointerLeave={() => { inputRef.current.cross = false; inputRef.current.run = false; }}
+          aria-label="Cross jump or handbrake"
+          onPointerDown={() => { inputRef.current.xTouch = true; if (!carRef.current.driving) inputRef.current.jumpAt = performance.now(); }}
+          onPointerUp={() => { inputRef.current.xTouch = false; }}
+          onPointerLeave={() => { inputRef.current.xTouch = false; }}
         >✕</button>
         <button
           className="absolute left-0 top-1/2 -mt-[43px] w-[86px] h-[86px] rounded-full bg-black/55 border-2 border-pink-400 text-pink-400 text-[30px] font-bold touch-none active:bg-pink-400/40"
-          aria-label="Square reload or aim in car"
-          onPointerDown={() => { inputRef.current.squareTouch = true; inputRef.current.square = true; }}
-          onPointerUp={() => { inputRef.current.squareTouch = false; inputRef.current.square = false; }}
-          onPointerLeave={() => { inputRef.current.squareTouch = false; inputRef.current.square = false; }}
+          aria-label="Square reload"
+          onPointerDown={() => { inputRef.current.reloadAt = performance.now(); }}
         >□</button>
         <button
           className="shop-hide absolute right-0 -top-[62px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/70 text-white text-[24px] font-bold touch-none active:bg-white/40"
-          aria-label="R2 punch or shoot"
-          onPointerDown={() => { inputRef.current.r2Touch = true; inputRef.current.r2 = true; inputRef.current.punchAt = performance.now(); }}
-          onPointerUp={() => { inputRef.current.r2Touch = false; inputRef.current.r2 = false; }}
-          onPointerLeave={() => { inputRef.current.r2Touch = false; inputRef.current.r2 = false; }}
+          aria-label="R2 shoot or gas"
+          onPointerDown={() => { inputRef.current.r2Touch = true; if (!carRef.current.driving) inputRef.current.punchAt = performance.now(); }}
+          onPointerUp={() => { inputRef.current.r2Touch = false; }}
+          onPointerLeave={() => { inputRef.current.r2Touch = false; }}
         >R2</button>
         <button
           className="shop-hide absolute left-0 -top-[62px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/70 text-white text-[24px] font-bold touch-none active:bg-white/40"
-          aria-label="L1 reverse"
+          aria-label="L1 weapon wheel or shoot from vehicle"
           onPointerDown={() => { inputRef.current.l1Touch = true; }}
           onPointerUp={() => { inputRef.current.l1Touch = false; }}
           onPointerLeave={() => { inputRef.current.l1Touch = false; }}
         >L1</button>
         <button
           className="shop-hide absolute left-0 -top-[122px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-amber-300 text-amber-300 text-[24px] font-bold touch-none active:bg-amber-300/40"
-          aria-label="L2 weapon wheel hold"
+          aria-label="L2 aim or brake"
           onPointerDown={() => { inputRef.current.l2Touch = true; }}
           onPointerUp={() => { inputRef.current.l2Touch = false; }}
           onPointerLeave={() => { inputRef.current.l2Touch = false; }}
@@ -11512,11 +11961,15 @@ export const StreetBoard: React.FC = () => {
         >L2</button>
         <button
           className="shop-hide absolute left-[80px] -top-[62px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/70 text-white text-[24px] font-bold touch-none active:bg-white/40"
-          aria-label="R1 gas"
-          onPointerDown={() => { inputRef.current.r1Touch = true; }}
-          onPointerUp={() => { inputRef.current.r1Touch = false; }}
-          onPointerLeave={() => { inputRef.current.r1Touch = false; }}
-        >R1</button>
+          aria-label="R3 run"
+          onPointerDown={() => { inputRef.current.r3Touch = true; }}
+          onPointerUp={() => { inputRef.current.r3Touch = false; }}
+          onPointerLeave={() => { inputRef.current.r3Touch = false; }}
+>R3</button>
+        <button className="shop-hide absolute left-0 -top-[182px] w-[72px] h-[46px] rounded-full bg-black/55 border-2 border-white/50 text-white text-[18px] font-bold touch-none active:bg-white/40" aria-label="L3 horn"
+          onPointerDown={() => { if (carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } }}>L3</button>
+        <button className="shop-hide absolute right-0 -top-[122px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/50 text-white text-[18px] font-bold touch-none active:bg-white/40" aria-label="Select camera"
+          onPointerDown={() => { inputRef.current.camKey = true; }}>CAM</button>
       </div>
       <button
         ref={weaponHudRef}
@@ -11558,7 +12011,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.493
+        OpenStreetMap · BUILD v2026.12.26.500
       </div>
     </div>
   );
