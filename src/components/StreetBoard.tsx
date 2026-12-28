@@ -216,7 +216,7 @@ export const StreetBoard: React.FC = () => {
   // downgrades him. Selling the melee brings the fist back.
   // L2 weapon wheel: hold L2, stick picks any of the 8 slots,
   // release L2 to equip; touch L2 pill + joystick, keyboard E).
-  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; hasBat: boolean; melee: string; meleePower: number; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; takenPickups: Record<string, number>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; blood: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; seed: number; size: number; drip?: boolean /* v489 falling teardrop */ }>; bloodTrail: Array<{ x: number; y: number; at: number; seed: number; size: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, hasBat: false, melee: '', meleePower: 0, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], takenPickups: {}, drops: [], blood: [], bloodTrail: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
+  const weaponRef = useRef<{ slot: number; hasPistol: boolean; pistolAmmo: number; mag: number; hasMG: boolean; mgAmmo: number; mgMag: number; hasFlame: boolean; flameFuel: number; flameTank: number; hasRocket: boolean; rocketAmmo: number; rocketMag: number; hasShotgun: boolean; shotgunAmmo: number; shotgunMag: number; hasGrenade: boolean; grenadeAmmo: number; grenadeMag: number; hasCarBomb: boolean; hasBat: boolean; melee: string; meleePower: number; carBombAmmo: number; carBombArmed: boolean; carBombCar: any; carBombPlayer: boolean; grenades: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; spin: number }>; rockets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; at: number }>; blasts: Array<{ x: number; y: number; at: number }>; flameUntil: number; flameAim: number; flameX: number; flameY: number; flameEnd: number; flames: Array<{ x: number; y: number; ox: number; oy: number; vx: number; vy: number; z: number; vz: number; at: number; life: number; seed: number }>; smokes: Array<{ x: number; y: number; vx: number; vy: number; z: number; at: number; life: number; seed: number }>; reloading: boolean; reloadUntil: number; lastShotAt: number; bullets: Array<{ x: number; y: number; dx: number; dy: number; angle: number; left: number; hitPerson: any; hitCar: any; kind?: number; shooter?: any; hitHero?: boolean }>; shots: Array<{ x: number; y: number; angle: number; at: number; kind?: number }>; drops: Array<{ x: number; y: number; kind: string; amount: number; slot: number; at: number }>; blood: Array<{ x: number; y: number; vx: number; vy: number; z: number; vz: number; at: number; seed: number; size: number; drip?: boolean /* v489 falling teardrop */ }>; bloodTrail: Array<{ x: number; y: number; at: number; seed: number; size: number }>; msg: string; msgUntil: number; wheelOpen: boolean; wheelSel: number; tankCannonAt: number; tankTargetX: number; tankTargetY: number; tankTargetOn: boolean; missiles: Array<{ sx: number; sy: number; tx: number; ty: number; at: number; dur: number }>; missileAt: number; missileTubes: number }>({ slot: 0, hasPistol: false, pistolAmmo: 0, mag: 0, hasMG: false, mgAmmo: 0, mgMag: 0, hasFlame: false, flameFuel: 0, flameTank: 0, hasRocket: false, rocketAmmo: 0, rocketMag: 0, hasShotgun: false, shotgunAmmo: 0, shotgunMag: 0, hasGrenade: false, grenadeAmmo: 0, grenadeMag: 0, hasCarBomb: false, hasBat: false, melee: '', meleePower: 0, carBombAmmo: 0, carBombArmed: false, carBombCar: null, carBombPlayer: false, grenades: [], rockets: [], blasts: [], flameUntil: 0, flameAim: 0, flameX: 0, flameY: 0, flameEnd: 26, flames: [], smokes: [], reloading: false, reloadUntil: 0, lastShotAt: 0, bullets: [], shots: [], drops: [], blood: [], bloodTrail: [], msg: '', msgUntil: 0, wheelOpen: false, wheelSel: 0, tankCannonAt: 0, tankTargetX: 0, tankTargetY: 0, tankTargetOn: false, missiles: [], missileAt: 0, missileTubes: 12 });
   // v437 melee ranking: fist = 0, bat = 1, knife = 2, machete = 3, crowbar = 4, nightstick = 5, golf club = 6 (v444), chainsaw = 7 (v445, last melee). Later melee
   // slot in by strength here; equipMelee only ever upgrades.
   const MELEE_POWER: Record<string, number> = { bat: 1, knife: 2, machete: 3, crowbar: 4, nightstick: 5, 'golf club': 6, chainsaw: 7 };
@@ -534,7 +534,7 @@ export const StreetBoard: React.FC = () => {
     gps.active = true; gps.label = label; gps.glyph = glyph; gps.color = color; gps.x = x; gps.y = y;
     computeGpsRoute();
   };
-  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, xTouch: false, circleBtnTouch: false, r3Touch: false, handbrake: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, crouch: false, camKey: false, hornKey: false, fireKey: false, aimKey: false, prevKey: false, nextKey: false, lookBehind: false, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
+  const inputRef = useRef({ x: 0, y: 0, run: false, cross: false, triangle: false, circle: false, square: false, r2: false, r2Touch: false, circleTouch: false, squareTouch: false, l1Touch: false, r1Touch: false, xTouch: false, circleBtnTouch: false, r3Touch: false, l3Touch: false, handbrake: false, liftKey: 0, l2: false, l2Touch: false, l2Key: false, pauseKey: false, aimAngle: 0, crouch: false, camKey: false, hornKey: false, fireKey: false, aimKey: false, prevKey: false, nextKey: false, lookBehind: false, rx: 0, ry: 0, kx: 0, ky: 0, punchAt: 0, jumpAt: 0, reloadAt: 0, xWas: false, circleWas: false, squareWas: false });
   // v280: REGULAR CAB SHORT BED pickup trucks parked on streets
   // around the player (blue/red/white/black). carRef = the vehicle
   // he is in / last used (sedan or a pickup); each vehicle carries
@@ -1113,7 +1113,7 @@ export const StreetBoard: React.FC = () => {
         inputRef.current.y = (keys.has('s') || (!inTank && keys.has('arrowdown')) ? 1 : 0) - (keys.has('w') || (!inTank && keys.has('arrowup')) ? 1 : 0);
         inputRef.current.kx = inTank ? (keys.has('arrowright') ? 1 : 0) - (keys.has('arrowleft') ? 1 : 0) : 0;
         inputRef.current.ky = inTank ? (keys.has('arrowdown') ? 1 : 0) - (keys.has('arrowup') ? 1 : 0) : 0;
-        inputRef.current.run = keys.has('shift'); inputRef.current.liftKey = keys.has('shift') ? 1 : 0; // v495 GTA5: Shift = R3 run
+        inputRef.current.run = keys.has('shift'); inputRef.current.liftKey = keys.has('shift') ? 1 : 0; // v495 GTA5: Shift = L3 run
       };
       const cycleWeapon = (dir = 1) => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + dir + order.length) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
       const keyDown = (e: KeyboardEvent) => {
@@ -1404,7 +1404,7 @@ export const StreetBoard: React.FC = () => {
           // v495 GTA5 CONTROLS (no crouch): X jump/handbrake, Square
           // reload, Circle look back in vehicle, Triangle enter,
           // R2 shoot/gas, L2 aim/brake, L1 wheel on foot / SHOOT in
-          // vehicle (right stick = target), R3 run.
+          // vehicle (right stick = target), L3 run.
           const drv495 = carRef.current.driving;
           const tank495 = drv495 && (carRef.current.kind === 'tank' || carRef.current.kind === 'missilelauncher');
           const l1Now495 = !!pad.buttons[4]?.pressed || inputRef.current.l1Touch;
@@ -1415,7 +1415,7 @@ export const StreetBoard: React.FC = () => {
           inputRef.current.circle = drv495 && (!!pad.buttons[6]?.pressed || inputRef.current.l2Touch); // internal brake/reverse/down = L2
           inputRef.current.cross = drv495 && (!!pad.buttons[7]?.pressed || inputRef.current.r2Touch); // internal gas/up = R2
           inputRef.current.handbrake = drv495 && (!!pad.buttons[0]?.pressed || inputRef.current.xTouch); // X handbrake
-          if (!!pad.buttons[11]?.pressed || inputRef.current.r3Touch) run = true; // R3 run (hold)
+          if (!!pad.buttons[10]?.pressed || inputRef.current.l3Touch) run = true; // v503 L3 run (hold), his correction
           inputRef.current.lookBehind = drv495 && (!!pad.buttons[1]?.pressed || inputRef.current.circleBtnTouch); // Circle look back
           if (!!pad.buttons[2]?.pressed && !(draw as any)._sqWas495) inputRef.current.reloadAt = performance.now(); // Square reload
           (draw as any)._sqWas495 = !!pad.buttons[2]?.pressed;
@@ -1430,7 +1430,7 @@ export const StreetBoard: React.FC = () => {
           inputRef.current.circle = drv495b && inputRef.current.l2Touch;
           inputRef.current.cross = drv495b && inputRef.current.r2Touch;
           inputRef.current.handbrake = drv495b && inputRef.current.xTouch;
-          if (inputRef.current.r3Touch) run = true;
+          if (inputRef.current.l3Touch) run = true; // v503 L3 run
           inputRef.current.lookBehind = drv495b && inputRef.current.circleBtnTouch;
           const xNow495b = inputRef.current.xTouch;
           if (xNow495b && !(draw as any)._xWas495 && !drv495b) inputRef.current.jumpAt = performance.now();
@@ -1461,7 +1461,7 @@ export const StreetBoard: React.FC = () => {
           inputRef.current.l2 = wp495.wheelOpen;
         }
         const l3Now = pads.some((pad) => pad?.buttons[10]?.pressed);
-        if (l3Now && !(draw as any)._l3Was && carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } // GTA5 L3 horn in vehicle, nothing on foot (no crouch)
+        if (l3Now && !(draw as any)._l3Was && carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } // GTA5 L3 horn in vehicle; on foot L3 = run (v503)
         (draw as any)._l3Was = l3Now;
         inputRef.current.circleWas = inputRef.current.circle;
         inputRef.current.squareWas = inputRef.current.square;
@@ -1601,15 +1601,16 @@ export const StreetBoard: React.FC = () => {
             }
             ctx.drawImage(pz.snap, 0, 0, w, h);
             ctx.fillStyle = 'rgba(5,8,16,0.72)'; ctx.fillRect(0, 0, w, h);
-            const pw = Math.min(780, w - 8), ph = Math.min(900, h - 14); // v489 pause menu bigger, near full screen
-            const px = (w - pw) / 2, py = (h - ph) / 2;
+            const pw = w, ph = h; // v504 pause menu fills the whole screen
+            const px = 0, py = 0;
             const rr = (x: number, y: number, rw: number, rh: number, r: number) => {
               ctx.beginPath();
               ctx.moveTo(x + r, y); ctx.arcTo(x + rw, y, x + rw, y + rh, r); ctx.arcTo(x + rw, y + rh, x, y + rh, r);
               ctx.arcTo(x, y + rh, x, y, r); ctx.arcTo(x, y, x + rw, y, r); ctx.closePath();
             };
-            rr(px, py, pw, ph, 18);
+            rr(px, py, pw, ph, 0); // v504 full-bleed, no rounded corners showing the world
             ctx.fillStyle = 'rgba(13,18,30,0.97)'; ctx.fill();
+            rr(px + 1.5, py + 1.5, pw - 3, ph - 3, 0);
             ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3; ctx.stroke();
             ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; // v489 title left: pause pill sits top-center
             ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 26px sans-serif';
@@ -1654,9 +1655,10 @@ export const StreetBoard: React.FC = () => {
                 if (selItem.y - off < 0) off = selItem.y;
               }
               off = Math.max(0, Math.min(off, Math.max(0, iy2 - listH)));
+              const listPad = Math.max(0, (listH - iy2) / 2); // v504 center the list in the full-screen menu
               ctx.save(); ctx.beginPath(); ctx.rect(cx0 - 2, listTop, cw + 4, listH); ctx.clip();
               for (const it of items) {
-                const y = listTop + it.y - off;
+                const y = listTop + listPad + it.y - off;
                 if (y + it.h < listTop || y > listBot) continue;
                 if (it.header) {
                   ctx.textAlign = 'left'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 16px sans-serif';
@@ -1881,6 +1883,7 @@ export const StreetBoard: React.FC = () => {
                 bar(cx0 + cw - 124, ry + rowH / 2 + 4, 110, a.cur / a.goal, done ? '#ffd23c' : '#37d353');
               });
             } else if (pz.tab === 3) {
+              ctx.save(); ctx.translate(0, Math.max(0, (ph - 660) / 2)); // v504 center in full-screen menu
               ctx.textAlign = 'center';
               ctx.font = '64px sans-serif'; ctx.fillText('🌐', px + pw / 2, cy0 + 70);
               ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif';
@@ -1890,7 +1893,9 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '15px sans-serif';
               const lines = ['Online play is not built yet.', '', 'When it lands, this is where you will:', '· See other real players in the world', '· Fight and race them in real time', '· Join friends where they are'];
               lines.forEach((ln, i) => ctx.fillText(ln, px + pw / 2, cy0 + 208 + i * 28));
+              ctx.restore();
             } else {
+              ctx.save(); ctx.translate(0, Math.max(0, (ph - 660) / 2)); // v504 center in full-screen menu
               ctx.textAlign = 'center';
               ctx.font = '64px sans-serif'; ctx.fillText('👥', px + pw / 2, cy0 + 70);
               ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif';
@@ -1900,11 +1905,12 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = '15px sans-serif';
               const lines = ['Friends come with online play,', 'which is not connected yet.', '', 'Your friends list will live here —', 'empty until you add real people.'];
               lines.forEach((ln, i) => ctx.fillText(ln, px + pw / 2, cy0 + 208 + i * 28));
+              ctx.restore();
             }
             ctx.textAlign = 'center';
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
-            ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · R3 run', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
+            ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · L3 run · R3 zoom', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
             ctx.fillText(pz.tab === 1 ? 'tap legend type · tap icon = GPS · drag map · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
@@ -1937,14 +1943,14 @@ export const StreetBoard: React.FC = () => {
           } else if (wpT2.tankTargetOn) wpT2.tankTargetOn = false;
         }
         // v495 L1 wheel handled above
-        const r3 = pads.some((pad) => pad?.buttons[8]?.pressed) || inputRef.current.camKey; inputRef.current.camKey = false; // Select/V camera (R3 = run)
+        const r3 = pads.some((pad) => pad?.buttons[11]?.pressed) || inputRef.current.r3Touch || inputRef.current.camKey; inputRef.current.camKey = false; // v503 R3 zoom in/out (tap cycles), CAM/V same
         if (r3 && !(draw as any)._r3Was) {
-          const step = (((draw as any)._zoomStep ?? 0) + 1) % 4;
+          const step = (((draw as any)._zoomStep ?? 0) + 1) % 4; // v503 R3: in, out, wider, back normal
           (draw as any)._zoomStep = step;
           const base = Math.min(window.innerWidth, window.innerHeight) * 0.98;
-          viewRef.current.tilePx = step === 0 ? base : Math.max(36, base / (step * 2.2));
+          viewRef.current.tilePx = Math.min(1100, Math.max(36, base * [1, 1.7, 0.5, 0.28][step]));
         }
-        (draw as any)._r3Was = r3;
+        (draw as any)._r3Was = r3; if (!pads.some((pad) => pad?.buttons[11]?.pressed)) inputRef.current.r3Touch = false; // touch R3 = one tap
         timeRef.current.h = (timeRef.current.h + dt * 24 / 300) % 24; // v280: 5 min per full day
         const hero = heroRef.current;
         const car = carRef.current;
@@ -2496,7 +2502,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.500', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.505', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2997,7 +3003,7 @@ export const StreetBoard: React.FC = () => {
         const mag = car.driving ? 0 : Math.hypot(ix, iy);
         hero.moving = mag > 0.12;
         if (hero.moving) {
-          const speed = run ? 17 : 9.5; // v495 R3 run, no crouch
+          const speed = run ? 17 : 9.5; // v495 L3 run, no crouch
           const nx = hero.x + (ix / Math.max(1, mag)) * speed * dt;
           const ny = hero.y - (iy / Math.max(1, mag)) * speed * dt;
           const distToRoad = (x: number, y: number) => {
@@ -3048,7 +3054,7 @@ export const StreetBoard: React.FC = () => {
           const walkable = (x: number, y: number) =>
             (hero.alt || 0) > 0.6
               ? surfaceAt(x, y).h <= (hero.alt || 0) + 0.6 && !(surfaceAt(x, y).h === 0 && inWater(x, y)) // v452 walking a roof/vehicle top: no walking into a taller wall
-              : !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 620 || !bodyBlocks(x, y));
+              : !inWater(x, y) && !inBuilding(x, y) && !inAnyBuilding(x, y) && (performance.now() - inputRef.current.jumpAt < 480 || !bodyBlocks(x, y));
           if (walkable(nx, ny)) { hero.x = nx; hero.y = ny; }
           else if (walkable(nx, hero.y)) hero.x = nx;
           else if (walkable(hero.x, ny)) hero.y = ny;
@@ -3193,7 +3199,7 @@ export const StreetBoard: React.FC = () => {
             for (let i = 0; i < 2600; i++) { g.strokeStyle = ['#5f8c3e','#86b45e','#6b9a48','#92c06a','#7a6a48'][Math.floor(rnd()*5)]; g.lineWidth = 1.3; const x = rnd()*128, y = rnd()*128; g.beginPath(); g.moveTo(x,y); g.lineTo(x+(rnd()-0.5)*3, y-3-rnd()*4); g.stroke(); }
             for (let i = 0; i < 260; i++) { g.fillStyle = ['rgba(90,72,44,0.5)','rgba(160,145,105,0.45)','rgba(70,95,50,0.5)'][i%3]; g.fillRect(rnd()*128, rnd()*128, 2.4, 1.6); }
             return c; })());
-          const pat = ctx.createPattern(pc, 'repeat'); if (pat && (pat as any).setTransform) { const sc = Math.max(0.35, pxPerM * 9 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          const pat = ctx.createPattern(pc, 'repeat'); if (pat && (pat as any).setTransform) { const sc = Math.max(0.35, pxPerM * 9 / 128); (pat as any).setTransform(new DOMMatrix().translate(((drawW / 2 - drawCx * pxPerM) % (128 * sc) + 9 * pxPerM) % (128 * sc), ((drawH / 2 + drawCy * pxPerM) % (128 * sc) + 9 * pxPerM) % (128 * sc)).scale(sc)); }
           ctx.fillStyle = pat ?? '#7d9a55'; ctx.fillRect(0, 0, drawW, drawH); }
         // real terrain from the map: grass, woods, sand, fields, water, land use
         const TERRAIN_COLORS: Record<string, string> = {
@@ -3260,7 +3266,7 @@ export const StreetBoard: React.FC = () => {
               // big beige squares all over the block.
               const pc = concreteCanvas498();
               const pat = ctx.createPattern(pc, 'repeat');
-              if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+              if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().translate(((drawW / 2 - drawCx * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc), ((drawH / 2 + drawCy * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc)).scale(sc)); } // v501 world-anchored: texture/seams stay put across re-bakes
               ctx.fillStyle = pat ?? color;
             } else if (['wood','forest','sand','beach','water','river','lake','pond','ocean','farmland','wetland','rock','glacier','ice','scrub','heath','military','quarry','landfill'].includes(t.kind)) {
               const key = t.kind;
@@ -3334,13 +3340,13 @@ export const StreetBoard: React.FC = () => {
             return c;
           })());
           const pat = ctx.createPattern(pc, 'repeat');
-          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().translate(((drawW / 2 - drawCx * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc), ((drawH / 2 + drawCy * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc)).scale(sc)); } // v501 world-anchored: texture/seams stay put across re-bakes
           return pat ?? '#454e56';
         })();
         const concretePat = (() => {
           const pc = concreteCanvas498();
           const pat = ctx.createPattern(pc, 'repeat');
-          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().scale(sc)); }
+          if (pat && (pat as any).setTransform) { const sc = Math.max(0.3, pxPerM * 8 / 128); (pat as any).setTransform(new DOMMatrix().translate(((drawW / 2 - drawCx * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc), ((drawH / 2 + drawCy * pxPerM) % (128 * sc) + 8 * pxPerM) % (128 * sc)).scale(sc)); } // v501 world-anchored: texture/seams stay put across re-bakes
           return pat ?? '#b0aa9c';
         })();
         for (const line of roads) strokeRoad(line, 34, '#a79f8c');
@@ -3399,13 +3405,11 @@ export const StreetBoard: React.FC = () => {
           ctx.lineWidth = 0.32 * pxPerM; ctx.strokeStyle = '#ffffff';
           ctx.setLineDash([1.7 * pxPerM, 1.5 * pxPerM]); ctx.stroke(); ctx.setLineDash([]);
         }
-        // lane lines follow the street, stop being squares
-        for (const line of roads) {
-          strokeRoad(offsetLine(line, 0.7), 0.38, 'rgba(232,185,58,0.92)');
-          strokeRoad(offsetLine(line, -0.7), 0.38, 'rgba(232,185,58,0.92)');
-          strokeRoad(offsetLine(line, 5.2), 0.38, 'rgba(245,247,244,0.90)', [2.4 * pxPerM, 2.2 * pxPerM]);
-          strokeRoad(offsetLine(line, -5.2), 0.38, 'rgba(245,247,244,0.90)', [2.4 * pxPerM, 2.2 * pxPerM]);
-        }
+        // v501 lane lines are NOT baked anymore (see live draw
+        // after the bake blit): baked lines disappeared in
+        // stretches whenever the cached bake was stale or
+        // shift-reused -- "why do these lines disappear, they
+        // supposed to be part of the street".
         // STREET NAMES PAINTED ON THE STREET (v271, his word:
         // name under the objects like paint on the street).
         // Painted here in the static bake, right after the lane
@@ -3909,15 +3913,32 @@ export const StreetBoard: React.FC = () => {
             for (const [k, v] of hStore.houses) {
               if (Math.abs(v.x - drawCx) < viewHalfW + 60 && Math.abs(v.y - drawCy) < viewHalfH + 60 && !clearOfStreets(v.x, v.y)) hStore.houses.delete(k);
             }
+            // v502 PARKING LOTS + DRIVEWAYS BACK (his order): v497
+            // judged remembered driveways/lots with the HOUSE test
+            // (every corner 18.5m+ off every street) -- a driveway
+            // runs from the curb over the sidewalk beside the house,
+            // so it can never pass that test and every remembered
+            // driveway was evicted; new ones failed the same test at
+            // exactly 18.5m. Pavement gets its own test: the strip
+            // itself (past the curb apron) must stay out of asphalt
+            // (9.5m+ off every centerline = clear of the 10m road
+            // edge, cross streets included), nothing more.
+            const driveStripClear = (ax: number, ay: number, ux: number, uy: number, nx: number, ny: number, side: number, aC: number, offset: number) => {
+              for (const da of [-2.9, 0, 2.9]) for (const d of [11, 15, 19, offset, offset + 9.5]) {
+                const [qx, qy] = runPt(ax, ay, ux, uy, nx, ny, side, aC + da, d);
+                if (streetDist(qx, qy) < 9.5) return false;
+              }
+              return true;
+            };
             for (const [k, v] of hStore.drives) {
-              if (Math.abs(v.x - drawCx) < viewHalfW + 60 && Math.abs(v.y - drawCy) < viewHalfH + 60 && !clearOfStreets(v.x, v.y)) hStore.drives.delete(k);
+              if (Math.abs(v.x - drawCx) < viewHalfW + 60 && Math.abs(v.y - drawCy) < viewHalfH + 60 && !driveStripClear(v.ax, v.ay, v.ux, v.uy, v.nx, v.ny, v.side, v.aC, v.offset)) hStore.drives.delete(k);
             }
             for (const [k, v] of hStore.lots) {
               if (Math.abs(v.x - drawCx) >= viewHalfW + 60 || Math.abs(v.y - drawCy) >= viewHalfH + 60) continue;
               let lotOk = true;
               for (const [da, dd] of [[-19, -8.5], [19, -8.5], [-19, 8.5], [19, 8.5]] as const) {
                 const [qx, qy] = runPt(v.ax, v.ay, v.ux, v.uy, v.nx, v.ny, v.side, v.alongC + da, v.depthC + dd);
-                if (streetDist(qx, qy) < 19) { lotOk = false; break; }
+                if (streetDist(qx, qy) < 17) { lotOk = false; break; } // v502 lot pavement behind the sidewalk (17m), entrance drive exempt
               }
               if (!lotOk) hStore.lots.delete(k);
             }
@@ -4002,7 +4023,7 @@ export const StreetBoard: React.FC = () => {
                 if (!run || run.len < 40) { run = null; return; }
                 const { ax, ay, ux, uy, len } = run;
                 const nx = -uy, ny = ux;
-                const offset = 18.5 + 11 * (Math.abs(nx) + Math.abs(ny)); // v497 front wall 18.5m off centerline: behind the sidewalk, mid-block
+                const offset = 19.1 + 11 * (Math.abs(nx) + Math.abs(ny)); // v502 front wall 19.1m off centerline: behind the sidewalk, mid-block (v497 used exactly 18.5, so the <18.5 clearance test failed on float rounding and NO lined houses/driveways placed at all)
                 const spacing = 23 / Math.max(Math.abs(ux), Math.abs(uy));
                 // v490 mid-block parking lots first (so the house row
                 // leaves the entrance gap and no house lands in a lot):
@@ -4015,7 +4036,7 @@ export const StreetBoard: React.FC = () => {
                     for (let along0 = 62; along0 < len - 42; along0 += 118) {
                       const lotAlong = along0 + hash2(ax + along0 * side, ay - side * 17) * 34 - 17;
                       if (hash2(ax * 0.37 + lotAlong, ay * 0.37 + side * 91) > 0.62) continue;
-                      const depthC = offset + 24;
+                      const depthC = offset + 21; // v502 lot near edge just behind the house backs (offset+11), not pushed into the next street
                       const [cxL, cyL] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong, depthC);
                       if (Math.abs(cxL - drawCx) > viewHalfW || Math.abs(cyL - drawCy) > viewHalfH) continue;
                       // v493: lot already placed here -- redraw it as-is
@@ -4027,11 +4048,11 @@ export const StreetBoard: React.FC = () => {
                         lots.push({ along: lotAlong, side });
                         continue;
                       }
-                      if (streetDist(cxL, cyL) < 40) continue; // shallow block: no room behind the houses
+                      if (streetDist(cxL, cyL) < 34) continue; // v502 shallow block: no room behind the houses (was 40 -- with the deeper v497 house offset almost no block qualified, lots vanished)
                       let roomOk = true;
                       for (const [da, dd] of [[-19, -8.5], [19, -8.5], [-19, 8.5], [19, 8.5], [0, 8.5]] as const) {
                         const [qx, qy] = runPt(ax, ay, ux, uy, nx, ny, side, lotAlong + da, depthC + dd);
-                        if (streetDist(qx, qy) < 27 || inNoFill(qx, qy)) { roomOk = false; break; }
+                        if (streetDist(qx, qy) < 24 || inNoFill(qx, qy)) { roomOk = false; break; } // v502 corners behind sidewalk + house row, clear of every street
                       }
                       if (!roomOk || inNoFill(cxL, cyL)) continue;
                       if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - cxL, g.y - cyL) < 46))) continue;
@@ -4089,7 +4110,7 @@ export const StreetBoard: React.FC = () => {
                       skipSlot[side] = 1;
                       continue;
                     }
-                    if (!clearOfStreets(dx, dy) || inNoFill(dx, dy)) continue;
+                    if (!driveStripClear(ax, ay, ux, uy, nx, ny, side, dAlong - spacing * 0.26, offset) || inNoFill(dx, dy)) continue; // v502 driveway pavement test (see driveStripClear)
                     if (businessLists.some((list) => list.some((g) => Math.hypot(g.x - dx, g.y - dy) < 27))) continue;
                     if (housePlaced.some((q) => Math.hypot(q.x - dx, q.y - dy) < q.s / 2 + 14)) continue;
                     if (fillPlaced.some((q) => Math.hypot(q.x - dx, q.y - dy) < 19)) continue;
@@ -4229,6 +4250,38 @@ export const StreetBoard: React.FC = () => {
           drawStatic();
         }
         perfMark('bake');
+        // v501 STREET LINES STAY (his order): double-yellow center
+        // lines + white dashed lane lines drawn LIVE every frame on
+        // top of the bake, so they are always part of the street --
+        // no stale bake, shift-reuse strip, parking-lot paint or
+        // re-bake can erase a stretch of them. Crosswalks (drawn
+        // next) still paint over them at intersections. Batched:
+        // one path for yellow, one for white dashes, roads near
+        // the screen only.
+        if (!undergroundRef.current) {
+          const lvHalfW = w / 2 / pxPerM + 80, lvHalfH = h / 2 / pxPerM + 80;
+          const lvRoads: number[][][] = [];
+          for (const line of roadsRef.current) {
+            for (let i = 0; i + 1 < line.length; i++) {
+              const [ax, ay] = line[i]; const [bx, by] = line[i + 1];
+              if (Math.max(ax, bx) < cx - lvHalfW || Math.min(ax, bx) > cx + lvHalfW) continue;
+              if (Math.max(ay, by) < cy - lvHalfH || Math.min(ay, by) > cy + lvHalfH) continue;
+              lvRoads.push(line); break;
+            }
+          }
+          const lvPath = (off: number) => {
+            for (const line of lvRoads) {
+              const ol = offsetLine(line, off);
+              ol.forEach(([x, y], i) => { const [sx, sy] = toScreen(x, y); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+            }
+          };
+          ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+          ctx.beginPath(); lvPath(0.7); lvPath(-0.7);
+          ctx.lineWidth = Math.max(0.38 * pxPerM, 1.6); ctx.strokeStyle = 'rgba(232,185,58,0.95)'; ctx.setLineDash([]); ctx.stroke();
+          ctx.beginPath(); lvPath(5.2); lvPath(-5.2);
+          ctx.lineWidth = Math.max(0.38 * pxPerM, 1.6); ctx.strokeStyle = 'rgba(245,247,244,0.94)';
+          ctx.setLineDash([2.4 * pxPerM, 2.2 * pxPerM]); ctx.stroke(); ctx.setLineDash([]);
+        }
         // v492 GPS LINE in the game: routed along the real roads
         // from the player to the building icon he pressed on the
         // pause map. Re-routes as he moves, pin + distance at the
@@ -4295,11 +4348,46 @@ export const StreetBoard: React.FC = () => {
             ctx.fillText(pillTxt, w / 2 - 26, 164);
           }
         }
-        // Crosswalk lines ON the street, under vehicles (vehicles go over them)
+        // v503 CROSSWALK LINES STAY (his order): part of the street,
+        // drawn live every frame like the lane lines. They were
+        // disappearing because (1) a stale intersection list (new
+        // tiles / origin shift) skipped the whole draw until the
+        // people pass recomputed it later, and (2) junctions were
+        // culled by a fixed 140px margin -- zoomed in, the junction
+        // center sat off-screen while its crosswalk was on-screen.
+        // Now: recompute here first if stale, cull per crosswalk
+        // with a zoom-scaled margin.
+        if (!undergroundRef.current && roadsRef.current.length && (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current)) {
+          const nodes503 = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
+          roadsRef.current.forEach((line, li) => {
+            for (let i = 0; i < line.length; i++) {
+              const [x, y] = line[i];
+              const key = Math.round(x / 2) + ':' + Math.round(y / 2);
+              let node = nodes503.get(key);
+              if (!node) { node = { x, y, lines: new Set(), arms: new Map() }; nodes503.set(key, node); }
+              node.lines.add(li);
+              for (const j of [i - 1, i + 1]) {
+                if (j < 0 || j >= line.length) continue;
+                const dx = line[j][0] - x; const dy = line[j][1] - y;
+                const len = Math.hypot(dx, dy); if (len < 4) continue;
+                const bucket = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 12)) % 24) + 24) % 24;
+                if (!node.arms.has(bucket)) node.arms.set(bucket, { dx: dx / len, dy: dy / len });
+              }
+            }
+          });
+          const list503: { x: number; y: number; arms: { dx: number; dy: number }[] }[] = [];
+          for (const node of nodes503.values()) {
+            if (node.lines.size < 2 || node.arms.size < 3) continue;
+            if (list503.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
+            list503.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
+          }
+          intersectionsRef.current = { roads: roadsRef.current, list: list503 };
+        }
         if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
+          const cwMargin = 34 * pxPerM + 60; // v503 zoom-scaled: crosswalk on-screen = drawn
           for (const jn of intersectionsRef.current.list) {
             const [jx, jy] = toScreen(jn.x, jn.y);
-            if (jx < -140 || jy < -140 || jx > w + 140 || jy > h + 140) continue;
+            if (jx < -cwMargin || jy < -cwMargin || jx > w + cwMargin || jy > h + cwMargin) continue;
             for (const arm of jn.arms) {
               const cwX = jn.x + arm.dx * 15; const cwY = jn.y + arm.dy * 15;
               const [cxw, cyw] = toScreen(cwX, cwY);
@@ -6087,9 +6175,9 @@ export const StreetBoard: React.FC = () => {
           const heroAltPx = (carRef.current.driving ? 0 : (heroRef.current.alt || 0)) * pxPerM * 0.55; // v452 hero on roof/vehicle top
           const hy = hy0 - heroAltPx;
           const size = (ridingBike && !heroDoorStep ? 2.9 : drivingConvertible && !aimingCar && !heroDoorStep ? 2.9 : 4.4) * pxPerM;
-          const jumpAge = performance.now() - inputRef.current.jumpAt; const jumpLift = jumpAge < 620 ? Math.sin((jumpAge / 620) * Math.PI) : 0; const bob = aimingCar && !ridingBike ? -size * 0.38 : -jumpLift * size * 0.85; // v495 jump you can SEE: lifts clear off the ground
-          ctx.fillStyle = `rgba(0,0,0,${(0.35 - jumpLift * 0.16).toFixed(3)})`; // shadow stays on the ground and shrinks as he jumps
-          ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * (0.3 - jumpLift * 0.13), size * (0.13 - jumpLift * 0.05), 0, 0, Math.PI * 2); ctx.fill();
+          const jumpAge = performance.now() - inputRef.current.jumpAt; const jumpLift = jumpAge < 480 ? Math.sin((jumpAge / 480) * Math.PI) : 0; const bob = aimingCar && !ridingBike ? -size * 0.38 : -jumpLift * size * 0.35; // v504 jump lower (was 0.85, too high), still lifts clear with shadow under him
+          ctx.fillStyle = `rgba(0,0,0,${(0.35 - jumpLift * 0.08).toFixed(3)})`; // shadow stays on the ground and shrinks as he jumps
+          ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * (0.3 - jumpLift * 0.06), size * (0.13 - jumpLift * 0.025), 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size); // no crouch
           if ((weaponRef.current.slot >= 1 || (weaponRef.current.slot === 0 && !!weaponRef.current.melee)) && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) { // melee shows in the fist slot
             // gun in hand, pointed where he faces (pistol / machine gun)
@@ -6358,7 +6446,7 @@ export const StreetBoard: React.FC = () => {
               q.dropDone = true;
               if (Math.hypot(q.x - hero.x, q.y - hero.y) > 300) continue; // far-off deaths: no loot field
               if (q.drowned) continue; // v425 drowned body on shore: no loot
-              const cash = q.officer ? 0 // cops: pistol only, never money
+              const cash = (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149)) ? 0 // cops/SWAT/military: weapon only, never money
                 : q.dealer ? 250 + Math.floor(Math.random() * 351) // dealers drop the most: $250-$600
                 : q.gang ? (Math.random() < 0.15 ? 5 + Math.floor(Math.random() * 16) : 0) // gangs barely: 15% drop $5-$20
                 : q.criminal ? 2 + Math.floor(Math.random() * 11) // criminals drop the least: $2-$12
@@ -6367,7 +6455,7 @@ export const StreetBoard: React.FC = () => {
                 : q.pro ? (Math.random() < 0.5 ? 10 + Math.floor(Math.random() * 21) : 0)
                 : (Math.random() < 0.5 ? 5 + Math.floor(Math.random() * 16) : 0); // only some regular people drop: 50% $5-$20
               if (cash > 0) wpD.drops.push({ x: q.x + 1.9, y: q.y + 1.3, kind: 'money', amount: cash, slot: 0, at: nowMs });
-              const gunSlot = q.officer ? 1 : q.gang ? (q.gun === 2 ? 2 : q.gun === 1 ? 1 : Math.random() < 0.5 ? 2 : 1) : 0; // cop pistol; gang pistol/machine gun
+              const gunSlot = (q.wantedRole === 'swat' || q.wantedRole === 'military' || (q.kind >= 134 && q.kind <= 149)) ? 2 : q.officer || q.wantedRole ? 1 : q.gang ? (q.gun === 2 ? 2 : q.gun === 1 ? 1 : Math.random() < 0.5 ? 2 : 1) : 0; // v505 people drop the weapon they have: cop pistol, SWAT/military machine gun, gang pistol/machine gun
               if (gunSlot) wpD.drops.push({ x: q.x - 1.9, y: q.y + 1.7, kind: 'gun', amount: gunSlot === 2 ? 50 : 12, slot: gunSlot, at: nowMs });
               if (wpD.drops.length > 80) wpD.drops.splice(0, wpD.drops.length - 80);
             }
@@ -7471,327 +7559,14 @@ export const StreetBoard: React.FC = () => {
           // switch weapon. No ammo = back to fist.
           {
             const wp = weaponRef.current;
-            // pickups outside the front (south side) of every
-            // police station and hospital; back after 60 seconds
-            // v339: pickup placement cached per 20m hero cell (was
-            // recomputed every frame: inAnyBuilding full scans +
-            // nearestRoadPt full road scan per nearby building)
-            type PickupPt = { x: number; y: number; key: string };
-            let pickupPts: PickupPt[] = []; let cratePts: PickupPt[] = []; let flamePts: PickupPt[] = [];
-            let rocketPts: PickupPt[] = []; let shotgunPts: PickupPt[] = []; let grenadePts: PickupPt[] = []; let carBombPts: PickupPt[] = []; let batPts: PickupPt[] = []; let knifePts: PickupPt[] = []; let machetePts: PickupPt[] = []; let crowbarPts: PickupPt[] = []; let nightstickPts: PickupPt[] = []; let golfclubPts: PickupPt[] = []; let chainsawPts: PickupPt[] = [];
-            const pkKey = Math.floor(hero.x / 20) + ',' + Math.floor(hero.y / 20) + '|' + originRef.current.lat + ',' + originRef.current.lng + '|' + [policeRef, hospitalRef, gasRef, groceryRef, mallRef, barRef, clubRef, autoRef, wareRef, dollarRef, motelRef, militaryRef, prisonRef, farmRef, trailerRef, carLotRef, ballparkRef, stadiumRef, schoolRef, funParkRef].map((r) => r.current.length).join('.') + '|' + pedIntersections.length + '|' + buildingsRef.current.length;
-            const pkCache = (wp as any)._pkCache;
-            if (pkCache && pkCache.key === pkKey) {
-              pickupPts = pkCache.pickupPts; cratePts = pkCache.cratePts; flamePts = pkCache.flamePts;
-              rocketPts = pkCache.rocketPts; shotgunPts = pkCache.shotgunPts; grenadePts = pkCache.grenadePts; carBombPts = pkCache.carBombPts; batPts = pkCache.batPts || []; knifePts = pkCache.knifePts || []; machetePts = pkCache.machetePts || []; crowbarPts = pkCache.crowbarPts || []; nightstickPts = pkCache.nightstickPts || []; golfclubPts = pkCache.golfclubPts || []; chainsawPts = pkCache.chainsawPts || [];
-            } else {
-            pickupPts = [];
-            cratePts = [];
-            flamePts = [];
-            rocketPts = [];
-            shotgunPts = [];
-            grenadePts = [];
-            carBombPts = [];
-            batPts = []; knifePts = []; machetePts = []; crowbarPts = []; nightstickPts = []; golfclubPts = []; chainsawPts = [];
-            const addPickups = (list: GasStation[], frontM: number, tag: string, target: Array<{ x: number; y: number; key: string }> = pickupPts, mod = 1) => {
-              for (const g of list) {
-                if (Math.hypot(g.x - hero.x, g.y - hero.y) > 220) continue;
-                // front of the building, stepped south until clear
-                // of the real footprint so it can be walked onto
-                let px3 = g.x, py3 = g.y - frontM;
-                for (let off = frontM; off <= frontM + 48; off += 3) { py3 = g.y - off; if (!inAnyBuilding(px3, py3)) break; }
-                // then onto the sidewalk by the nearest road, so it
-                // is always somewhere he can actually walk to
-                const nr = nearestRoadPt(px3, py3, roadsRef.current);
-                if (isFinite(nr.d) && nr.d < 110) {
-                  const ux = g.x - nr.nx, uy = g.y - nr.ny, ul = Math.hypot(ux, uy) || 1;
-                  const step = Math.min(16, nr.d * 0.6);
-                  const cx3 = nr.nx + ux / ul * step, cy3 = nr.ny + uy / ul * step;
-                  if (!inAnyBuilding(cx3, cy3)) { px3 = cx3; py3 = cy3; } else { px3 = nr.nx; py3 = nr.ny; }
-                }
-                const o = originRef.current;
-                const key = `${tag}:${(o.lat + g.y / 110540).toFixed(4)},${(o.lng + g.x / (111320 * Math.cos((o.lat * Math.PI) / 180))).toFixed(4)}`;
-                if (mod > 1) { let hh = 0; for (let ci = 0; ci < key.length; ci++) hh = (Math.imul(hh, 31) + key.charCodeAt(ci)) | 0; hh ^= hh >>> 13; hh = Math.imul(hh, 1274126177); hh ^= hh >>> 16; if ((hh >>> 0) % mod !== 0) continue; }
-                target.push({ x: px3, y: py3, key });
-              }
-            };
-            addPickups(policeRef.current, 21, 'police');
-            addPickups(hospitalRef.current, 27, 'hospital');
-            (wp as any).pickupPts = pickupPts;
-            // machine gun crates also at businesses across most
-            // areas (about 1 in 3): gas, grocery, mall, bar, club,
-            // auto shop, warehouse, dollar store, motel
-            addPickups(gasRef.current, 24, 'mgcrate-gas', cratePts, 3);
-            addPickups(groceryRef.current, 24, 'mgcrate-grocery', cratePts, 3);
-            addPickups(mallRef.current, 30, 'mgcrate-mall', cratePts, 3);
-            addPickups(barRef.current, 21, 'mgcrate-bar', cratePts, 3);
-            addPickups(clubRef.current, 21, 'mgcrate-club', cratePts, 3);
-            addPickups(autoRef.current, 24, 'mgcrate-auto', cratePts, 3);
-            addPickups(wareRef.current, 27, 'mgcrate-ware', cratePts, 3);
-            addPickups(dollarRef.current, 21, 'mgcrate-dollar', cratePts, 3);
-            addPickups(motelRef.current, 24, 'mgcrate-motel', cratePts, 3);
-            // machine gun crates across most areas: on a sidewalk
-            // corner of about 1 in 4 real intersections, picked by
-            // a fixed hash of the corner's lat/lng so the same
-            // crate is always in the same place. Back after 60s.
-            for (const jn of pedIntersections) {
-              if (Math.hypot(jn.x - hero.x, jn.y - hero.y) > 240) continue;
-              const o = originRef.current;
-              const clat = o.lat + jn.y / 110540, clng = o.lng + jn.x / (111320 * Math.cos((o.lat * Math.PI) / 180));
-              let hsh = Math.imul(Math.round(clat * 4000), 73856093) ^ Math.imul(Math.round(clng * 4000), 19349663);
-              hsh ^= hsh >>> 13; hsh = Math.imul(hsh, 1274126177); hsh ^= hsh >>> 16; hsh = hsh >>> 0;
-              if (hsh % 4 !== 0) continue;
-              const key = `mgcrate:${clat.toFixed(4)},${clng.toFixed(4)}`;
-              let placed: { x: number; y: number; key: string } | null = null;
-              for (let q = 0; q < 4 && !placed; q++) {
-                const sxn = ((hsh >> q) & 1) ? 1 : -1, syn = ((hsh >> (q + 2)) & 1) ? 1 : -1;
-                for (const off of [15, 18, 21]) {
-                  const cx3 = jn.x + sxn * off, cy3 = jn.y + syn * off;
-                  if (!inAnyBuilding(cx3, cy3)) { placed = { x: cx3, y: cy3, key }; break; }
-                }
-              }
-              if (placed) cratePts.push(placed);
-            }
-            (wp as any).cratePts = cratePts;
-            // flamethrowers in back alleys: behind (north side of)
-            // bars, clubs, warehouses and auto shops, stepped clear
-            // of the footprint into the alley. Back after 60s.
-            const addFlame = (list: GasStation[], backM: number, tag: string) => {
-              for (const g of list) {
-                if (Math.hypot(g.x - hero.x, g.y - hero.y) > 220) continue;
-                let px3 = g.x, py3 = g.y + backM;
-                for (let off = backM; off <= backM + 42; off += 3) { py3 = g.y + off; if (!inAnyBuilding(px3, py3)) break; }
-                if (inAnyBuilding(px3, py3)) continue;
-                const o = originRef.current;
-                const key = `${tag}:${(o.lat + g.y / 110540).toFixed(4)},${(o.lng + g.x / (111320 * Math.cos((o.lat * Math.PI) / 180))).toFixed(4)}`;
-                flamePts.push({ x: px3, y: py3, key });
-              }
-            };
-            addFlame(barRef.current, 21, 'flame-bar');
-            addFlame(clubRef.current, 21, 'flame-club');
-            addFlame(wareRef.current, 27, 'flame-ware');
-            addFlame(autoRef.current, 24, 'flame-auto');
-            (wp as any).flamePts = flamePts;
-            // rocket launcher (Slot 4): rarest weapon -- only
-            // outside military bases and prisons. Back after 60s.
-            addPickups(militaryRef.current, 42, 'rocket-military', rocketPts);
-            addPickups(prisonRef.current, 36, 'rocket-prison', rocketPts);
-            (wp as any).rocketPts = rocketPts;
-            // shotgun (Slot 5): country gun -- farms, trailer parks
-            // and about 1 in 2 bars. Back after 60s.
-            addPickups(farmRef.current, 30, 'shotgun-farm', shotgunPts);
-            addPickups(trailerRef.current, 30, 'shotgun-trailer', shotgunPts);
-            addPickups(barRef.current, 21, 'shotgun-bar', shotgunPts, 2);
-            (wp as any).shotgunPts = shotgunPts;
-            // grenade (Slot 6): warehouses + auto shops (about
-            // 1 in 2). Back after 60s.
-            addPickups(wareRef.current, 27, 'grenade-ware', grenadePts, 2);
-            addPickups(autoRef.current, 24, 'grenade-auto', grenadePts, 2);
-            (wp as any).grenadePts = grenadePts;
-            // car bomb (Slot 7): car lots + auto shops (about
-            // 1 in 2 auto shops). Back after 60s.
-            addPickups(carLotRef.current, 27, 'carbomb-lot', carBombPts);
-            addPickups(autoRef.current, 33, 'carbomb-auto', carBombPts, 2);
-            (wp as any).carBombPts = carBombPts;
-            // bat (melee, fist Slot 0): ballparks, stadiums, schools,
-            // about 1 in 2 bars and dollar stores. Back after 60s.
-            addPickups(ballparkRef.current, 30, 'bat-ballpark', batPts);
-            addPickups(stadiumRef.current, 36, 'bat-stadium', batPts);
-            addPickups(schoolRef.current, 27, 'bat-school', batPts);
-            addPickups(barRef.current, 21, 'bat-bar', batPts, 2);
-            addPickups(dollarRef.current, 21, 'bat-dollar', batPts, 2);
-            (wp as any).batPts = batPts;
-            // knife (melee power 2, better than bat): bars, clubs,
-            // warehouses, about 1 in 2 dollar stores. Back after 60s.
-            addPickups(barRef.current, 21, 'knife-bar', knifePts);
-            addPickups(clubRef.current, 21, 'knife-club', knifePts);
-            addPickups(wareRef.current, 27, 'knife-ware', knifePts);
-            addPickups(dollarRef.current, 21, 'knife-dollar', knifePts, 2);
-            (wp as any).knifePts = knifePts;
-            // machete (melee power 3, better than knife): farms,
-            // warehouses, auto shops, ~1 in 2 dollar stores
-            addPickups(farmRef.current, 30, 'machete-farm', machetePts);
-            addPickups(wareRef.current, 27, 'machete-ware', machetePts);
-            addPickups(autoRef.current, 24, 'machete-auto', machetePts);
-            addPickups(dollarRef.current, 21, 'machete-dollar', machetePts, 2);
-            (wp as any).machetePts = machetePts;
-            // crowbar (melee power 4, better than machete): auto
-            // shops, warehouses, car lots, ~1 in 2 dollar stores
-            addPickups(autoRef.current, 24, 'crowbar-auto', crowbarPts);
-            addPickups(wareRef.current, 27, 'crowbar-ware', crowbarPts);
-            addPickups(carLotRef.current, 27, 'crowbar-lot', crowbarPts);
-            addPickups(dollarRef.current, 21, 'crowbar-dollar', crowbarPts, 2);
-            (wp as any).crowbarPts = crowbarPts;
-            // nightstick (melee power 5, better than crowbar):
-            // police stations, prisons, ~1 in 2 dollar stores
-            addPickups(policeRef.current, 27, 'nightstick-police', nightstickPts);
-            addPickups(prisonRef.current, 30, 'nightstick-prison', nightstickPts);
-            addPickups(dollarRef.current, 21, 'nightstick-dollar', nightstickPts, 2);
-            (wp as any).nightstickPts = nightstickPts;
-            // golf club (melee power 6, better than nightstick):
-            // stadiums, ballparks, fun parks, ~1 in 2 dollar stores
-            addPickups(stadiumRef.current, 36, 'golfclub-stadium', golfclubPts);
-            addPickups(ballparkRef.current, 30, 'golfclub-ballpark', golfclubPts);
-            addPickups(funParkRef.current, 36, 'golfclub-funpark', golfclubPts);
-            addPickups(dollarRef.current, 21, 'golfclub-dollar', golfclubPts, 2);
-            (wp as any).golfclubPts = golfclubPts;
-            // chainsaw (melee power 7, strongest/last melee):
-            // farms, warehouses, auto shops, ~1 in 2 dollar stores
-            addPickups(farmRef.current, 30, 'chainsaw-farm', chainsawPts);
-            addPickups(wareRef.current, 27, 'chainsaw-ware', chainsawPts);
-            addPickups(autoRef.current, 24, 'chainsaw-auto', chainsawPts);
-            addPickups(dollarRef.current, 21, 'chainsaw-dollar', chainsawPts, 2);
-            (wp as any).chainsawPts = chainsawPts;
-              (wp as any)._pkCache = { key: pkKey, pickupPts, cratePts, flamePts, rocketPts, shotgunPts, grenadePts, carBombPts, batPts, knifePts, machetePts, crowbarPts, nightstickPts, golfclubPts, chainsawPts };
-            }
-            // taken pickups hide until their 60s respawn (cheap filter)
-            const notTaken = (arr: PickupPt[]) => arr.filter((pk) => (wp.takenPickups[pk.key] || 0) <= nowMs);
-            pickupPts = notTaken(pickupPts); cratePts = notTaken(cratePts); flamePts = notTaken(flamePts);
-            rocketPts = notTaken(rocketPts); shotgunPts = notTaken(shotgunPts); grenadePts = notTaken(grenadePts); carBombPts = notTaken(carBombPts); batPts = notTaken(batPts); knifePts = notTaken(knifePts); machetePts = notTaken(machetePts); crowbarPts = notTaken(crowbarPts); nightstickPts = notTaken(nightstickPts); golfclubPts = notTaken(golfclubPts); chainsawPts = notTaken(chainsawPts);
-            (wp as any).pickupPts = pickupPts; (wp as any).cratePts = cratePts; (wp as any).flamePts = flamePts;
-            (wp as any).rocketPts = rocketPts; (wp as any).shotgunPts = shotgunPts; (wp as any).grenadePts = grenadePts; (wp as any).carBombPts = carBombPts; (wp as any).batPts = batPts; (wp as any).knifePts = knifePts; (wp as any).machetePts = machetePts; (wp as any).crowbarPts = crowbarPts; (wp as any).nightstickPts = nightstickPts; (wp as any).golfclubPts = golfclubPts; (wp as any).chainsawPts = chainsawPts;
-            if (!carRef.current.driving) {
-              for (const pk of pickupPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.2) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasPistol = true; wp.pistolAmmo += 24; if (wp.mag <= 0) { const take = Math.min(12, wp.pistolAmmo); wp.mag = take; wp.pistolAmmo -= take; } wp.slot = 1;
-                  wp.msg = 'PISTOL +24'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of rocketPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasRocket = true; wp.rocketAmmo += 6; if (wp.rocketMag <= 0) { wp.rocketMag = 1; wp.rocketAmmo -= 1; } wp.slot = 4; wp.reloading = false;
-                  wp.msg = 'ROCKET LAUNCHER +6'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of flamePts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasFlame = true; wp.flameFuel += 100; if (wp.flameTank <= 0) { const take = Math.min(50, wp.flameFuel); wp.flameTank = take; wp.flameFuel -= take; } wp.slot = 3; wp.reloading = false;
-                  wp.msg = 'FLAMETHROWER +100'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of cratePts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasMG = true; wp.mgAmmo += 100; if (wp.mgMag <= 0) { const take = Math.min(50, wp.mgAmmo); wp.mgMag = take; wp.mgAmmo -= take; } wp.slot = 2; wp.reloading = false;
-                  wp.msg = 'MACHINE GUN +100'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of grenadePts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasGrenade = true; wp.grenadeAmmo += 12; if (wp.grenadeMag <= 0) { const take = Math.min(4, wp.grenadeAmmo); wp.grenadeMag = take; wp.grenadeAmmo -= take; } wp.slot = 6; wp.reloading = false;
-                  wp.msg = 'GRENADE +12'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of carBombPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasCarBomb = true; wp.carBombAmmo += 3; wp.slot = 7; wp.reloading = false;
-                  wp.msg = 'CAR BOMB +3'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-              for (const pk of batPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'bat')) { // replaces fist (or a weaker melee)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'BAT'; wp.msgUntil = nowMs + 2500;
-                  } else { // one melee only: equal/weaker stays in the world
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'BAT';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of knifePts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'knife')) { // replaces fist or bat (better)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'KNIFE'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'KNIFE';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of machetePts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'machete')) { // replaces fist, bat or knife (better)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'MACHETE'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'MACHETE';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of crowbarPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'crowbar')) { // replaces fist, bat, knife or machete (better)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'CROWBAR'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'CROWBAR';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of nightstickPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'nightstick')) { // replaces weaker melee (better)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'NIGHTSTICK'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'NIGHTSTICK';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of golfclubPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'golf club')) { // replaces weaker melee (better)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'GOLF CLUB'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'GOLF CLUB';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of chainsawPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  if (equipMelee(wp, 'chainsaw')) { // replaces every weaker melee (strongest)
-                    wp.takenPickups[pk.key] = nowMs + 60000;
-                    wp.msg = 'CHAINSAW'; wp.msgUntil = nowMs + 2500;
-                  } else {
-                    wp.msg = wp.melee ? wp.melee.toUpperCase() + ' REPLACED' : 'CHAINSAW';
-                    wp.msgUntil = nowMs + 2500;
-                  }
-                  break;
-                }
-              }
-              for (const pk of shotgunPts) {
-                if (Math.hypot(pk.x - hero.x, pk.y - hero.y) < 4.6) {
-                  wp.takenPickups[pk.key] = nowMs + 60000;
-                  wp.hasShotgun = true; wp.shotgunAmmo += 24; if (wp.shotgunMag <= 0) { const take = Math.min(6, wp.shotgunAmmo); wp.shotgunMag = take; wp.shotgunAmmo -= take; } wp.slot = 5; wp.reloading = false;
-                  wp.msg = 'SHOTGUN +24'; wp.msgUntil = nowMs + 2500;
-                  break;
-                }
-              }
-            }
+            // v505 ONLY DROPPED WEAPONS ARE FOUND (his rule
+            // 2026-12-28: "Only weapons to be found is the weapons
+            // that people drop that have weapons"). All ground
+            // pickups removed: no pistol/MG crate/flamethrower/
+            // rocket/shotgun/grenade/car-bomb/melee lying in the
+            // world. Weapons come from people who have them
+            // dropping theirs (cops pistol, gangs pistol/MG,
+            // SWAT/military MG) or buying at the shop.
             if (wp.reloading && nowMs >= wp.reloadUntil) {
               if (wp.slot === 6) { const take = Math.min(4 - wp.grenadeMag, wp.grenadeAmmo); wp.grenadeMag += take; wp.grenadeAmmo -= take; }
               else if (wp.slot === 5) { const take = Math.min(6 - wp.shotgunMag, wp.shotgunAmmo); wp.shotgunMag += take; wp.shotgunAmmo -= take; }
@@ -8111,84 +7886,6 @@ export const StreetBoard: React.FC = () => {
             // from wherever he is -- blast blows up the car and
             // anybody/anything close. One press = one action
             // (edge-triggered, holding R2 does not plant+detonate).
-            // chainsaw pickups: orange engine + handles + toothed bar
-            for (const pk of ((wp as any).chainsawPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(22, 3.1 * pxPerM);
-              ctx.fillStyle = 'rgba(255,170,90,0.42)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.95, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.38);
-              const pu = ps / 90; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-              ctx.fillStyle = '#d7dde6';
-              ctx.beginPath(); ctx.moveTo(-4*pu,-7*pu); ctx.lineTo(48*pu,-7*pu); ctx.quadraticCurveTo(62*pu,-6*pu,62*pu,0); ctx.quadraticCurveTo(62*pu,6*pu,48*pu,7*pu); ctx.lineTo(-4*pu,7*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#f4f8fc'; ctx.fillRect(-2*pu,-5*pu,52*pu,3.4*pu);
-              ctx.strokeStyle = '#39424f'; ctx.lineWidth = 2.4*pu;
-              const toothOff = (nowMs / 28) % 7;
-              for (let i=0;i<9;i++) { const tx=(2+i*7+toothOff)*pu; ctx.beginPath(); ctx.moveTo(tx,-8.5*pu); ctx.lineTo((tx/pu+3)*pu,-11*pu); ctx.moveTo(tx,8.5*pu); ctx.lineTo((tx/pu+3)*pu,11*pu); ctx.stroke(); }
-              ctx.fillStyle = '#e85d04';
-              ctx.beginPath(); ctx.moveTo(-43*pu,-15*pu); ctx.lineTo(-12*pu,-17*pu); ctx.quadraticCurveTo(-3*pu,-16*pu,-3*pu,-6*pu); ctx.lineTo(-3*pu,12*pu); ctx.quadraticCurveTo(-4*pu,18*pu,-13*pu,18*pu); ctx.lineTo(-38*pu,16*pu); ctx.quadraticCurveTo(-46*pu,14*pu,-46*pu,4*pu); ctx.lineTo(-45*pu,-8*pu); ctx.quadraticCurveTo(-45*pu,-14*pu,-43*pu,-15*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#ff8c42'; ctx.fillRect(-42*pu,-14*pu,34*pu,7*pu);
-              ctx.fillStyle = '#7c2d12'; for (let i=0;i<4;i++) ctx.fillRect((-38+i*7)*pu,2*pu,4*pu,11*pu);
-              ctx.fillStyle = '#1d1d28'; ctx.beginPath(); ctx.arc(-20*pu,-4*pu,7*pu,0,Math.PI*2); ctx.fill();
-              ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(-20*pu,-4*pu,3*pu,0,Math.PI*2); ctx.fill();
-              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6*pu;
-              ctx.beginPath(); ctx.moveTo(-34*pu,-15*pu); ctx.quadraticCurveTo(-25*pu,-31*pu,-8*pu,-25*pu); ctx.quadraticCurveTo(1*pu,-21*pu,0*pu,-9*pu); ctx.stroke();
-              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 6.5*pu;
-              ctx.beginPath(); ctx.moveTo(-44*pu,7*pu); ctx.quadraticCurveTo(-58*pu,8*pu,-56*pu,20*pu); ctx.quadraticCurveTo(-54*pu,29*pu,-40*pu,24*pu); ctx.stroke();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd0a3';
-              ctx.strokeText('CHAINSAW', sx, sy - ps * 0.78 + bob); ctx.fillText('CHAINSAW', sx, sy - ps * 0.78 + bob);
-            }
-            // golf club pickups: thin shaft + driver head + ball
-            for (const pk of ((wp as any).golfclubPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.9 * pxPerM);
-              ctx.fillStyle = 'rgba(170,255,200,0.40)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
-              const pu = ps / 90; ctx.lineCap = 'round';
-              ctx.strokeStyle = '#9aa4b2'; ctx.lineWidth = 4.6*pu;
-              ctx.beginPath(); ctx.moveTo(-38*pu,0); ctx.lineTo(34*pu,0); ctx.stroke();
-              ctx.strokeStyle = '#14141c'; ctx.lineWidth = 8*pu;
-              ctx.beginPath(); ctx.moveTo(-46*pu,0); ctx.lineTo(-28*pu,0); ctx.stroke();
-              ctx.fillStyle = '#20242e';
-              ctx.beginPath(); ctx.moveTo(32*pu,-3*pu); ctx.quadraticCurveTo(48*pu,-16*pu,58*pu,-10*pu); ctx.quadraticCurveTo(62*pu,2*pu,52*pu,10*pu); ctx.quadraticCurveTo(40*pu,14*pu,32*pu,5*pu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = '#c8d2de'; ctx.lineWidth = 2.4*pu;
-              ctx.beginPath(); ctx.moveTo(52*pu,-9*pu); ctx.quadraticCurveTo(59*pu,0,50*pu,9*pu); ctx.stroke();
-              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(30*pu,18*pu,6*pu,0,Math.PI*2); ctx.fill(); // golf ball
-              ctx.fillStyle = '#d63a2c'; ctx.beginPath(); ctx.arc(30*pu,18*pu,2*pu,0,Math.PI*2); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#c8ffd8';
-              ctx.strokeText('GOLF CLUB', sx, sy - ps * 0.72 + bob); ctx.fillText('GOLF CLUB', sx, sy - ps * 0.72 + bob);
-            }
-            // nightstick pickups: black baton + side handle
-            for (const pk of ((wp as any).nightstickPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.9 * pxPerM);
-              ctx.fillStyle = 'rgba(170,200,255,0.40)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
-              const pu = ps / 90; ctx.lineCap = 'round';
-              ctx.strokeStyle = '#17171f'; ctx.lineWidth = 11*pu;
-              ctx.beginPath(); ctx.moveTo(-44*pu,0); ctx.lineTo(50*pu,0); ctx.stroke();
-              ctx.strokeStyle = '#55556a'; ctx.lineWidth = 3.4*pu;
-              ctx.beginPath(); ctx.moveTo(-44*pu,-2.6*pu); ctx.lineTo(50*pu,-2.6*pu); ctx.stroke();
-              ctx.strokeStyle = '#23232e'; ctx.lineWidth = 8*pu;
-              ctx.beginPath(); ctx.moveTo(-26*pu,0); ctx.lineTo(-26*pu,27*pu); ctx.stroke();
-              ctx.fillStyle = '#0d0d13'; ctx.beginPath(); ctx.arc(-26*pu,29*pu,5*pu,0,Math.PI*2); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#bcd6ff';
-              ctx.strokeText('NIGHTSTICK', sx, sy - ps * 0.72 + bob); ctx.fillText('NIGHTSTICK', sx, sy - ps * 0.72 + bob);
-            }
             if (wp.carBombArmed && wp.carBombCar) {
               const gone = !wp.carBombPlayer && !(copCarsRef.current as any[]).includes(wp.carBombCar) && !allVehicles().includes(wp.carBombCar);
               const alreadyBlown = !!wp.carBombCar.explodedAt;
@@ -8848,6 +8545,38 @@ export const StreetBoard: React.FC = () => {
             if (violators.length) reportCrime(violators[0], violators[0].x, violators[0].y, violators[0].criminal ? 'criminal' : violators[0].gang ? 'gang-fight' : 'dealing');
           }
           perfMark('p_premain');
+          // v503 PEOPLE WALK AROUND EACH OTHER (his order): nobody
+          // walks through anybody. Every living person on foot near
+          // the player keeps a body-width gap from every other --
+          // overlapping pairs are pushed apart sideways, the moving
+          // one taking most of the push so walkers flow around
+          // standers/talkers instead of through them. People also
+          // step around the player (fighters/chasers excluded --
+          // they have to reach him). Seated/driving/dead excluded.
+          {
+            const foot503 = people.filter((q) => !q.dead && Math.hypot(q.x - hero.x, q.y - hero.y) < 170
+              && !['driverSit','passengerSit','drive','passengerExit','enterCar','exitCar','drowning','pulledOut','knocked'].includes(q.act));
+            const moving503 = (q: Person) => ['walk','flee','hostile','fight','copChase','copReturn','mugChase','stealChase','harassRich','harassGang'].includes(q.act);
+            const MIN503 = 2.3;
+            for (let a = 0; a < foot503.length; a++) {
+              const qa = foot503[a];
+              for (let b = a + 1; b < foot503.length; b++) {
+                const qb = foot503[b];
+                let dx = qb.x - qa.x, dy = qb.y - qa.y;
+                let d = Math.hypot(dx, dy);
+                if (d >= MIN503) continue;
+                if (d < 0.01) { const ang = (a * 2.399 + b) % (Math.PI * 2); dx = Math.cos(ang); dy = Math.sin(ang); d = 1; }
+                const push = Math.min(MIN503 - d, 1.4) / d;
+                const wa = moving503(qa) && !moving503(qb) ? 0.85 : !moving503(qa) && moving503(qb) ? 0.15 : 0.5;
+                qa.x -= dx * push * wa; qa.y -= dy * push * wa;
+                qb.x += dx * push * (1 - wa); qb.y += dy * push * (1 - wa);
+              }
+              if (!carRef.current.driving && !['hostile','fight','mugging','mugChase','copChase','harassRich','harassGang'].includes(qa.act)) {
+                const dx = qa.x - hero.x, dy = qa.y - hero.y; const d = Math.hypot(dx, dy);
+                if (d > 0.01 && d < 2.5) { const push = Math.min(2.5 - d, 1.2) / d; qa.x += dx * push; qa.y += dy * push; }
+              }
+            }
+          }
           // people live: walk to places, talk, stand, look
           const rowFor = (a: number) => { const s = Math.PI / 8;
             if (a > -s && a <= s) return 3; if (a > s && a <= 3 * s) return 6;
@@ -9416,295 +9145,8 @@ export const StreetBoard: React.FC = () => {
                 ctx.strokeText(gl, sx, sy - ps * 0.78 + bob); ctx.fillText(gl, sx, sy - ps * 0.78 + bob);
               }
             }
-            for (const pk of ((wp as any).pickupPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -80 || sy < -80 || sx > w + 80 || sy > h + 80) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(14, 1.9 * pxPerM); // v256 pickup pistol smaller too
-              ctx.fillStyle = 'rgba(255,210,60,0.35)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.35, ps * 0.75, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.35);
-              const pu = ps / 50;
-              ctx.fillStyle = '#14141a';
-              ctx.beginPath(); ctx.moveTo(-22*pu,-4*pu); ctx.lineTo(-13*pu,-4*pu); ctx.lineTo(-17*pu,15*pu); ctx.lineTo(-26*pu,15*pu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2.4*pu;
-              ctx.beginPath(); ctx.arc(-9*pu, 1.5*pu, 5*pu, 0.15*Math.PI, 0.95*Math.PI); ctx.stroke();
-              ctx.fillStyle = '#23232c'; ctx.fillRect(-22*pu, -9*pu, 34*pu, 8*pu);
-              ctx.fillStyle = '#3d3d4a'; ctx.fillRect(-22*pu, -9*pu, 34*pu, 3*pu);
-              ctx.fillStyle = '#101016'; ctx.fillRect(12*pu, -8*pu, 5*pu, 6*pu);
-              ctx.fillRect(-21*pu, -12*pu, 3*pu, 3*pu); ctx.fillRect(13*pu, -11.5*pu, 2.4*pu, 2.5*pu);
-              ctx.fillStyle = 'rgba(255,255,255,0.35)';
-              for (let i=0;i<3;i++) ctx.fillRect((-18+i*3)*pu, -8*pu, 1.4*pu, 6*pu);
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd23c';
-              ctx.strokeText('PISTOL', sx, sy - ps * 0.75 + bob); ctx.fillText('PISTOL', sx, sy - ps * 0.75 + bob);
-            }
-            // machine gun crates: wooden crate, gun on top, label
-            for (const pk of ((wp as any).cratePts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const cs = Math.max(20, 2.6 * pxPerM);
-              ctx.fillStyle = 'rgba(255,210,60,0.35)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + cs * 0.42, cs * 0.8, cs * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              // crate box with planks + X brace
-              ctx.fillStyle = '#8a5a2b'; ctx.fillRect(sx - cs / 2, sy - cs * 0.32, cs, cs * 0.72);
-              ctx.fillStyle = '#a06a33'; ctx.fillRect(sx - cs / 2, sy - cs * 0.32, cs, cs * 0.16);
-              ctx.strokeStyle = '#5e3c17'; ctx.lineWidth = Math.max(2, cs * 0.06);
-              ctx.strokeRect(sx - cs / 2, sy - cs * 0.32, cs, cs * 0.72);
-              ctx.beginPath(); ctx.moveTo(sx - cs / 2, sy - cs * 0.32); ctx.lineTo(sx + cs / 2, sy + cs * 0.4);
-              ctx.moveTo(sx + cs / 2, sy - cs * 0.32); ctx.lineTo(sx - cs / 2, sy + cs * 0.4); ctx.stroke();
-              // machine gun lying on top of the crate
-              ctx.save(); ctx.translate(sx, sy - cs * 0.42); ctx.rotate(-0.12);
-              const gu = cs / 90;
-              ctx.fillStyle = '#17171f';
-              ctx.beginPath(); ctx.moveTo(-38*gu,-3*gu); ctx.lineTo(-24*gu,-5*gu); ctx.lineTo(-24*gu,3*gu); ctx.lineTo(-37*gu,6*gu); ctx.closePath(); ctx.fill();
-              ctx.fillRect(-26*gu, -6*gu, 38*gu, 9*gu);
-              ctx.fillStyle = '#343442'; ctx.fillRect(-26*gu, -6*gu, 38*gu, 3*gu);
-              ctx.fillStyle = '#101016'; ctx.fillRect(12*gu, -4.4*gu, 26*gu, 4.4*gu); ctx.fillRect(36*gu, -5.4*gu, 5*gu, 6.4*gu);
-              ctx.fillStyle = '#1d1d28';
-              ctx.beginPath(); ctx.moveTo(-8*gu,3*gu); ctx.lineTo(1*gu,3*gu); ctx.lineTo(5*gu,18*gu); ctx.lineTo(-4*gu,19*gu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = '#101016'; ctx.lineWidth = 2.2*gu;
-              ctx.beginPath(); ctx.moveTo(-18*gu,-6*gu); ctx.lineTo(-16*gu,-11*gu); ctx.lineTo(2*gu,-11*gu); ctx.lineTo(4*gu,-6*gu); ctx.stroke();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd23c';
-              ctx.strokeText('MACHINE GUN', sx, sy - cs * 0.78); ctx.fillText('MACHINE GUN', sx, sy - cs * 0.78);
-            }
-            // flamethrower pickups in back alleys: red tank + wand
-            for (const pk of ((wp as any).flamePts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(18, 2.3 * pxPerM);
-              ctx.fillStyle = 'rgba(255,120,40,0.38)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.8, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.18);
-              const pu = ps / 60;
-              ctx.fillStyle = '#8c1d18'; ctx.beginPath(); ctx.ellipse(-16*pu, 4*pu, 10*pu, 16*pu, 0.2, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#c22e24'; ctx.beginPath(); ctx.ellipse(-19*pu, -1*pu, 5.5*pu, 11*pu, 0.2, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#ffd23c'; ctx.fillRect(-21*pu, 2*pu, 10*pu, 4*pu);
-              ctx.fillStyle = '#2a2a33'; ctx.fillRect(-11*pu, -14*pu, 6*pu, 6*pu);
-              ctx.strokeStyle = '#14141a'; ctx.lineWidth = 3.4*pu;
-              ctx.beginPath(); ctx.moveTo(-9*pu, -10*pu); ctx.quadraticCurveTo(4*pu, -16*pu, 16*pu, -6*pu); ctx.stroke();
-              ctx.fillStyle = '#23232c'; ctx.fillRect(4*pu, -7*pu, 32*pu, 8*pu);
-              ctx.fillStyle = '#3d3d4a'; ctx.fillRect(4*pu, -7*pu, 32*pu, 3*pu);
-              ctx.fillStyle = '#101016'; ctx.fillRect(36*pu, -6*pu, 9*pu, 6*pu);
-              ctx.beginPath(); ctx.moveTo(45*pu,-8*pu); ctx.lineTo(52*pu,-3*pu); ctx.lineTo(45*pu,2*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = 'rgba(255,170,40,0.95)'; ctx.beginPath(); ctx.arc(54*pu, -3*pu, 3*pu, 0, Math.PI * 2); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ff9a3c';
-              ctx.strokeText('FLAMETHROWER', sx, sy - ps * 0.85 + bob); ctx.fillText('FLAMETHROWER', sx, sy - ps * 0.85 + bob);
-            }
-            // rocket launcher pickups: olive tube + rocket, rare
-            for (const pk of ((wp as any).rocketPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(22, 3.0 * pxPerM);
-              ctx.fillStyle = 'rgba(255,90,40,0.38)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.15);
-              const pu = ps / 90;
-              ctx.fillStyle = '#4a5537'; ctx.fillRect(-42*pu, -10*pu, 84*pu, 16*pu);
-              ctx.fillStyle = '#66754c'; ctx.fillRect(-42*pu, -10*pu, 84*pu, 5*pu);
-              ctx.fillStyle = '#39422b'; ctx.fillRect(38*pu, -12*pu, 7*pu, 20*pu);
-              ctx.beginPath(); ctx.moveTo(-42*pu,-10*pu); ctx.lineTo(-52*pu,-14*pu); ctx.lineTo(-52*pu,10*pu); ctx.lineTo(-42*pu,6*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#b03024'; ctx.fillRect(26*pu, -10*pu, 6*pu, 16*pu);
-              ctx.fillStyle = '#22261c'; ctx.fillRect(-2*pu, -17*pu, 15*pu, 7*pu);
-              ctx.beginPath(); ctx.moveTo(-8*pu,6*pu); ctx.lineTo(1*pu,6*pu); ctx.lineTo(-2*pu,20*pu); ctx.lineTo(-11*pu,20*pu); ctx.closePath(); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffb03c';
-              ctx.strokeText('ROCKET LAUNCHER', sx, sy - ps * 0.72 + bob); ctx.fillText('ROCKET LAUNCHER', sx, sy - ps * 0.72 + bob);
-            }
-            // shotgun pickups: wood pump shotgun + shells, country spots
-            for (const pk of ((wp as any).shotgunPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.7 * pxPerM);
-              ctx.fillStyle = 'rgba(255,170,60,0.38)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.16);
-              const pu = ps / 90;
-              ctx.fillStyle = '#6e4520';
-              ctx.beginPath(); ctx.moveTo(-44*pu,-6*pu); ctx.lineTo(-22*pu,-7*pu); ctx.lineTo(-22*pu,3*pu); ctx.lineTo(-40*pu,10*pu); ctx.closePath(); ctx.fill(); // wood stock
-              ctx.fillStyle = '#23232c'; ctx.fillRect(-24*pu, -7*pu, 26*pu, 9*pu); // receiver
-              ctx.fillStyle = '#3d3d4a'; ctx.fillRect(-24*pu, -7*pu, 26*pu, 3*pu);
-              ctx.fillStyle = '#101016'; ctx.fillRect(2*pu, -6*pu, 42*pu, 4.6*pu); ctx.fillRect(42*pu, -6.8*pu, 4*pu, 6*pu); // barrel + muzzle
-              ctx.fillStyle = '#1d1d28'; ctx.fillRect(0*pu, -1*pu, 38*pu, 3.6*pu); // tube
-              ctx.fillStyle = '#7a4e24'; ctx.fillRect(10*pu, -1.6*pu, 17*pu, 6.4*pu); // pump
-              ctx.fillStyle = '#5e3c17';
-              for (let i=0;i<4;i++) ctx.fillRect((12+i*4)*pu, -1.6*pu, 1.6*pu, 6.4*pu);
-              ctx.fillStyle = '#1d1d28';
-              ctx.beginPath(); ctx.moveTo(-16*pu,2*pu); ctx.lineTo(-8*pu,2*pu); ctx.lineTo(-11*pu,16*pu); ctx.lineTo(-19*pu,16*pu); ctx.closePath(); ctx.fill(); // grip
-              // red shells beside it
-              for (let i=0;i<3;i++) { ctx.fillStyle = '#c22e24'; ctx.fillRect((-30+i*9)*pu, 14*pu, 6*pu, 10*pu); ctx.fillStyle = '#d8a03c'; ctx.fillRect((-30+i*9)*pu, 21*pu, 6*pu, 3*pu); }
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffaa3c';
-              ctx.strokeText('SHOTGUN', sx, sy - ps * 0.72 + bob); ctx.fillText('SHOTGUN', sx, sy - ps * 0.72 + bob);
-            }
-            // grenade pickups: olive crate + grenades on top
-            for (const pk of ((wp as any).grenadePts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.5 * pxPerM);
-              ctx.fillStyle = 'rgba(160,220,90,0.35)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.fillStyle = '#4a5537'; ctx.fillRect(sx - ps * 0.5, sy - ps * 0.18 + bob, ps, ps * 0.58);
-              ctx.fillStyle = '#66754c'; ctx.fillRect(sx - ps * 0.5, sy - ps * 0.18 + bob, ps, ps * 0.14);
-              ctx.strokeStyle = '#2e3622'; ctx.lineWidth = Math.max(2, ps * 0.05);
-              ctx.strokeRect(sx - ps * 0.5, sy - ps * 0.18 + bob, ps, ps * 0.58);
-              ctx.beginPath(); ctx.moveTo(sx - ps * 0.5, sy + ps * 0.11 + bob); ctx.lineTo(sx + ps * 0.5, sy + ps * 0.11 + bob); ctx.stroke();
-              for (let i = 0; i < 3; i++) {
-                const gx3 = sx + (i - 1) * ps * 0.3, gy3 = sy - ps * 0.34 + bob;
-                ctx.fillStyle = '#4a5537'; ctx.beginPath(); ctx.ellipse(gx3, gy3, ps * 0.11, ps * 0.15, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#66754c'; ctx.beginPath(); ctx.ellipse(gx3 - ps * 0.035, gy3 - ps * 0.05, ps * 0.05, ps * 0.09, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.strokeStyle = 'rgba(20,26,14,0.8)'; ctx.lineWidth = Math.max(1, ps * 0.02);
-                ctx.beginPath(); ctx.moveTo(gx3 - ps * 0.1, gy3); ctx.lineTo(gx3 + ps * 0.1, gy3); ctx.stroke();
-                ctx.fillStyle = '#39422b'; ctx.fillRect(gx3 - ps * 0.04, gy3 - ps * 0.22, ps * 0.08, ps * 0.08);
-                ctx.strokeStyle = '#c8c8c8'; ctx.lineWidth = Math.max(1.2, ps * 0.025);
-                ctx.beginPath(); ctx.arc(gx3 + ps * 0.11, gy3 - ps * 0.2, ps * 0.045, 0, Math.PI * 2); ctx.stroke();
-              }
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#b8e986';
-              ctx.strokeText('GRENADE', sx, sy - ps * 0.72 + bob); ctx.fillText('GRENADE', sx, sy - ps * 0.72 + bob);
-            }
             // car bomb pickups: dynamite bundle + timer, car lots
             // and auto shops; armed bomb blinks red on its car
-            for (const pk of ((wp as any).carBombPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.5 * pxPerM);
-              ctx.fillStyle = 'rgba(255,70,50,0.38)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.14);
-              const pu = ps / 70;
-              for (let i = 0; i < 3; i++) { // red dynamite sticks
-                ctx.fillStyle = i === 1 ? '#d63a2c' : '#b03024';
-                ctx.fillRect((-30 + i * 13) * pu, -16 * pu, 11 * pu, 34 * pu);
-                ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect((-30 + i * 13) * pu, -16 * pu, 3.4 * pu, 34 * pu);
-              }
-              ctx.fillStyle = '#1d1d28'; ctx.fillRect(-32 * pu, -6 * pu, 42 * pu, 7 * pu); ctx.fillRect(-32 * pu, 8 * pu, 42 * pu, 7 * pu); // bands
-              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2.4 * pu; // wires to the timer
-              ctx.beginPath(); ctx.moveTo(-18 * pu, -16 * pu); ctx.quadraticCurveTo(-2 * pu, -30 * pu, 16 * pu, -24 * pu); ctx.stroke();
-              ctx.beginPath(); ctx.moveTo(2 * pu, -16 * pu); ctx.quadraticCurveTo(12 * pu, -28 * pu, 20 * pu, -20 * pu); ctx.stroke();
-              ctx.fillStyle = '#23232c'; ctx.beginPath(); ctx.arc(24 * pu, -16 * pu, 13 * pu, 0, Math.PI * 2); ctx.fill(); // timer
-              ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.arc(24 * pu, -16 * pu, 10 * pu, 0, Math.PI * 2); ctx.fill();
-              ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2.2 * pu;
-              ctx.beginPath(); ctx.moveTo(24 * pu, -16 * pu); ctx.lineTo(24 * pu, -23 * pu); ctx.moveTo(24 * pu, -16 * pu); ctx.lineTo(30 * pu, -13 * pu); ctx.stroke();
-              if (Math.floor(nowMs / 350) % 2 === 0) { ctx.fillStyle = 'rgba(255,50,40,0.98)'; ctx.beginPath(); ctx.arc(24 * pu, -31 * pu, 3.4 * pu, 0, Math.PI * 2); ctx.fill(); }
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ff7a5c';
-              ctx.strokeText('CAR BOMB', sx, sy - ps * 0.78 + bob); ctx.fillText('CAR BOMB', sx, sy - ps * 0.78 + bob);
-            }
-            // bat pickups: wood bat + ball, ballparks/schools/bars
-            for (const pk of ((wp as any).batPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.7 * pxPerM);
-              ctx.fillStyle = 'rgba(255,210,90,0.38)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
-              const pu = ps / 90;
-              ctx.fillStyle = '#8a5a2b';
-              ctx.beginPath(); ctx.moveTo(-38*pu,-3.4*pu); ctx.lineTo(20*pu,-9*pu); ctx.quadraticCurveTo(44*pu,-10*pu,46*pu,0); ctx.quadraticCurveTo(44*pu,10*pu,20*pu,9*pu); ctx.lineTo(-38*pu,3.4*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#c98d4b';
-              ctx.beginPath(); ctx.moveTo(-38*pu,-3.4*pu); ctx.lineTo(20*pu,-9*pu); ctx.quadraticCurveTo(44*pu,-10*pu,46*pu,-2*pu); ctx.lineTo(-38*pu,0.6*pu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = 'rgba(90,52,18,0.75)'; ctx.lineWidth = 1.8*pu;
-              ctx.beginPath(); ctx.moveTo(-32*pu,-1.6*pu); ctx.quadraticCurveTo(10*pu,-5.6*pu,42*pu,-4.4*pu); ctx.stroke();
-              ctx.fillStyle = '#3a2410'; ctx.fillRect(-47*pu,-4.8*pu,10*pu,9.6*pu);
-              ctx.fillStyle = '#5e3c17'; ctx.beginPath(); ctx.ellipse(-49*pu,0,3.6*pu,7.4*pu,0,0,Math.PI*2); ctx.fill();
-              ctx.restore();
-              ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.13, 0, Math.PI * 2); ctx.fill();
-              ctx.strokeStyle = '#c22e24'; ctx.lineWidth = Math.max(1.4, ps * 0.03);
-              ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.085, -0.8, 0.8); ctx.stroke();
-              ctx.beginPath(); ctx.arc(sx + ps * 0.34, sy + ps * 0.30 + bob, ps * 0.085, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffd76a';
-              ctx.strokeText('BAT', sx, sy - ps * 0.72 + bob); ctx.fillText('BAT', sx, sy - ps * 0.72 + bob);
-            }
-            // knife pickups: steel blade + brass guard + black grip
-            for (const pk of ((wp as any).knifePts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.7 * pxPerM);
-              ctx.fillStyle = 'rgba(190,220,255,0.40)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.85, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55); ctx.scale(0.6, 0.82); // v440 shrink pickup knife
-              const pu = ps / 90;
-              ctx.fillStyle = '#d7dde6';
-              ctx.beginPath(); ctx.moveTo(-8*pu,-6*pu); ctx.lineTo(32*pu,-5*pu); ctx.quadraticCurveTo(50*pu,-2*pu,54*pu,0); ctx.quadraticCurveTo(44*pu,5.4*pu,30*pu,6.4*pu); ctx.lineTo(-8*pu,6*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#ffffff';
-              ctx.beginPath(); ctx.moveTo(-8*pu,-6*pu); ctx.lineTo(32*pu,-5*pu); ctx.quadraticCurveTo(50*pu,-2*pu,54*pu,0); ctx.lineTo(-8*pu,0.4*pu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = 'rgba(80,95,115,0.9)'; ctx.lineWidth = 1.8*pu;
-              ctx.beginPath(); ctx.moveTo(-3*pu,-1.6*pu); ctx.lineTo(42*pu,-1*pu); ctx.stroke();
-              ctx.fillStyle = '#8a6a2f'; ctx.fillRect(-14*pu,-9*pu,6*pu,18*pu);
-              ctx.fillStyle = '#1d1d28'; ctx.fillRect(-40*pu,-5.4*pu,26*pu,10.8*pu);
-              ctx.fillStyle = '#3a3a48'; for (let i=0;i<4;i++) ctx.fillRect((-37+i*6)*pu,-5.4*pu,2.2*pu,10.8*pu);
-              ctx.fillStyle = '#8a6a2f'; ctx.beginPath(); ctx.ellipse(-42*pu,0,3.4*pu,7*pu,0,0,Math.PI*2); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#cfe6ff';
-              ctx.strokeText('KNIFE', sx, sy - ps * 0.72 + bob); ctx.fillText('KNIFE', sx, sy - ps * 0.72 + bob);
-            }
-            // machete pickups: broad blade + wood grip
-            for (const pk of ((wp as any).machetePts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.9 * pxPerM);
-              ctx.fillStyle = 'rgba(255,230,170,0.40)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
-              const pu = ps / 90;
-              ctx.fillStyle = '#c9d2dc';
-              ctx.beginPath(); ctx.moveTo(-10*pu,-7*pu); ctx.lineTo(34*pu,-8.4*pu); ctx.quadraticCurveTo(50*pu,-7.6*pu,56*pu,-1*pu); ctx.quadraticCurveTo(51*pu,5.6*pu,38*pu,8.4*pu); ctx.lineTo(-10*pu,7*pu); ctx.closePath(); ctx.fill();
-              ctx.fillStyle = '#ffffff';
-              ctx.beginPath(); ctx.moveTo(-10*pu,-7*pu); ctx.lineTo(34*pu,-8.4*pu); ctx.quadraticCurveTo(50*pu,-7.6*pu,56*pu,-1*pu); ctx.lineTo(-10*pu,0.4*pu); ctx.closePath(); ctx.fill();
-              ctx.strokeStyle = 'rgba(80,95,115,0.9)'; ctx.lineWidth = 1.8*pu;
-              ctx.beginPath(); ctx.moveTo(-4*pu,-2.6*pu); ctx.lineTo(44*pu,-3.8*pu); ctx.stroke();
-              ctx.fillStyle = '#6e4520'; ctx.fillRect(-38*pu,-5.4*pu,28*pu,10.8*pu);
-              ctx.fillStyle = '#8a5a2b'; ctx.fillRect(-38*pu,-5.4*pu,28*pu,3.6*pu);
-              ctx.fillStyle = '#3a2410'; for (let i=0;i<3;i++) { ctx.beginPath(); ctx.arc((-32+i*9)*pu,0,2*pu,0,Math.PI*2); ctx.fill(); }
-              ctx.beginPath(); ctx.ellipse(-40*pu,1*pu,3.6*pu,7*pu,0,0,Math.PI*2); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffe6aa';
-              ctx.strokeText('MACHETE', sx, sy - ps * 0.72 + bob); ctx.fillText('MACHETE', sx, sy - ps * 0.72 + bob);
-            }
-            // crowbar pickups: red bar + silver claw fork
-            for (const pk of ((wp as any).crowbarPts || []) as Array<{ x: number; y: number }>) {
-              const [sx, sy] = toScreen(pk.x, pk.y);
-              if (sx < -90 || sy < -90 || sx > w + 90 || sy > h + 90) continue;
-              const bob = Math.sin(nowMs / 300) * Math.max(2, pxPerM * 0.25);
-              const ps = Math.max(20, 2.9 * pxPerM);
-              ctx.fillStyle = 'rgba(255,190,170,0.40)';
-              ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.42, ps * 0.9, ps * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-              ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.55);
-              const pu = ps / 90;
-              ctx.lineCap = 'round';
-              ctx.strokeStyle = '#c22e24'; ctx.lineWidth = 9*pu;
-              ctx.beginPath(); ctx.moveTo(-38*pu,0); ctx.lineTo(32*pu,0); ctx.quadraticCurveTo(50*pu,-1*pu,52*pu,-15*pu); ctx.stroke();
-              ctx.strokeStyle = '#e05244'; ctx.lineWidth = 3.4*pu;
-              ctx.beginPath(); ctx.moveTo(-38*pu,-2.2*pu); ctx.lineTo(32*pu,-2.2*pu); ctx.quadraticCurveTo(47*pu,-3*pu,49*pu,-13*pu); ctx.stroke();
-              ctx.strokeStyle = '#d7dde6'; ctx.lineWidth = 6*pu;
-              ctx.beginPath(); ctx.moveTo(52*pu,-15*pu); ctx.lineTo(45*pu,-27*pu); ctx.moveTo(52*pu,-15*pu); ctx.lineTo(58*pu,-27*pu); ctx.stroke();
-              ctx.fillStyle = '#d7dde6';
-              ctx.beginPath(); ctx.moveTo(-38*pu,-4.5*pu); ctx.lineTo(-52*pu,-7*pu); ctx.lineTo(-52*pu,7*pu); ctx.lineTo(-38*pu,4.5*pu); ctx.closePath(); ctx.fill();
-              ctx.restore();
-              ctx.font = `bold ${Math.max(10, pxPerM * 1.5)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#ffb59d';
-              ctx.strokeText('CROWBAR', sx, sy - ps * 0.72 + bob); ctx.fillText('CROWBAR', sx, sy - ps * 0.72 + bob);
-            }
             if (wp.carBombArmed && wp.carBombCar) { // blinking red light on the rigged car
               const [sx, sy] = toScreen(wp.carBombCar.x, wp.carBombCar.y);
               const armU = Math.min(pxPerM, 9); // label stays readable zoomed in or out
@@ -11961,13 +11403,11 @@ export const StreetBoard: React.FC = () => {
         >L2</button>
         <button
           className="shop-hide absolute left-[80px] -top-[62px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/70 text-white text-[24px] font-bold touch-none active:bg-white/40"
-          aria-label="R3 run"
+          aria-label="R3 zoom"
           onPointerDown={() => { inputRef.current.r3Touch = true; }}
-          onPointerUp={() => { inputRef.current.r3Touch = false; }}
-          onPointerLeave={() => { inputRef.current.r3Touch = false; }}
 >R3</button>
-        <button className="shop-hide absolute left-0 -top-[182px] w-[72px] h-[46px] rounded-full bg-black/55 border-2 border-white/50 text-white text-[18px] font-bold touch-none active:bg-white/40" aria-label="L3 horn"
-          onPointerDown={() => { if (carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } }}>L3</button>
+        <button className="shop-hide absolute left-0 -top-[182px] w-[72px] h-[46px] rounded-full bg-black/55 border-2 border-white/50 text-white text-[18px] font-bold touch-none active:bg-white/40" aria-label="L3 run or horn"
+          onPointerDown={() => { inputRef.current.l3Touch = true; if (carRef.current.driving) { weaponRef.current.msg = 'HORN'; weaponRef.current.msgUntil = performance.now() + 900; } }} onPointerUp={() => { inputRef.current.l3Touch = false; }} onPointerLeave={() => { inputRef.current.l3Touch = false; }}>L3</button>
         <button className="shop-hide absolute right-0 -top-[122px] w-[72px] h-[52px] rounded-full bg-black/55 border-2 border-white/50 text-white text-[18px] font-bold touch-none active:bg-white/40" aria-label="Select camera"
           onPointerDown={() => { inputRef.current.camKey = true; }}>CAM</button>
       </div>
@@ -12005,13 +11445,13 @@ export const StreetBoard: React.FC = () => {
       <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="shop-hide fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ BACK TO PLAYER</button>
       <button
         onClick={() => { const pz = pauseRef.current; pz.open = !pz.open; if (pz.open) { pz.snap = null; pz.msg = ''; weaponRef.current.wheelOpen = false; } }}
-        className="fixed left-1/2 -translate-x-1/2 top-2 bg-black/70 text-white font-bold px-4 py-2 rounded-full border-2 border-amber-300/70"
+        className="shop-hide fixed left-1/2 -translate-x-1/2 top-2 bg-black/70 text-white font-bold px-4 py-2 rounded-full border-2 border-amber-300/70"
         aria-label="Pause menu: inventory, map, achievement, online, friends"
       >⏸ PAUSE</button>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
-      <div className="fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.500
+      <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
+        OpenStreetMap · BUILD v2026.12.26.505
       </div>
     </div>
   );
