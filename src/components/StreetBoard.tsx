@@ -2887,7 +2887,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.510', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.511', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -4728,72 +4728,6 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); lvPath(5.2); lvPath(-5.2);
           ctx.lineWidth = Math.max(0.38 * pxPerM, 1.6); ctx.strokeStyle = 'rgba(245,247,244,0.94)';
           ctx.setLineDash([2.4 * pxPerM, 2.2 * pxPerM]); ctx.stroke(); ctx.setLineDash([]);
-        }
-        // v492 GPS LINE in the game: routed along the real roads
-        // from the player to the building icon he pressed on the
-        // pause map. Re-routes as he moves, pin + distance at the
-        // building, edge arrow when it is off screen, clears on
-        // arrival.
-        if (gpsRef.current.active && !undergroundRef.current) {
-          const gps = gpsRef.current;
-          const heroG = heroRef.current;
-          const dDest = Math.hypot(gps.x - heroG.x, gps.y - heroG.y);
-          if (dDest < 22) {
-            gps.active = false; gps.route = [];
-            weaponRef.current.msg = 'GPS · ARRIVED ' + gps.label; weaponRef.current.msgUntil = performance.now() + 3000;
-          } else {
-            if (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 35 || (performance.now() - gps.routeAt > 4000 && Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 12)) computeGpsRoute();
-            const route: Array<[number, number]> = gps.route.length > 1 ? gps.route : [[heroG.x, heroG.y], [gps.x, gps.y]];
-            const drawRoute = (style: string, width: number, dash: number[], off: number) => {
-              ctx.beginPath();
-              route.forEach(([rx, ry], i) => { const [sx, sy] = toScreen(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
-              ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-              ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
-            };
-            drawRoute('rgba(8,28,66,0.88)', Math.max(9, 2.1 * pxPerM), [], 0);
-            drawRoute('#1e9bff', Math.max(5.5, 1.25 * pxPerM), [], 0);
-            drawRoute('rgba(255,255,255,0.95)', Math.max(2.4, 0.5 * pxPerM), [16, 14], -(performance.now() / 28) % 30); // moving dashes toward the building
-            // destination pin + label
-            const [dxs, dys] = toScreen(gps.x, gps.y);
-            const bob = Math.sin(performance.now() / 300) * 3;
-            if (dxs > -70 && dxs < w + 70 && dys > -90 && dys < h + 70) {
-              ctx.beginPath(); ctx.arc(dxs, dys, Math.max(13, 2.6 * pxPerM), 0, Math.PI * 2);
-              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3.4; ctx.stroke();
-              ctx.beginPath();
-              ctx.moveTo(dxs, dys - 6 + bob); ctx.lineTo(dxs - 13, dys - 34 + bob); ctx.lineTo(dxs + 13, dys - 34 + bob); ctx.closePath();
-              ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4; ctx.stroke();
-              ctx.beginPath(); ctx.arc(dxs, dys - 40 + bob, 17, 0, Math.PI * 2);
-              ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
-              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
-              ctx.fillText(gps.glyph, dxs, dys - 39 + bob);
-              ctx.font = 'bold 13px sans-serif'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
-              const pinTxt = gps.label + ' · ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
-              ctx.strokeText(pinTxt, dxs, dys - 66 + bob); ctx.fillStyle = '#ffffff'; ctx.fillText(pinTxt, dxs, dys - 66 + bob);
-            } else {
-              // edge arrow toward the next stretch of route
-              let nxt: [number, number] = [gps.x, gps.y];
-              for (const pt of route) { if (Math.hypot(pt[0] - heroG.x, pt[1] - heroG.y) > 26) { nxt = pt; break; } }
-              const [nxs, nys] = toScreen(nxt[0], nxt[1]);
-              const angE = Math.atan2(nys - h / 2, nxs - w / 2);
-              const ex = Math.max(42, Math.min(w - 42, w / 2 + Math.cos(angE) * (w / 2 - 42)));
-              const ey = Math.max(170, Math.min(h - 270, h / 2 + Math.sin(angE) * (h / 2 - 220)));
-              ctx.save(); ctx.translate(ex, ey); ctx.rotate(angE);
-              ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -13); ctx.lineTo(-6, 0); ctx.lineTo(-12, 13); ctx.closePath();
-              ctx.fillStyle = '#1e9bff'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.restore();
-              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 12px sans-serif';
-              ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
-              const eTxt = gps.label + ' ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
-              ctx.strokeText(eTxt, ex, ey + 26); ctx.fillStyle = '#ffffff'; ctx.fillText(eTxt, ex, ey + 26);
-            }
-            // GPS pill under the pause button
-            const pillTxt = '➤ GPS · ' + gps.label + ' · ' + (gps.dist >= 1000 ? (gps.dist / 1000).toFixed(1) + 'km' : Math.round(gps.dist) + 'm');
-            ctx.font = 'bold 14px sans-serif';
-            const pillW = ctx.measureText(pillTxt).width + 30;
-            ctx.beginPath(); ctx.roundRect(w / 2 - pillW / 2 - 26, 148, pillW, 30, 15);
-            ctx.fillStyle = 'rgba(8,28,66,0.88)'; ctx.fill(); ctx.strokeStyle = '#1e9bff'; ctx.lineWidth = 2.2; ctx.stroke();
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
-            ctx.fillText(pillTxt, w / 2 - 26, 164);
-          }
         }
         // v503 CROSSWALK LINES STAY (his order): part of the street,
         // drawn live every frame like the lane lines. They were
@@ -11651,6 +11585,81 @@ export const StreetBoard: React.FC = () => {
         ctx.drawImage(a506.img, -a506.len / 2, -a506.len / 2, a506.len, a506.len);
         ctx.restore();
       }
+      // v511 GPS OVER EVERYTHING (his order 2026-12-28: "That gps
+      // coordinate needs to be over everything"): GPS line, pin,
+      // edge arrow and pill are HUD, drawn here AFTER every world
+      // layer -- vehicles, people, buildings, night tint,
+      // headlights and the flying plane top layer. Was drawn right
+      // after the street lines, so every car in a lot painted over
+      // the pill. Only the weapon wheel / pause menu / DOM HUD
+      // (LIFE, wanted icons, vehicle name, prompts -- all DOM
+      // after the canvas) sit above it.
+      // v492 GPS LINE in the game: routed along the real roads
+      // from the player to the building icon he pressed on the
+      // pause map. Re-routes as he moves, pin + distance at the
+      // building, edge arrow when it is off screen, clears on
+      // arrival.
+      if (gpsRef.current.active && !undergroundRef.current) {
+        const gps = gpsRef.current;
+        const heroG = heroRef.current;
+        const dDest = Math.hypot(gps.x - heroG.x, gps.y - heroG.y);
+        if (dDest < 22) {
+          gps.active = false; gps.route = [];
+          weaponRef.current.msg = 'GPS · ARRIVED ' + gps.label; weaponRef.current.msgUntil = performance.now() + 3000;
+        } else {
+          if (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 35 || (performance.now() - gps.routeAt > 4000 && Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 12)) computeGpsRoute();
+          const route: Array<[number, number]> = gps.route.length > 1 ? gps.route : [[heroG.x, heroG.y], [gps.x, gps.y]];
+          const drawRoute = (style: string, width: number, dash: number[], off: number) => {
+            ctx.beginPath();
+            route.forEach(([rx, ry], i) => { const [sx, sy] = toScreen(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+            ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+            ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+          };
+          drawRoute('rgba(8,28,66,0.88)', Math.max(9, 2.1 * pxPerM), [], 0);
+          drawRoute('#1e9bff', Math.max(5.5, 1.25 * pxPerM), [], 0);
+          drawRoute('rgba(255,255,255,0.95)', Math.max(2.4, 0.5 * pxPerM), [16, 14], -(performance.now() / 28) % 30); // moving dashes toward the building
+          // destination pin + label
+          const [dxs, dys] = toScreen(gps.x, gps.y);
+          const bob = Math.sin(performance.now() / 300) * 3;
+          if (dxs > -70 && dxs < w + 70 && dys > -90 && dys < h + 70) {
+            ctx.beginPath(); ctx.arc(dxs, dys, Math.max(13, 2.6 * pxPerM), 0, Math.PI * 2);
+            ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3.4; ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(dxs, dys - 6 + bob); ctx.lineTo(dxs - 13, dys - 34 + bob); ctx.lineTo(dxs + 13, dys - 34 + bob); ctx.closePath();
+            ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.4; ctx.stroke();
+            ctx.beginPath(); ctx.arc(dxs, dys - 40 + bob, 17, 0, Math.PI * 2);
+            ctx.fillStyle = gps.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
+            ctx.fillText(gps.glyph, dxs, dys - 39 + bob);
+            ctx.font = 'bold 13px sans-serif'; ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
+            const pinTxt = gps.label + ' · ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
+            ctx.strokeText(pinTxt, dxs, dys - 66 + bob); ctx.fillStyle = '#ffffff'; ctx.fillText(pinTxt, dxs, dys - 66 + bob);
+          } else {
+            // edge arrow toward the next stretch of route
+            let nxt: [number, number] = [gps.x, gps.y];
+            for (const pt of route) { if (Math.hypot(pt[0] - heroG.x, pt[1] - heroG.y) > 26) { nxt = pt; break; } }
+            const [nxs, nys] = toScreen(nxt[0], nxt[1]);
+            const angE = Math.atan2(nys - h / 2, nxs - w / 2);
+            const ex = Math.max(42, Math.min(w - 42, w / 2 + Math.cos(angE) * (w / 2 - 42)));
+            const ey = Math.max(170, Math.min(h - 270, h / 2 + Math.sin(angE) * (h / 2 - 220)));
+            ctx.save(); ctx.translate(ex, ey); ctx.rotate(angE);
+            ctx.beginPath(); ctx.moveTo(20, 0); ctx.lineTo(-12, -13); ctx.lineTo(-6, 0); ctx.lineTo(-12, 13); ctx.closePath();
+            ctx.fillStyle = '#1e9bff'; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke(); ctx.restore();
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = 'bold 12px sans-serif';
+            ctx.strokeStyle = 'rgba(0,0,0,0.9)'; ctx.lineWidth = 4;
+            const eTxt = gps.label + ' ' + (dDest >= 1000 ? (dDest / 1000).toFixed(1) + 'km' : Math.round(dDest) + 'm');
+            ctx.strokeText(eTxt, ex, ey + 26); ctx.fillStyle = '#ffffff'; ctx.fillText(eTxt, ex, ey + 26);
+          }
+          // GPS pill under the pause button
+          const pillTxt = '➤ GPS · ' + gps.label + ' · ' + (gps.dist >= 1000 ? (gps.dist / 1000).toFixed(1) + 'km' : Math.round(gps.dist) + 'm');
+          ctx.font = 'bold 14px sans-serif';
+          const pillW = ctx.measureText(pillTxt).width + 30;
+          ctx.beginPath(); ctx.roundRect(w / 2 - pillW / 2 - 26, 148, pillW, 30, 15);
+          ctx.fillStyle = 'rgba(8,28,66,0.88)'; ctx.fill(); ctx.strokeStyle = '#1e9bff'; ctx.lineWidth = 2.2; ctx.stroke();
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff';
+          ctx.fillText(pillTxt, w / 2 - 26, 164);
+        }
+      }
       // L1 weapon wheel overlay: all 8 weapons, stick picks,
       // release L1 to equip. Dim = not picked up yet.
       if (weaponRef.current.wheelOpen) {
@@ -12075,7 +12084,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.510
+        OpenStreetMap · BUILD v2026.12.26.511
       </div>
     </div>
   );
