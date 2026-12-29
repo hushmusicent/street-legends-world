@@ -258,28 +258,107 @@ export const StreetBoard: React.FC = () => {
     { key: 'icecream', name: 'ICE CREAM', cat: 'SWEETS', price: 50, heal: 15, icon: '🍦', speedSec: 10, speedMul: 1.45 },
     { key: 'cake', name: 'CAKE', cat: 'SWEETS', price: 60, heal: 18, icon: '🍰', speedSec: 12, speedMul: 1.5 },
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; armor?: number; invSec?: number; speedSec?: number; speedMul?: number }>;
-  const foodFxText515 = (f: { armor?: number; invSec?: number; speedSec?: number; speedMul?: number }) =>
-    f.invSec ? '🛡 invincible ' + f.invSec + 's' : f.armor ? 'armor +' + f.armor + ' (max 50)' : f.speedSec ? '⚡ run +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's' : '';
-  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, foods: {} as Record<string, number>, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0, bleedShotAt: 0, nextDripAt: 0, invUntil: 0, speedUntil: 0, speedMul: 1 }); // v515 meat invincibility / sweets run boost timers
+  // v518 PHARMACY (next interior): SAME drugs as Street Legends
+  // (his order) -- Grass/Pills/Rock Candy/Flake/Brown Sugar,
+  // buy $100/$200/$300/$400/$500 per oz, sell half, buy 1 or 10,
+  // exact descriptions. World mapping: Grass +50 life (50% of
+  // 100 max), Pills energy = run +50% 60s, Rock Candy attack
+  // +50% 60s, Flake defense x1.5 (damage taken /1.5) 60s,
+  // Brown Sugar luck = cash pickups +50% 60s.
+  const PHARMACY_ITEMS = [
+    { key: 'grass', name: 'GRASS', cat: '1 OZ', price: 100, heal: 0, icon: '🌿', desc518: '+50% max health for 60s when used.', healthSec: 60 },
+    { key: 'pills', name: 'PILLS', cat: '1 OZ', price: 200, heal: 0, icon: '💊', desc518: '+50% max energy for 60s when used.', energySec: 60 },
+    { key: 'rockcandy', name: 'ROCK CANDY', cat: '1 OZ', price: 300, heal: 0, icon: '🍬', desc518: '+50% attack for 60s when used.', atkSec: 60 },
+    { key: 'flake', name: 'FLAKE', cat: '1 OZ', price: 400, heal: 0, icon: '❄️', desc518: 'Defense x1.5 for 60s when used.', defSec: 60 },
+    { key: 'brownsugar', name: 'BROWN SUGAR', cat: '1 OZ', price: 500, heal: 0, icon: '🟤', desc518: '+50% Luck for 60s when used.', luckSec: 60 },
+  ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; desc518: string; armor?: number; invSec?: number; speedSec?: number; speedMul?: number; atkSec?: number; defSec?: number; luckSec?: number; healthSec?: number; energySec?: number }>;
+  const foodFxText515 = (f: { armor?: number; invSec?: number; speedSec?: number; speedMul?: number; atkSec?: number; defSec?: number; luckSec?: number; desc518?: string }) =>
+    f.desc518 ? f.desc518 : f.invSec ? '🛡 invincible ' + f.invSec + 's' : f.armor ? 'armor +' + f.armor + ' (max 50)' : f.speedSec ? '⚡ run +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's' : '';
+  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, foods: {} as Record<string, number>, meds: {} as Record<string, number>, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0, bleedShotAt: 0, nextDripAt: 0, invUntil: 0, speedUntil: 0, speedMul: 1, atkUntil: 0, defUntil: 0, luckUntil: 0, healthUntil: 0, energyUntil: 0, stamina: 100, stamWaitUntil: 0, exhausted: false, level: 1, xp: 0, levelUpUntil: 0, fogUntil: 0, psychUntil: 0, shakeUntil: 0, blueUntil: 0, bwUntil: 0 }); // v519 attributes + stamina // v518 Street Legends drug buffs // v515 meat invincibility / sweets run boost timers
+  // v519 ATTRIBUTES (his approved 5): base 100 each.
+  // Health 100 (Grass 150/60s), Energy 100 (Pills 150 +
+  // run x1.5/60s), Attack 10 (Rock Candy 15), Defense 10
+  // (Flake 15 = dmg/1.5), Luck 10 (Brown Sugar 15 = cash
+  // x1.5). Armor separate. Shown on pause CHARACTER tab.
+  const lvl519 = (pl: any) => Math.max(1, pl.level || 1);
+  const baseHp519 = (pl: any) => 100 + (lvl519(pl) - 1) * 10; // level up: Health/Energy +10
+  const baseAttr519 = (pl: any) => 10 + (lvl519(pl) - 1); // level up: Attack/Defense/Luck +1
+  const xpNeed519 = (pl: any) => lvl519(pl) * 100;
+  const maxHp519 = (pl: any, now: number = performance.now()) => Math.round(baseHp519(pl) * (now < (pl.healthUntil || 0) ? 1.5 : 1));
+  const maxStam519 = (pl: any, now: number = performance.now()) => Math.round(baseHp519(pl) * (now < (pl.energyUntil || 0) ? 1.5 : 1));
+  const attrs519 = (pl: any, now: number = performance.now()) => [
+    { icon: '❤️', name: 'HEALTH', base: baseHp519(pl), val: maxHp519(pl, now), until: pl.healthUntil || 0, desc: 'Max life ' + maxHp519(pl, now) + ' · Grass +50% 60s · foggy 20s' },
+    { icon: '⚡', name: 'ENERGY', base: baseHp519(pl), val: maxStam519(pl, now), until: pl.energyUntil || 0, desc: 'Stamina ' + Math.round(pl.stamina ?? 100) + '/' + maxStam519(pl, now) + ' · run speed · Pills +50% 60s · psychedelic 20s' },
+    { icon: '⚔️', name: 'ATTACK', base: baseAttr519(pl), val: Math.round(baseAttr519(pl) * (now < (pl.atkUntil || 0) ? 1.5 : 1) * 10) / 10, until: pl.atkUntil || 0, desc: 'Punch / melee / bullet damage · Rock Candy +50% 60s · screen shake 20s' },
+    { icon: '🛡️', name: 'DEFENSE', base: baseAttr519(pl), val: Math.round(baseAttr519(pl) * (now < (pl.defUntil || 0) ? 1.5 : 1) * 10) / 10, until: pl.defUntil || 0, desc: 'Damage taken down (÷1.5) · Flake x1.5 60s · blue hue 20s' },
+    { icon: '🍀', name: 'LUCK', base: baseAttr519(pl), val: Math.round(baseAttr519(pl) * (now < (pl.luckUntil || 0) ? 1.5 : 1) * 10) / 10, until: pl.luckUntil || 0, desc: 'Cash drops / pickups +50% · Brown Sugar +50% 60s · black & white 20s' },
+  ];
+  const fxPills519 = (pl: any, now: number) => [pl.invUntil > now ? '🛡 INVINCIBLE ' + Math.ceil((pl.invUntil - now) / 1000) + 's' : '', pl.speedUntil > now ? '⚡ SPEED +' + Math.round((pl.speedMul - 1) * 100) + '% ' + Math.ceil((pl.speedUntil - now) / 1000) + 's' : '', pl.fogUntil > now ? '🌫 FOGGY ' + Math.ceil((pl.fogUntil - now) / 1000) + 's' : '', pl.psychUntil > now ? '🌀 PSYCHEDELIC ' + Math.ceil((pl.psychUntil - now) / 1000) + 's' : '', pl.shakeUntil > now ? '📳 SHAKE ' + Math.ceil((pl.shakeUntil - now) / 1000) + 's' : '', pl.blueUntil > now ? '🔵 BLUE ' + Math.ceil((pl.blueUntil - now) / 1000) + 's' : '', pl.bwUntil > now ? '⬛ BLACK & WHITE ' + Math.ceil((pl.bwUntil - now) / 1000) + 's' : '', pl.healthUntil > now ? '❤️ HEALTH ' + maxHp519(pl, now) + ' ' + Math.ceil((pl.healthUntil - now) / 1000) + 's' : '', pl.energyUntil > now ? '⚡ ENERGY ' + maxStam519(pl, now) + ' ' + Math.ceil((pl.energyUntil - now) / 1000) + 's' : '', pl.atkUntil > now ? '⚔ ATTACK ' + Math.round(baseAttr519(pl) * 15) / 10 + ' ' + Math.ceil((pl.atkUntil - now) / 1000) + 's' : '', pl.defUntil > now ? '🛡 DEFENSE ' + Math.round(baseAttr519(pl) * 15) / 10 + ' ' + Math.ceil((pl.defUntil - now) / 1000) + 's' : '', pl.luckUntil > now ? '🍀 LUCK ' + Math.round(baseAttr519(pl) * 15) / 10 + ' ' + Math.ceil((pl.luckUntil - now) / 1000) + 's' : ''].filter(Boolean).join('  ·  ');
+  // v519 drug screen effects (subtle, playable, one DOM
+  // overlay): Grass foggy 20s, Pills psychedelic 20s, Rock
+  // Candy red pulse, Flake blue shield shimmer, Brown Sugar
+  // gold sparkles (60s buffs). Level-up banner same overlay.
+  const fxScreenRef = useRef<HTMLDivElement | null>(null);
+  const levelBannerRef = useRef<HTMLDivElement | null>(null);
+  const applyDrugFx519 = (pl: any, now: number) => {
+    const el = fxScreenRef.current; if (!el) return;
+    const fog = pl.fogUntil > now, psych = pl.psychUntil > now;
+    const fade = (until: number) => Math.max(0, Math.min(1, (until - now) / 2500, 1));
+    let bg = 'transparent', filter = 'none', shadow = 'none', op = 1;
+    if (psych) { const hue = Math.floor((now / 18) % 360); filter = 'hue-rotate(' + hue + 'deg) saturate(1.9) contrast(1.08)'; bg = 'repeating-linear-gradient(115deg, rgba(255,0,128,0.10) 0 90px, rgba(255,200,0,0.10) 90px 180px, rgba(0,220,255,0.10) 180px 270px, rgba(120,255,0,0.10) 270px 360px)'; el.style.backgroundPosition = Math.floor(now / 24) % 360 + 'px 0'; op = fade(pl.psychUntil); }
+    else if (fog) { filter = 'blur(3.5px) saturate(0.65) brightness(1.12)'; bg = 'radial-gradient(ellipse at center, rgba(235,245,235,0.34) 0%, rgba(215,230,215,0.62) 62%, rgba(190,210,190,0.88) 100%)'; op = fade(pl.fogUntil); }
+    else if (pl.blueUntil > now) { filter = 'hue-rotate(185deg) saturate(1.65) brightness(1.05)'; bg = 'rgba(20,90,255,0.20)'; shadow = 'inset 0 0 120px rgba(40,140,255,0.38)'; op = fade(pl.blueUntil); }
+    else if (pl.bwUntil > now) { filter = 'grayscale(1) contrast(1.12)'; bg = 'radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.28) 100%)'; op = fade(pl.bwUntil); }
+    else if (pl.atkUntil > now) { const pu = 0.20 + 0.13 * Math.sin(now / 240); shadow = 'inset 0 0 130px rgba(255,30,20,' + pu.toFixed(2) + ')'; }
+    else if (pl.defUntil > now) { const pu = 0.20 + 0.12 * Math.sin(now / 420); shadow = 'inset 0 0 120px rgba(40,140,255,' + pu.toFixed(2) + '), inset 0 0 34px rgba(140,220,255,' + (pu * 0.8).toFixed(2) + ')'; }
+    else if (pl.luckUntil > now) { bg = 'radial-gradient(circle at 12% 22%, rgba(255,215,60,0.55) 0 3px, transparent 7px), radial-gradient(circle at 82% 16%, rgba(255,215,60,0.5) 0 3px, transparent 7px), radial-gradient(circle at 68% 78%, rgba(255,215,60,0.55) 0 3px, transparent 7px), radial-gradient(circle at 26% 84%, rgba(255,215,60,0.45) 0 3px, transparent 7px), radial-gradient(circle at 48% 42%, rgba(255,235,140,0.4) 0 2px, transparent 6px)'; op = 0.55 + 0.45 * Math.sin(now / 300); }
+    el.style.background = bg; el.style.backdropFilter = filter; (el.style as any).webkitBackdropFilter = filter;
+    el.style.boxShadow = shadow; el.style.opacity = String(op);
+    el.style.display = (fog || psych || pl.blueUntil > now || pl.bwUntil > now || pl.atkUntil > now || pl.defUntil > now || pl.luckUntil > now) ? 'block' : 'none';
+    // v519 Rock Candy: playable screen shake 20s (world canvas
+    // only, ~7px, HUD stays readable), attack boost 60s.
+    if (canvasRef.current) canvasRef.current.style.transform = pl.shakeUntil > now ? 'translate(' + (Math.sin(now / 31) * 7).toFixed(1) + 'px,' + (Math.cos(now / 27) * 6).toFixed(1) + 'px) rotate(' + (Math.sin(now / 47) * 0.35).toFixed(2) + 'deg)' : '';
+    const bn = levelBannerRef.current;
+    if (bn) { const show = pl.levelUpUntil > now; bn.style.display = show ? 'block' : 'none'; if (show) bn.textContent = '⭐ LEVEL UP! LEVEL ' + lvl519(pl) + ' ⭐'; }
+  };
+  // v519 LEVEL/XP persisted; XP from kills only.
+  if (typeof window !== 'undefined' && !(playerRef.current as any)._lvlLoaded519) {
+    (playerRef.current as any)._lvlLoaded519 = true;
+    try { const raw519 = window.localStorage.getItem('slw-level-v1'); if (raw519) { const sv519 = JSON.parse(raw519); playerRef.current.level = Math.max(1, sv519.level || 1); playerRef.current.xp = Math.max(0, sv519.xp || 0); playerRef.current.hp = baseHp519(playerRef.current); playerRef.current.stamina = baseHp519(playerRef.current); } } catch {}
+  }
+  const gainXp519 = (amt: number) => {
+    const pl: any = playerRef.current; pl.xp = (pl.xp || 0) + amt; let leveled = false;
+    while (pl.xp >= xpNeed519(pl)) { pl.xp -= xpNeed519(pl); pl.level = lvl519(pl) + 1; leveled = true; }
+    if (leveled) { pl.hp = maxHp519(pl); pl.stamina = maxStam519(pl); pl.exhausted = false; pl.levelUpUntil = performance.now() + 3500; weaponRef.current.msg = 'LEVEL UP! LEVEL ' + pl.level; weaponRef.current.msgUntil = performance.now() + 3500; }
+    try { window.localStorage.setItem('slw-level-v1', JSON.stringify({ level: pl.level, xp: pl.xp })); } catch {}
+  };
   // v515 eat a grocery food: heal + its effect. Meat timer and
   // sweets timer REFRESH to that food (max of what's left and
   // the new time), never add/stack. Produce armor caps at 50:
   // armor already 50+ from a vest = produce adds nothing.
   const eatGroceryFood515 = (f: (typeof GROCERY_FOODS)[number]) => {
     const pl = playerRef.current; const nowE = performance.now();
-    pl.hp = Math.min(100, pl.hp + f.heal);
+    pl.hp = Math.min(maxHp519(pl, nowE), pl.hp + f.heal);
     let fx = '';
-    if (f.invSec) { pl.invUntil = Math.max(pl.invUntil, nowE + f.invSec * 1000); fx = '🛡 INVINCIBLE ' + f.invSec + 's'; }
+    if ((f as any).healthSec) { const was519 = nowE < (pl as any).healthUntil; (pl as any).healthUntil = Math.max((pl as any).healthUntil || 0, nowE + (f as any).healthSec * 1000); if (!was519) pl.hp = Math.min(maxHp519(pl, nowE), pl.hp + baseHp519(pl) / 2); (pl as any).fogUntil = nowE + 20000; fx = '❤️ HEALTH ' + maxHp519(pl, nowE) + ' · 🌫 FOGGY 20s · LIFE ' + Math.round(pl.hp) + '/' + maxHp519(pl, nowE) + ' ' + (f as any).healthSec + 's'; }
+    else if ((f as any).energySec) { const was519 = nowE < (pl as any).energyUntil; (pl as any).energyUntil = Math.max((pl as any).energyUntil || 0, nowE + (f as any).energySec * 1000); if (!was519) pl.stamina = Math.min(maxStam519(pl, nowE), (pl.stamina ?? 100) + baseHp519(pl) / 2); pl.exhausted = false; (pl as any).psychUntil = nowE + 20000; fx = '⚡ ENERGY ' + maxStam519(pl, nowE) + ' · 🌀 PSYCHEDELIC 20s · RUN x1.5 ' + (f as any).energySec + 's'; }
+    else if ((f as any).atkSec) { (pl as any).atkUntil = Math.max((pl as any).atkUntil || 0, nowE + (f as any).atkSec * 1000); (pl as any).shakeUntil = nowE + 20000; fx = '⚔ ATTACK ' + Math.round(baseAttr519(pl) * 15) / 10 + ' (+50%) ' + (f as any).atkSec + 's'; }
+    else if ((f as any).defSec) { (pl as any).defUntil = Math.max((pl as any).defUntil || 0, nowE + (f as any).defSec * 1000); (pl as any).blueUntil = nowE + 20000; fx = '🛡 DEFENSE ' + Math.round(baseAttr519(pl) * 15) / 10 + ' (x1.5) ' + (f as any).defSec + 's'; }
+    else if ((f as any).luckSec) { (pl as any).luckUntil = Math.max((pl as any).luckUntil || 0, nowE + (f as any).luckSec * 1000); (pl as any).bwUntil = nowE + 20000; fx = '🍀 LUCK ' + Math.round(baseAttr519(pl) * 15) / 10 + ' (+50%) ' + (f as any).luckSec + 's'; }
+    else if (f.invSec) { pl.invUntil = Math.max(pl.invUntil, nowE + f.invSec * 1000); fx = '🛡 INVINCIBLE ' + f.invSec + 's'; }
     else if (f.armor) { const before = pl.armor; pl.armor = Math.min(100, Math.max(pl.armor, Math.min(50, pl.armor + f.armor))); fx = 'ARMOR ' + Math.round(before) + '→' + Math.round(pl.armor) + (before >= 50 ? ' (produce max 50)' : ''); }
     else if (f.speedSec) { pl.speedUntil = Math.max(pl.speedUntil, nowE + f.speedSec * 1000); pl.speedMul = Math.max(nowE < pl.speedUntil - f.speedSec * 1000 ? pl.speedMul : 1, f.speedMul ?? 1.3); fx = '⚡ RUN +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's'; }
     return fx;
   }; // v487 bleedShotAt: shot wound drips till healed full or dead
   // v517 BUM TALK: give-food yes/no window state (bum = the Person)
   const bumTalkRef = useRef<any>({ open: false, bum: null, sel: 0, rects: [] as any[], tapChoice: -1, triWas: false, xWas: false, circWas: false, dirWas: false });
+  const dealerTradeRef = useRef<any>({ open: false, dealer: null, sel: 0, tab: 0, rects: [] as any[], tap: null, msg: '', msgUntil: 0, triWas: false, xWas: false, circWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false }); // v520 dealer drug trade
   const lifeBarRef = useRef<HTMLDivElement | null>(null);
   const lifeTextRef = useRef<HTMLDivElement | null>(null);
   const armorBarRef = useRef<HTMLDivElement | null>(null);
   const armorTextRef = useRef<HTMLDivElement | null>(null);
+  const stamBarRef = useRef<HTMLDivElement | null>(null); // v519 energy/stamina HUD
+  const stamTextRef = useRef<HTMLDivElement | null>(null);
   const vehNameRef = useRef<HTMLDivElement | null>(null);
   const fxHudRef = useRef<HTMLDivElement | null>(null); // v515 food effect timers under LIFE/ARMOR // v466 fancy vehicle name, 10s fade, outside LIFE box
   const copCarsRef = useRef<any[]>([]);
@@ -399,7 +478,7 @@ export const StreetBoard: React.FC = () => {
   // v274: talk to the clerk (Triangle at the counter) and a
   // BUY / SELL inventory window pops up -- guns, health, food
   // and armor, paid with cash. No speech box, just the window.
-  const indoorRef = useRef({ active: false, type: 'grocery', name: '', label: 'STORE', x: 8, y: 10.2, angle: Math.PI / 2, moving: false, exitX: 0, exitY: 0, fadeAt: 0, talk: -1, talkAt: 0, crossWas: false, custX: 4, custY: 6.95, custWp: 1, custWait: 0, cust2X: 26.7, cust2Y: 9.0, cust2Wp: 0, cust2Wait: 0, cust3X: 12.2, cust3Y: 5.4, cust3Wp: 0, cust3Wait: 0, seed: 7, shopOpen: false, shopTab: 0, shopSel: 0, shopMsg: '', shopMsgUntil: 0, shopUpWas: false, shopDownWas: false, shopLeftWas: false, shopRightWas: false, shopCircleWas: false, shopSquareWas: false, shopRects: [] as any[], shopHudHidden: false, cornerHealth: false, healthRespawnAt: 0 }); // v515 corner health in SOME groceries
+  const indoorRef = useRef({ active: false, type: 'grocery', name: '', label: 'STORE', x: 8, y: 10.2, angle: Math.PI / 2, moving: false, exitX: 0, exitY: 0, fadeAt: 0, talk: -1, talkAt: 0, crossWas: false, custX: 4, custY: 6.95, custWp: 1, custWait: 0, cust2X: 26.7, cust2Y: 9.0, cust2Wp: 0, cust2Wait: 0, cust3X: 12.2, cust3Y: 5.4, cust3Wp: 0, cust3Wait: 0, seed: 7, shopOpen: false, shopTab: 0, shopSel: 0, shopMsg: '', shopMsgUntil: 0, shopUpWas: false, shopDownWas: false, shopLeftWas: false, shopRightWas: false, shopCircleWas: false, shopSquareWas: false, shopXWas: false, buy10Tap: false, shopRects: [] as any[], shopHudHidden: false, cornerHealth: false, healthRespawnAt: 0 }); // v515 corner health in SOME groceries
   // v277: PAUSE MENU -- inventory, map, achievement, online,
   // friends. Options/Start, Esc/P, or the touch PAUSE pill.
   // World freezes behind it (snapshot of the last frame).
@@ -423,10 +502,16 @@ export const StreetBoard: React.FC = () => {
       window.localStorage.setItem('slw-stats-v1', JSON.stringify({ kills: st.kills, gangKills: st.gangKills, moneyEarned: st.moneyEarned, storesVisited: st.storesVisited, purchases: st.purchases, distanceM: Math.round(st.distanceM), weaponsMax: st.weaponsMax, cashMax: st.cashMax }));
     } catch {}
   };
-  const bumpStat = (key: string, amt: number, gang?: any) => {
+  const bumpStat = (key: string, amt: number, victim?: any) => {
     const st: any = statsRef.current;
     st[key] = (st[key] || 0) + amt;
-    if (key === 'kills' && gang) st.gangKills += amt;
+    if (key === 'kills' && (victim === true || victim?.gang)) st.gangKills += amt;
+    // v519 XP from kills: cop/SWAT/military 40, dealer/
+    // criminal 30, gang 25, civilian 10, bum 5.
+    if (key === 'kills' && victim && typeof victim === 'object') {
+      const xp519 = (victim.officer || victim.wantedRole || (victim.kind >= 134 && victim.kind <= 149)) ? 40 : (victim.dealer || victim.criminal) ? 30 : victim.gang ? 25 : victim.bum ? 5 : 10;
+      gainXp519(xp519 * amt);
+    }
     saveStats();
   };
   const railwaysRef = useRef<number[][][]>([]);
@@ -1157,7 +1242,9 @@ export const StreetBoard: React.FC = () => {
             [gasStations, 36], [whackDonalds, 38], [burgerQueens, 38], [tacoHells, 38],
             [dizzys, 38], [pizzaFaces, 38], [cfks, 38], [diners, 38], [gasEats, 38],
             [policeStations, 38], [prisons, 46], [hospitals, 50], [fireStations, 40],
-            [groceries, 84, 34, 27, 18.5], // v515 grocery: real content rect, not the 84m square that erased it [pharmacies, 40], [carLots, 50], [malls, 50], [motels, 38],
+            [groceries, 84, 34, 27, 18.5], // v515 grocery: real content rect, not the 84m square that erased it
+            [pharmacies, 40, 15, 13, 18.5], // v518 pharmacy: was trapped in the v515 comment, never cleared/swept; real content rect
+            [carLots, 50], [malls, 50], [motels, 38],
             [hotels, 38], [bars, 38], [clubs, 38], [airports, 84], [schools, 50],
             [colleges, 84], [stadiums, 50], [libraries, 50], [dollarStores, 36], [banks, 38],
             [casinos, 48], [churches, 44], [theaters, 48], [zoos, 68], [autoShops, 48],
@@ -1166,6 +1253,7 @@ export const StreetBoard: React.FC = () => {
             [arenas, 56], [soccers, 60], [militaryBases, 76],
           ];
           for (const g of groceries) { (g as any).rx515 = g.x; (g as any).ry515 = g.y; } // v515 real grocery spot, before any push/snap
+          for (const g of pharmacies) { (g as any).rx518 = g.x; (g as any).ry518 = g.y; } // v518 real pharmacy spot
           const clearAll = () => { for (const [l, sz, hw, hh, tg] of placed) clearOfStreets(l, sz, roads, hw, hh, tg); };
           await tick513(); clearAll(); await tick513(); // v513 // no building on top of another building: push placed sprites apart until lots don't overlap
           for (const list of [gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, schools, colleges, libraries, dollarStores, banks]) {
@@ -1253,7 +1341,7 @@ export const StreetBoard: React.FC = () => {
             }
             if (!moved) break;
           }
-          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,pharmacies,bars,clubs,hotels,motels,banks, casinos,dollarStores,malls,carLots,hospitals,prisons,schools,colleges,libraries]) // v515 groceries NOT grid-snapped: 48m snap shoved them into streets for (const g of l) { g.x = Math.round(g.x/48)*48; g.y = Math.round(g.y/48)*48; }
+          for (const l of [gasStations,whackDonalds,burgerQueens,tacoHells,dizzys,pizzaFaces,cfks,diners,gasEats,policeStations,fireStations,bars,clubs,hotels,motels,banks, casinos,dollarStores,malls,carLots,hospitals,prisons,schools,colleges,libraries]) // v515/v518 groceries+pharmacies NOT grid-snapped: 48m snap shoved them into streets for (const g of l) { g.x = Math.round(g.x/48)*48; g.y = Math.round(g.y/48)*48; }
           clearAll();
           }
           // guarantee: anything still on top of another building comes out
@@ -1345,13 +1433,55 @@ export const StreetBoard: React.FC = () => {
             }
             if (best515 && (best515.w >= 18.5 || best515.w > (curW?.d ?? 0))) { g.x = best515.x; g.y = best515.y; }
           }
+          // v518 PHARMACY RESCUE (same as grocery v515): a pharmacy
+          // the sweep would erase / pushed far off its real spot
+          // searches outward from the REAL spot for the closest
+          // clear position. Never shrunk, never erased if clear.
+          for (const g of pharmacies) {
+            const rx = (g as any).rx518 ?? g.x, ry = (g as any).ry518 ?? g.y;
+            const curW = worstFootprint(g, 40, roads, 15, 13);
+            if (curW && curW.d >= 18.5 && Math.hypot(g.x - rx, g.y - ry) <= 80) continue;
+            const segs518: number[][][] = [];
+            for (const line of roads) for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              if (rx < Math.min(x1, x2) - 220 || rx > Math.max(x1, x2) + 220) continue;
+              if (ry < Math.min(y1, y2) - 220 || ry > Math.max(y1, y2) + 220) continue;
+              segs518.push([line[i], line[i + 1]]);
+            }
+            const worstAt518 = (cx0: number, cy0: number) => {
+              let w = Infinity;
+              for (const [cx, cy] of footprintPts({ x: cx0, y: cy0, name: '' }, 40, 15, 13)) {
+                for (const seg of segs518) {
+                  const [x1, y1] = seg[0]; const [x2, y2] = seg[1];
+                  if (cx < Math.min(x1, x2) - 30 || cx > Math.max(x1, x2) + 30 || cy < Math.min(y1, y2) - 30 || cy > Math.max(y1, y2) + 30) continue;
+                  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;
+                  const tt = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / l2));
+                  const d = Math.hypot(cx - (x1 + dx * tt), cy - (y1 + dy * tt));
+                  if (d < w) { w = d; if (w < 18.5) return w; }
+                }
+              }
+              return w;
+            };
+            const cands518: Array<{ x: number; y: number; r: number }> = [];
+            for (let dx = -128; dx <= 128; dx += 4) for (let dy = -128; dy <= 128; dy += 4) cands518.push({ x: rx + dx, y: ry + dy, r: Math.hypot(dx, dy) });
+            cands518.sort((a, b) => a.r - b.r);
+            let best518: { x: number; y: number; w: number } | null = null;
+            for (const c of cands518) {
+              if (c.r > 128) continue;
+              if (entries.some((o) => o.g !== g && Math.hypot(o.g.x - c.x, o.g.y - c.y) < (o.size + 48) * 0.44)) continue;
+              const w = worstAt518(c.x, c.y);
+              if (w >= 18.5 && nearestRoadPt(c.x, c.y, railways).d >= 16) { best518 = { x: c.x, y: c.y, w }; break; }
+              if (c.r <= 80 && (!best518 || w > best518.w)) best518 = { x: c.x, y: c.y, w };
+            }
+            if (best518 && (best518.w >= 18.5 || best518.w > (curW?.d ?? 0))) { g.x = best518.x; g.y = best518.y; }
+          }
           for (const [l, sz, hw, hh] of placed) {
             for (let i=l.length-1;i>=0;i--) { const g=l[i];
               const worst = worstFootprint(g, sz, roads, hw, hh);
               // v515: a rescued grocery whose lot edge still grazes
               // the sidewalk (>=12m, building itself clear) stays --
               // erasing the whole grocery was the bug he flagged
-              const minD515 = l === groceries ? 12 : 18;
+              const minD515 = (l === groceries || l === pharmacies) ? 12 : 18; // v518 rescued pharmacy graze stays too
               if ((worst && worst.d < minD515) || nearestRoadPt(g.x, g.y, railways).d < 16) l.splice(i,1); } }
           roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; soccerRef.current = soccers; arenaRef.current = arenas; hockeyRef.current = hockeys; ballparkRef.current = ballparks; funParkRef.current = funParks; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; casinoRef.current = casinos; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; busStopRef.current = busStops; marinaRef.current = marinas; militaryRef.current = militaryBases; churchRef.current = churches; theaterRef.current = theaters; zooRef.current = zoos; autoRef.current = autoShops; postRef.current = postOffices; courtRef.current = courthouses; farmRef.current = farms; wareRef.current = warehouses; lightRef.current = lighthouses; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
@@ -1437,7 +1567,7 @@ export const StreetBoard: React.FC = () => {
         if (k === 'enter') inputRef.current.triangle = true; // Enter = Triangle (enter store / talk to clerk)
         if (k === 'escape' || k === 'p') inputRef.current.pauseKey = true; // Esc/P = pause menu (v277)
         
-        if (k === 'h') { const pl = playerRef.current; if (pl.hp < 100 && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < 100 && pl.food > 0) { pl.food--; pl.hp = Math.min(100, pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } } // H = use health pack / food
+        if (k === 'h') { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } } // H = use health pack / food
       };
       const keyUp = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.delete(k); syncKeys(); if (k === ' ') inputRef.current.xTouch = false;
         if (k === 'control' || k === 'j') inputRef.current.fireKey = false;
@@ -1735,7 +1865,7 @@ export const StreetBoard: React.FC = () => {
           const xNow495b = inputRef.current.xTouch;
           if (xNow495b && !(draw as any)._xWas495 && !drv495b) inputRef.current.jumpAt = performance.now();
           (draw as any)._xWas495 = xNow495b; }
-        if (bumTalkRef.current.open) { ix = 0; iy = 0; run = false; inputRef.current.r2 = false; inputRef.current.punchAt = 0; } // v517 talking: stand still, no punch
+        if (bumTalkRef.current.open || dealerTradeRef.current.open) { ix = 0; iy = 0; run = false; inputRef.current.r2 = false; inputRef.current.punchAt = 0; } // v517/v520 talking/trading: stand still, no punch
         // v495 GTA5 L1 weapon wheel on foot: hold L1, right stick
         // (or left stick / joystick) picks, release L1 to equip.
         // Q/E still cycle on keyboard.
@@ -1836,6 +1966,7 @@ export const StreetBoard: React.FC = () => {
               { sec: 'FOOD', icon: '✚', slot: -1, name: 'HEALTH PACK', right: 'x' + fmtN(pl.healthPacks) + '  ·  △ use +50', act: 'health' },
               { sec: 'FOOD', icon: '🍔', slot: -1, name: 'FOOD', right: 'x' + fmtN(pl.food) + '  ·  △ eat +25', act: 'food' },
               ...GROCERY_FOODS.filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
+              ...PHARMACY_ITEMS.filter((f) => ((pl as any).meds?.[f.key] || 0) > 0).map((f) => ({ sec: 'DRUGS', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN((pl as any).meds[f.key]) + '  ·  △ use · ' + foodFxText515(f), act: 'med:' + f.key })),
               { sec: 'MISC', icon: '💵', slot: -1, name: 'CASH', right: '$' + fmtN(pl.money), act: 'misc' },
               { sec: 'MISC', icon: '🛡', slot: -1, name: 'BODY ARMOR', right: Math.round(pl.armor) + ' / 100', act: 'misc' },
             ];
@@ -1867,8 +1998,8 @@ export const StreetBoard: React.FC = () => {
             // Square = GPS line to the closest one, R2/L2 zoom,
             // L1/R1 switch tabs. Other tabs keep left/right tabs.
             const l1Btn = padBtn(4), r1Btn = padBtn(5);
-            if (l1Btn && !pz.l1Was) { pz.tab = (pz.tab + 5) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
-            if (r1Btn && !pz.r1Was) { pz.tab = (pz.tab + 1) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } } // v510 landing on MAP = centered on YOU
+            if (l1Btn && !pz.l1Was) { pz.tab = (pz.tab + 6) % 7; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
+            if (r1Btn && !pz.r1Was) { pz.tab = (pz.tab + 1) % 7; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } } // v510 landing on MAP = centered on YOU
             pz.l1Was = l1Btn; pz.r1Was = r1Btn;
             if (pz.tab === 1) {
               const lgCols506 = (w - 36) > 330 ? 3 : 2;
@@ -1897,30 +2028,36 @@ export const StreetBoard: React.FC = () => {
                 pz.mapPanY = Math.max(-2600, Math.min(2600, pz.mapPanY - rsy510 * panSpeed510 * dt510));
               }
             } else {
-              if (left && !pz.leftWas) { pz.tab = (pz.tab + 5) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
-              if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
+              if (left && !pz.leftWas) { pz.tab = (pz.tab + 6) % 7; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
+              if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 7; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
               if (up && !pz.upWas && rowCount > 0) pz.sel = (pz.sel + rowCount - 1) % rowCount;
               if (down && !pz.downWas && rowCount > 0) pz.sel = (pz.sel + 1) % rowCount;
             }
             const useHealth = () => {
-              if (pl.hp >= 100) pz.msg = 'LIFE FULL';
-              else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); pz.msg = 'HEALTH +50 · LIFE ' + Math.round(pl.hp); }
+              if (pl.hp >= maxHp519(pl)) pz.msg = 'LIFE FULL';
+              else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); pz.msg = 'HEALTH +50 · LIFE ' + Math.round(pl.hp); }
               else pz.msg = 'NO HEALTH PACKS';
             };
             const useFood = (act?: string) => {
+              if (act && act.startsWith('med:')) { // v518 pharmacy medicine, usable at full life for its effect
+                const f = PHARMACY_ITEMS.find((x) => x.key === act.slice(4));
+                if (f && ((pl as any).meds?.[f.key] || 0) > 0) { (pl as any).meds[f.key]--; const fx = eatGroceryFood515(f as any); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
+                else pz.msg = 'NO ' + (f ? f.name : 'MEDICINE');
+                return;
+              }
               if (act && act.startsWith('gfood:')) { // v515 grocery food eats even at full life -- the effect is the point
                 const f = GROCERY_FOODS.find((x) => x.key === act.slice(6));
                 if (f && (pl.foods[f.key] || 0) > 0) { pl.foods[f.key]--; const fx = eatGroceryFood515(f); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
                 else pz.msg = 'NO ' + (f ? f.name : 'FOOD');
                 return;
               }
-              if (pl.hp >= 100) { pz.msg = 'LIFE FULL'; return; }
-              if (pl.food > 0) { pl.food--; pl.hp = Math.min(100, pl.hp + 25); pz.msg = 'FOOD +25 · LIFE ' + Math.round(pl.hp); }
+              if (pl.hp >= maxHp519(pl)) { pz.msg = 'LIFE FULL'; return; }
+              if (pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); pz.msg = 'FOOD +25 · LIFE ' + Math.round(pl.hp); }
               else pz.msg = 'NO FOOD';
             };
             if (sq && !pz.sqWas && pz.tab === 0) {
               const row = invRows[pz.sel];
-              if (row?.act === 'food' || row?.act?.startsWith('gfood:')) useFood(row.act);
+              if (row?.act === 'food' || row?.act?.startsWith('gfood:') || row?.act?.startsWith('med:')) useFood(row.act);
               else if (row?.act === 'health') useHealth();
             }
             const xBtn506 = padBtn(0), sqBtn506 = padBtn(2);
@@ -1994,8 +2131,8 @@ export const StreetBoard: React.FC = () => {
             pz.rects = [{ x: px + pw - 52, y: py + 8, w: 44, h: 44, close: true }];
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif';
             ctx.fillText('✕', px + pw - 30, py + 30);
-            const tabs = ['INVENTORY', 'MAP', 'ACHIEVEMENT', 'ONLINE', 'FRIENDS', 'CONTROLS']; // v510 own CONTROLS tab (his order)
-            const tabW = (pw - 24) / 6, tabY = py + 56;
+            const tabs = ['INVENTORY', 'MAP', 'ACHIEVEMENT', 'ONLINE', 'FRIENDS', 'CONTROLS', 'CHARACTER']; // v519 CHARACTER tab: hero + attributes
+            const tabW = (pw - 24) / 7, tabY = py + 56;
             tabs.forEach((t, i) => {
               const tx = px + 12 + i * tabW;
               pz.rects.push({ x: tx, y: tabY, w: tabW - 4, h: 42, tab: i });
@@ -2013,8 +2150,8 @@ export const StreetBoard: React.FC = () => {
             if (pz.tab === 0) {
               // INVENTORY: separate GUNS / FOOD / MISC lists, real counts
               ctx.textAlign = 'left'; ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = '#37d353';
-              ctx.fillText('LIFE ' + Math.round(pl.hp) + '/100', cx0, cy0 + 8);
-              bar(cx0 + 118, cy0 + 1, cw - 118, pl.hp / 100, pl.hp > 50 ? '#37d353' : pl.hp > 25 ? '#ffd23c' : '#ff4030');
+              ctx.fillText('LIFE ' + Math.round(pl.hp) + '/' + maxHp519(pl), cx0, cy0 + 8);
+              bar(cx0 + 128, cy0 + 1, cw - 128, pl.hp / maxHp519(pl), pl.hp / maxHp519(pl) > 0.5 ? '#37d353' : pl.hp / maxHp519(pl) > 0.25 ? '#ffd23c' : '#ff4030');
               const listTop = cy0 + 26, listBot = py + ph - 96, listH = listBot - listTop;
               type InvItem = { header?: string; rowIdx?: number; y: number; h: number };
               const items: InvItem[] = [];
@@ -2372,6 +2509,52 @@ export const StreetBoard: React.FC = () => {
               const lines = ['Friends come with online play,', 'which is not connected yet.', '', 'Your friends list will live here —', 'empty until you add real people.'];
               lines.forEach((ln, i) => ctx.fillText(ln, px + pw / 2, cy0 + 208 + i * 28));
               ctx.restore();
+            } else if (pz.tab === 6) {
+              // v519 CHARACTER: hero picture/name, LIFE/ARMOR/
+              // cash, 5 attributes base -> boosted + timer.
+              const now519 = performance.now();
+              pl.hp = Math.min(pl.hp, maxHp519(pl, now519)); pl.stamina = Math.min(pl.stamina ?? 100, maxStam519(pl, now519));
+              const wide519 = cw > 560;
+              const picW519 = wide519 ? Math.min(300, cw * 0.34) : cw;
+              const picH519 = wide519 ? Math.min(430, ph - cy0 - 120) : 190;
+              rr(cx0, cy0, picW519, picH519, 14); ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
+              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
+              const heroImg519 = images.get('hero-down-0') ?? images.get('hero-hush');
+              if (heroImg519 && heroImg519.complete) { const sz519 = Math.min(picW519 - 30, picH519 - 76); ctx.imageSmoothingEnabled = false; ctx.drawImage(heroImg519, cx0 + picW519 / 2 - sz519 / 2, cy0 + 12, sz519, sz519); ctx.imageSmoothingEnabled = true; }
+              ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 26px sans-serif';
+              ctx.fillText('HUSH', cx0 + picW519 / 2, cy0 + picH519 - 34);
+              ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = 'bold 13px sans-serif';
+              ctx.fillText('STREET LEGEND · LEVEL ' + lvl519(pl), cx0 + picW519 / 2, cy0 + picH519 - 14);
+              const rx519 = wide519 ? cx0 + picW519 + 22 : cx0;
+              const rw519 = wide519 ? cw - picW519 - 22 : cw;
+              let ry519 = wide519 ? cy0 + 6 : cy0 + picH519 + 18;
+              const stat519 = (label: string, txt: string, frac: number, color: string) => {
+                ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 15px sans-serif';
+                ctx.fillText(label, rx519, ry519); ctx.textAlign = 'right'; ctx.fillText(txt, rx519 + rw519, ry519);
+                bar(rx519, ry519 + 10, rw519, Math.max(0, Math.min(1, frac)), color); ry519 += 42;
+              };
+              stat519('⭐ LEVEL ' + lvl519(pl) + ' · XP', (pl.xp || 0) + ' / ' + xpNeed519(pl) + ' XP', (pl.xp || 0) / xpNeed519(pl), '#c084fc');
+              stat519('❤️ LIFE', Math.round(pl.hp) + ' / ' + maxHp519(pl, now519), pl.hp / maxHp519(pl, now519), '#37d353');
+              stat519('🛡️ ARMOR', Math.round(pl.armor) + ' / 100', pl.armor / 100, '#38bdf8');
+              stat519('⚡ ENERGY', Math.round(pl.stamina ?? 100) + ' / ' + maxStam519(pl, now519), (pl.stamina ?? 100) / maxStam519(pl, now519), '#ffd23c');
+              ctx.textAlign = 'left'; ctx.fillStyle = '#37d353'; ctx.font = 'bold 20px sans-serif';
+              ctx.fillText('💵 CASH  $' + fmtN(pl.money), rx519, ry519 + 4); ry519 += 38;
+              ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 17px sans-serif'; ctx.fillText('ATTRIBUTES', rx519, ry519); ry519 += 14;
+              const rowH519 = Math.max(46, Math.min(72, (py + ph - 84 - ry519) / 5));
+              for (const a519 of attrs519(pl, now519)) {
+                const boosted519 = a519.val > a519.base;
+                rr(rx519, ry519, rw519, rowH519 - 6, 10);
+                ctx.fillStyle = boosted519 ? 'rgba(255,210,60,0.20)' : 'rgba(255,255,255,0.07)'; ctx.fill();
+                ctx.strokeStyle = boosted519 ? '#ffd23c' : 'rgba(255,255,255,0.18)'; ctx.lineWidth = boosted519 ? 2 : 1.2; ctx.stroke();
+                ctx.textAlign = 'left'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 17px sans-serif';
+                ctx.fillText(a519.icon + ' ' + a519.name, rx519 + 14, ry519 + rowH519 / 2 - 10);
+                ctx.fillStyle = 'rgba(255,255,255,0.72)'; ctx.font = '12.5px sans-serif';
+                ctx.fillText(a519.desc, rx519 + 14, ry519 + rowH519 / 2 + 13);
+                ctx.textAlign = 'right'; ctx.fillStyle = boosted519 ? '#ffd23c' : '#ffffff'; ctx.font = 'bold 24px sans-serif';
+                ctx.fillText(boosted519 ? a519.base + ' → ' + a519.val : '' + a519.val, rx519 + rw519 - 14, ry519 + rowH519 / 2 - 8);
+                if (boosted519) { ctx.font = 'bold 13px sans-serif'; ctx.fillText(Math.ceil((a519.until - now519) / 1000) + 's left', rx519 + rw519 - 14, ry519 + rowH519 / 2 + 15); }
+                ry519 += rowH519;
+              }
             } else {
               // v510 CONTROLS TAB (his order): full controller
               // diagram in the pause menu, controls off the game
@@ -2551,12 +2734,22 @@ export const StreetBoard: React.FC = () => {
           if (hubRef.current) hubRef.current.style.display = 'none';
           if (promptRef.current) promptRef.current.style.display = 'none';
           const isGrocery = ind.type === 'grocery';
+          const isPharmacy = ind.type === 'pharmacy'; // v518 next interior, distinct drugstore
+          const isLong = isGrocery || isPharmacy;
           // v514: grocery is LONG like a real grocery store --
           // wide front, long aisles running deep, camera follows.
-          // Other interiors keep the old room until their turn.
-          const RW = isGrocery ? 30 : 16, RH = isGrocery ? 16 : 12; // room size in tiles
+          // v518 pharmacy long-ish drugstore, camera follows too.
+          const RW = isGrocery ? 30 : isPharmacy ? 24 : 16, RH = isGrocery ? 16 : isPharmacy ? 14 : 12; // room size in tiles
           const doorX = RW / 2;
-          const solids: Array<[number, number, number, number]> = isGrocery ? [
+          const solids: Array<[number, number, number, number]> = isPharmacy ? [
+            [7.2, 3.05, 9.6, 1.05], // prescription counter, back center (pharmacist behind)
+            [1.0, 1.95, 3.4, 0.95], [19.6, 1.95, 3.4, 0.95], // medicine bottle shelves behind counter line
+            [4.2, 4.8, 1.0, 5.2], [7.7, 4.8, 1.0, 5.2], [15.3, 4.8, 1.0, 5.2], [18.8, 4.8, 1.0, 5.2], // medicine/vitamin/first-aid/beauty aisles
+            [0.95, 4.6, 0.85, 5.2], // beauty / personal care wall, left
+            [22.2, 4.5, 1.15, 5.6], // cooler drinks wall, right
+            [1.6, 11.65, 3.1, 0.85], [5.7, 11.65, 3.1, 0.85], [14.2, 11.65, 3.1, 0.85], [18.3, 11.65, 3.1, 0.85], // checkout front, door gap center
+            [1.1, 9.9, 2.2, 0.7], [20.7, 9.9, 2.2, 0.7], // waiting chairs
+          ] : isGrocery ? [
             [10.2, 3.05, 9.6, 1.05], // deli / bakery counter, back center (clerk behind)
             [1.0, 4.7, 2.7, 1.05], [1.0, 6.25, 2.7, 1.05], [1.0, 7.8, 2.7, 1.05], [1.0, 9.35, 2.7, 1.05], // produce bins, left wall
             [5.2, 4.8, 1.0, 7.2], [8.7, 4.8, 1.0, 7.2], [20.3, 4.8, 1.0, 7.2], [23.8, 4.8, 1.0, 7.2], // LONG aisle gondolas running deep
@@ -2592,9 +2785,9 @@ export const StreetBoard: React.FC = () => {
           const plS = playerRef.current;
           const shopSay = (m: string) => { ind.shopMsg = m; ind.shopMsgUntil = now + 2600; };
           const useHealthFood = () => {
-            if (plS.hp >= 100) { shopSay('LIFE FULL'); return; }
-            if (plS.healthPacks > 0) { plS.healthPacks--; plS.hp = Math.min(100, plS.hp + 50); shopSay('HEALTH +50 · LIFE ' + Math.round(plS.hp)); }
-            else if (plS.food > 0) { plS.food--; plS.hp = Math.min(100, plS.hp + 25); shopSay('FOOD +25 · LIFE ' + Math.round(plS.hp)); }
+            if (plS.hp >= maxHp519(plS)) { shopSay('LIFE FULL'); return; }
+            if (plS.healthPacks > 0) { plS.healthPacks--; plS.hp = Math.min(maxHp519(plS), plS.hp + 50); shopSay('HEALTH +50 · LIFE ' + Math.round(plS.hp)); }
+            else if (plS.food > 0) { plS.food--; plS.hp = Math.min(maxHp519(plS), plS.hp + 25); shopSay('FOOD +25 · LIFE ' + Math.round(plS.hp)); }
             else shopSay('NO HEALTH OR FOOD');
           };
           const gunItem = (slot: number, name: string, desc: string, buy: number, refill: number, sell: number, has: () => boolean, ammo: () => string, grant: () => void, take: () => void, canBuyFn?: () => boolean) => ({
@@ -2673,7 +2866,13 @@ export const StreetBoard: React.FC = () => {
             owned: () => 'x' + fmtN(plS.foods[f.key] || 0), canBuy: () => true, canSell: () => (plS.foods[f.key] || 0) > 0,
             doBuy: () => { plS.foods[f.key] = (plS.foods[f.key] || 0) + 1; }, doSell: () => { plS.foods[f.key]--; },
           }));
-          const shopItems: any[] = ind.type === 'grocery' ? groceryItems : ind.type === 'gas' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD') : shopItemsAll;
+          const pharmacyItems: any[] = PHARMACY_ITEMS.map((f, i) => ({
+            slot: -30 - i, name: f.name, cat: f.cat, desc: f.desc518, icon: f.icon, heal: f.heal, key: f.key, food515: f,
+            buy: () => f.price, sell: () => Math.round(f.price * 0.85), // v520 pharmacy buys 15% less than regular (no cheat loop)
+            owned: () => 'x' + fmtN((plS as any).meds?.[f.key] || 0), canBuy: () => true, canSell: () => ((plS as any).meds?.[f.key] || 0) > 0,
+            doBuy: () => { (plS as any).meds = (plS as any).meds || {}; (plS as any).meds[f.key] = ((plS as any).meds[f.key] || 0) + 1; }, doSell: () => { (plS as any).meds[f.key]--; },
+          }));
+          const shopItems: any[] = ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'gas' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD') : shopItemsAll; // v518 pharmacy sells medicine only, no guns
           // hide the DOM pills that would cover the window (stats
           // are in the window); joystick + PS diamond stay for touch
           if (ind.shopHudHidden !== ind.shopOpen) {
@@ -2682,15 +2881,18 @@ export const StreetBoard: React.FC = () => {
           }
           // keep life/armor/money pill fresh indoors too
           if (lifeBarRef.current) {
-            const hpI = Math.max(0, Math.round(plS.hp));
-            lifeBarRef.current.style.width = hpI + '%';
-            lifeBarRef.current.style.background = hpI > 50 ? '#37d353' : hpI > 25 ? '#ffd23c' : '#ff3b30';
-            if (lifeTextRef.current) lifeTextRef.current.textContent = 'LIFE ' + hpI + '/100 · $' + fmtN(plS.money);
+            plS.hp = Math.min(plS.hp, maxHp519(plS)); plS.stamina = Math.min(plS.stamina ?? 100, maxStam519(plS));
+            const hpI = Math.max(0, Math.round(plS.hp)); const maxI519 = maxHp519(plS);
+            lifeBarRef.current.style.width = Math.round(hpI / maxI519 * 100) + '%';
+            lifeBarRef.current.style.background = hpI / maxI519 > 0.5 ? '#37d353' : hpI / maxI519 > 0.25 ? '#ffd23c' : '#ff3b30';
+            if (lifeTextRef.current) lifeTextRef.current.textContent = 'LV ' + lvl519(plS) + ' · LIFE ' + hpI + '/' + maxI519 + ' · $' + fmtN(plS.money);
+            if (stamBarRef.current) stamBarRef.current.style.width = Math.round((plS.stamina ?? 100) / maxStam519(plS) * 100) + '%';
+            if (stamTextRef.current) stamTextRef.current.textContent = 'ENERGY ' + Math.round(plS.stamina ?? 100) + '/' + maxStam519(plS) + (plS.exhausted ? ' · EXHAUSTED' : '');
             if (armorBarRef.current) armorBarRef.current.style.width = Math.max(0, Math.round(plS.armor)) + '%';
             if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(plS.armor) + '/100' + (plS.healthPacks || plS.food ? ' · ✚x' + fmtN(plS.healthPacks) + ' 🍔x' + fmtN(plS.food) : '');
           }
-          if (fxHudRef.current) { const nowFx = performance.now(); const invS = Math.ceil((plS.invUntil - nowFx) / 1000); const spdS = Math.ceil((plS.speedUntil - nowFx) / 1000); const fxTxt = [invS > 0 ? '🛡 INVINCIBLE ' + invS + 's' : '', spdS > 0 ? '⚡ SPEED +' + Math.round((plS.speedMul - 1) * 100) + '% ' + spdS + 's' : ''].filter(Boolean).join('  ·  '); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; }
-          const nearCounter = isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery: deli counter OR checkout row
+          if (fxHudRef.current) { const fxTxt = fxPills519(plS, performance.now()); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(plS, performance.now());
+          const nearCounter = isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
           const triEdge = crossNow && !ind.crossWas;
           // v514: real Circle closes, real Square eats/uses
           // (was reading internal R2/L2, and indoor clears R2 --
@@ -2701,9 +2903,10 @@ export const StreetBoard: React.FC = () => {
           const sqEdge = sqNow514 && !ind.shopSquareWas;
           ind.shopCircleWas = circNow514;
           ind.shopSquareWas = sqNow514;
+          ind.shopXWas = pads.some((pad) => pad?.buttons[0]?.pressed);
           if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
-            shopSay(ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
+            shopSay(ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
           } else if (ind.shopOpen) {
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             if (up && !ind.shopUpWas) ind.shopSel = (ind.shopSel + shopItems.length - 1) % shopItems.length;
@@ -2712,12 +2915,19 @@ export const StreetBoard: React.FC = () => {
             if (right && !ind.shopRightWas) ind.shopTab = 1;
             ind.shopUpWas = up; ind.shopDownWas = down; ind.shopLeftWas = left; ind.shopRightWas = right;
             const it = shopItems[ind.shopSel];
-            if (sqEdge && ind.type === 'grocery') { // v515 eats at full life too, effect applies
-              if ((plS.foods[it.key] || 0) > 0) { plS.foods[it.key]--; const fx = eatGroceryFood515(it.food515); shopSay('ATE ' + it.name + ' +' + it.heal + ' · ' + fx + ' · LIFE ' + Math.round(plS.hp)); }
+            if (sqEdge && (ind.type === 'grocery' || ind.type === 'pharmacy')) { // v515/v518 eats/uses at full life too, effect applies
+              const bag518 = ind.type === 'pharmacy' ? ((plS as any).meds = (plS as any).meds || {}) : plS.foods;
+              if ((bag518[it.key] || 0) > 0) { bag518[it.key]--; const fx = eatGroceryFood515(it.food515); shopSay((ind.type === 'pharmacy' ? 'USED ' : 'ATE ') + it.name + ' +' + it.heal + ' · ' + fx + ' · LIFE ' + Math.round(plS.hp)); }
               else shopSay('NO ' + it.name + ' — BUY IT FIRST');
             }
             else if (sqEdge) useHealthFood();
             else if (circEdge) { ind.shopOpen = false; ind.shopRects = []; }
+            else if (ind.type === 'pharmacy' && ind.shopTab === 0 && ((pads.some((pad) => pad?.buttons[0]?.pressed) && !ind.shopXWas) || ind.buy10Tap)) { // v518 buy 10 oz like Street Legends (sell stays 1)
+              ind.buy10Tap = false;
+              const total10 = it.buy() * 10;
+              if (plS.money < total10) shopSay('NEED $' + fmtN(total10) + ' FOR 10 OZ — $' + fmtN(plS.money));
+              else { plS.money -= total10; for (let q10 = 0; q10 < 10; q10++) it.doBuy(); bumpStat('purchases', 10); shopSay('BOUGHT 10 OZ ' + it.name + '  -$' + fmtN(total10) + '  ·  $' + fmtN(plS.money) + ' left'); }
+            }
             else if (triEdge) {
               if (ind.shopTab === 0) {
                 if (!it.canBuy()) shopSay(it.slot === 0 ? 'ONE MELEE ONLY — ' + (wpS.melee ? wpS.melee.toUpperCase() + ' KEPT' : it.name) : it.name + ' FULL');
@@ -2742,8 +2952,8 @@ export const StreetBoard: React.FC = () => {
           // v515 corner health pickup: walk over it = +50 life
           // (same as a health item), respawns after 60 seconds.
           // Full life = it stays there, not wasted.
-          if (isGrocery && ind.cornerHealth && now >= ind.healthRespawnAt && Math.hypot(ind.x - 2.1, ind.y - 3.7) < 0.95 && plS.hp < 100) {
-            plS.hp = Math.min(100, plS.hp + 50);
+          if (isGrocery && ind.cornerHealth && now >= ind.healthRespawnAt && Math.hypot(ind.x - 2.1, ind.y - 3.7) < 0.95 && plS.hp < maxHp519(plS)) {
+            plS.hp = Math.min(maxHp519(plS), plS.hp + 50);
             ind.healthRespawnAt = now + 60000;
             shopSay('✚ HEALTH +50 · LIFE ' + Math.round(plS.hp));
           }
@@ -2759,7 +2969,7 @@ export const StreetBoard: React.FC = () => {
             return;
           }
           // customer browsing the aisles (loop of waypoints)
-          const custWps: Array<[number, number]> = isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
+          const custWps: Array<[number, number]> = isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
           let custAngle = -Math.PI / 2, custMoving = false;
           if (now > ind.custWait) {
             const [tx, ty] = custWps[ind.custWp % custWps.length];
@@ -2774,8 +2984,8 @@ export const StreetBoard: React.FC = () => {
           }
           // v514 second grocery customer at the dairy wall / checkout
           let cust2Angle = Math.PI, cust2Moving = false;
-          if (isGrocery && now > ind.cust2Wait) {
-            const wps2: Array<[number, number]> = [[26.7, 5.4], [26.7, 11.6], [22.55, 11.6], [22.55, 5.4]];
+          if (isLong && now > ind.cust2Wait) {
+            const wps2: Array<[number, number]> = isPharmacy ? [[21.2, 5.4], [21.2, 9.6], [17.55, 9.6], [17.55, 5.4]] : [[26.7, 5.4], [26.7, 11.6], [22.55, 11.6], [22.55, 5.4]];
             const [tx2, ty2] = wps2[ind.cust2Wp % wps2.length];
             const dx2 = tx2 - ind.cust2X, dy2 = ty2 - ind.cust2Y, dd2 = Math.hypot(dx2, dy2);
             if (dd2 < 0.12) { ind.cust2Wp++; ind.cust2Wait = now + 1700; }
@@ -2783,8 +2993,8 @@ export const StreetBoard: React.FC = () => {
           }
           // v514 third grocery shopper, center aisles, basket
           let cust3Angle = -Math.PI / 2, cust3Moving = false;
-          if (isGrocery && now > ind.cust3Wait) {
-            const wps3: Array<[number, number]> = [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
+          if (isLong && now > ind.cust3Wait) {
+            const wps3: Array<[number, number]> = isPharmacy ? [[9.7, 9.6], [14.05, 9.6], [14.05, 5.4], [9.7, 5.4]] : [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
             const [tx3, ty3] = wps3[ind.cust3Wp % wps3.length];
             const dx3 = tx3 - ind.cust3X, dy3 = ty3 - ind.cust3Y, dd3 = Math.hypot(dx3, dy3);
             if (dd3 < 0.12) { ind.cust3Wp++; ind.cust3Wait = now + 2100; } // stops at the shelf, picks things up
@@ -2795,13 +3005,13 @@ export const StreetBoard: React.FC = () => {
           // ---------- draw the room (FF III/IV interior) ----------
           // grocery: camera FOLLOWS him through the long store;
           // other rooms still fit whole on screen
-          const T = isGrocery ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4));
-          const camX = isGrocery ? Math.max(0, Math.min(RW - w / T, ind.x - w / T / 2)) : 0;
-          const camY = isGrocery ? Math.max(0, Math.min(RH - h / T, ind.y - h / T / 2)) : 0;
-          const ox = isGrocery ? -camX * T : (w - RW * T) / 2;
-          const oy = isGrocery ? -camY * T : Math.max(92, Math.min((h - RH * T) / 2 - T * 0.7, h * 0.145));
+          const T = isLong ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4));
+          const camX = isLong ? Math.max(0, Math.min(RW - w / T, ind.x - w / T / 2)) : 0;
+          const camY = isLong ? Math.max(0, Math.min(RH - h / T, ind.y - h / T / 2)) : 0;
+          const ox = isLong ? -camX * T : (w - RW * T) / 2;
+          const oy = isLong ? -camY * T : Math.max(92, Math.min((h - RH * T) / 2 - T * 0.7, h * 0.145));
           const X = (tx: number) => ox + tx * T, Y = (ty: number) => oy + ty * T;
-          const cX = isGrocery ? 10.2 : 4.6, cW = isGrocery ? 9.6 : 6.8; // counter x/width
+          const cX = isGrocery ? 10.2 : isPharmacy ? 7.2 : 4.6, cW = isLong ? 9.6 : 6.8; // counter x/width
           const palettes: Record<string, { wall: string; wall2: string; floorA: string; floorB: string; shelf: string; goods: string[]; sign: string }> = {
             grocery: { wall: '#e8dcc0', wall2: '#cbb98e', floorA: '#e6ddc8', floorB: '#7fae8e', shelf: '#7a4e24', goods: ['#d94f30', '#f2b134', '#58a05c', '#3e7cb1', '#e8e3d5', '#c94f7c', '#7ac74f', '#f2762e'], sign: '#2e6b34' },
             pharmacy: { wall: '#dcebe8', wall2: '#a9c8c2', floorA: '#eef2ee', floorB: '#8fc1bb', shelf: '#e8ecec', goods: ['#ffffff', '#3e9db1', '#d94f30', '#7ac7c4', '#f2d16b', '#b8d8e8'], sign: '#1d7a6f' },
@@ -2838,7 +3048,7 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = pal.wall2; ctx.fillRect(X(0), Y(0), 0.55 * T, RH * T); ctx.fillRect(X(RW - 0.55), Y(0), 0.55 * T, RH * T);
           ctx.fillStyle = '#6e4f2a'; ctx.fillRect(X(0), Y(0), 0.14 * T, RH * T); ctx.fillRect(X(RW - 0.14), Y(0), 0.14 * T, RH * T);
           // windows on the north wall with daylight
-          for (const wx of (isGrocery ? [2.1, 7.6, 20.9, 26.4] : [2.1, 12.7])) {
+          for (const wx of (isGrocery ? [2.1, 7.6, 20.9, 26.4] : isPharmacy ? [2.1, 19.9] : [2.1, 12.7])) {
             ctx.fillStyle = '#bfe3f2'; ctx.fillRect(X(wx), Y(0.32), 1.5 * T, 1.0 * T);
             ctx.fillStyle = '#eaf7ff'; ctx.fillRect(X(wx), Y(0.32), 1.5 * T, 0.34 * T);
             ctx.strokeStyle = '#6e4f2a'; ctx.lineWidth = Math.max(2, T * 0.09);
@@ -2896,6 +3106,7 @@ export const StreetBoard: React.FC = () => {
           };
           // back fridges / back shelves (behind keeper line)
           if (isGrocery) { drawShelf(1.0, 1.95, 3.4, 0.95, 11, true); drawShelf(25.6, 1.95, 3.4, 0.95, 23, true); }
+          else if (isPharmacy) { drawShelf(1.0, 1.95, 3.4, 0.95, 11, false); drawShelf(19.6, 1.95, 3.4, 0.95, 23, false); }
           else { drawShelf(1.0, 1.95, 2.7, 0.95, 11, false); drawShelf(12.3, 1.95, 2.7, 0.95, 23, false); }
           // shopkeeper behind the counter (business sheet, facing down)
           const keeperSheet = images.get(ind.seed % 2 ? 'business2-sheet' : 'business1-sheet');
@@ -2999,6 +3210,68 @@ export const StreetBoard: React.FC = () => {
             }
             // shopping carts by the door
             for(const cx3 of [12.3,16.9]){ctx.strokeStyle='#9aa2ac';ctx.lineWidth=Math.max(2,T*0.06);ctx.strokeRect(X(cx3),Y(12.35),0.85*T,0.55*T);for(let i=1;i<4;i++){ctx.beginPath();ctx.moveTo(X(cx3+i*0.21),Y(12.35));ctx.lineTo(X(cx3+i*0.21),Y(12.9));ctx.stroke();}ctx.fillStyle='#333';ctx.beginPath();ctx.arc(X(cx3+0.15),Y(13.0),T*0.07,0,Math.PI*2);ctx.arc(X(cx3+0.7),Y(13.0),T*0.07,0,Math.PI*2);ctx.fill();}
+          } else if (isPharmacy) {
+            // v518 PHARMACY ONLY: prescription counter back with
+            // pharmacist, medicine/vitamin/first-aid/beauty aisles,
+            // beauty wall left, cooler drinks right, checkout front,
+            // waiting chairs. Generic section signs, no store name.
+            const sectionSign=(cx:number,cy:number,txt:string,bg:string)=>{ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(X(cx-1.05),Y(cy-0.24),2.1*T,0.48*T,0.12*T);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(9,T*0.30)}px sans-serif`;ctx.textAlign='center';ctx.fillText(txt,X(cx),Y(cy)+1);};
+            // prescription counter: white/teal front, glass, pill bottles
+            ctx.fillStyle='#eef6f5';ctx.fillRect(X(cX),Y(3.05),cW*T,1.05*T);
+            ctx.fillStyle='#12a594';ctx.fillRect(X(cX),Y(3.05),cW*T,0.22*T);
+            ctx.fillStyle='rgba(190,230,245,0.5)';ctx.fillRect(X(cX+0.25),Y(3.42),(cW-0.5)*T,0.55*T);
+            for(let i=0;i<14;i++){const bx=cX+0.55+i*0.64;ctx.fillStyle=['#f2762e','#ffffff','#3e9db1','#f2d16b'][i%4];ctx.fillRect(X(bx),Y(3.55),0.30*T,0.36*T);ctx.fillStyle='#ffffff';ctx.fillRect(X(bx+0.05),Y(3.47),0.20*T,0.10*T);ctx.fillStyle='rgba(255,255,255,0.8)';ctx.fillRect(X(bx),Y(3.66),0.30*T,0.10*T);}
+            ctx.strokeStyle='#7ab8b0';ctx.lineWidth=2;ctx.strokeRect(X(cX+0.25),Y(3.42),(cW-0.5)*T,0.55*T);ctx.strokeRect(X(cX),Y(3.05),cW*T,1.05*T);
+            sectionSign(doorX-3.4,2.72,'PRESCRIPTION','#0d7a6f');
+            // green cross over the counter + pharmacist badge
+            ctx.fillStyle='#12b76a';ctx.fillRect(X(doorX-1.34),Y(1.62),0.28*T,0.84*T);ctx.fillRect(X(doorX-1.62),Y(1.90),0.84*T,0.28*T);
+            ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.strokeRect(X(doorX-1.34),Y(1.62),0.28*T,0.84*T);
+            ctx.fillStyle='#e01b1b';ctx.fillRect(X(doorX+0.28),Y(2.42),0.10*T,0.30*T);ctx.fillRect(X(doorX+0.18),Y(2.52),0.30*T,0.10*T);
+            // aisles: white gondolas, medicine boxes, section signs
+            const aisleNames:[number,string,string][]=[[4.2,'GRASS','#2e6b34'],[7.7,'PILLS','#0d7a6f'],[15.3,'ROCK CANDY','#c94f7c'],[18.8,'FLAKE','#3e7cb1']];
+            for(const [ax,nm,bg] of aisleNames){
+              ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(ax+0.06),Y(9.93),1.0*T,0.16*T);
+              ctx.fillStyle='#e8ecec';ctx.fillRect(X(ax),Y(4.8),1.0*T,5.2*T);
+              ctx.fillStyle='#12a594';ctx.fillRect(X(ax),Y(4.8),1.0*T,0.24*T);
+              for(let r3=0;r3<9;r3++){ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(X(ax+0.05),Y(5.42+r3*0.5),0.9*T,0.05*T);
+                for(let i=0;i<2;i++){ctx.fillStyle=pal.goods[Math.floor(rnd(ax*10+r3*7+i*3)*pal.goods.length)];ctx.fillRect(X(ax+0.12+i*0.42),Y(5.15+r3*0.5),0.32*T,0.27*T);ctx.fillStyle='#e01b1b';ctx.fillRect(X(ax+0.24+i*0.42),Y(5.20+r3*0.5),0.08*T,0.16*T);ctx.fillRect(X(ax+0.19+i*0.42),Y(5.25+r3*0.5),0.18*T,0.06*T);}}
+              ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(ax),Y(4.8),1.0*T,5.2*T);
+              sectionSign(ax+0.5,4.42,nm,bg);}
+            // beauty / personal care wall (left): pink shelves, bottles
+            ctx.fillStyle='#f6e3ec';ctx.fillRect(X(0.95),Y(4.6),0.85*T,5.2*T);
+            for(let r3=0;r3<9;r3++){ctx.fillStyle='rgba(0,0,0,0.22)';ctx.fillRect(X(1.0),Y(5.15+r3*0.55),0.75*T,0.05*T);
+              for(let i=0;i<2;i++){ctx.fillStyle=['#c94f7c','#f2a8c8','#7a4e9e','#ffffff'][(i+r3)%4];ctx.fillRect(X(1.08+i*0.36),Y(4.82+r3*0.55),0.24*T,0.32*T);ctx.fillStyle='#333';ctx.fillRect(X(1.15+i*0.36),Y(4.74+r3*0.55),0.10*T,0.09*T);}}
+            ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(0.95),Y(4.6),0.85*T,5.2*T);
+            sectionSign(1.38,4.22,'BEAUTY','#c94f7c');
+            // cooler drinks wall (right): glass doors, cans/bottles
+            ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(22.25),Y(10.03),1.15*T,0.16*T);
+            ctx.fillStyle='#d7e6ea';ctx.fillRect(X(22.2),Y(4.5),1.15*T,5.6*T);
+            for(let d3=0;d3<4;d3++){const dy=4.62+d3*1.34;
+              ctx.fillStyle='#bfe0ee';ctx.fillRect(X(22.3),Y(dy),0.95*T,1.22*T);
+              for(let r3=0;r3<3;r3++)for(let i=0;i<3;i++){ctx.fillStyle=['#d92b20','#2e6b34','#f2762e','#3e7cb1'][(i+r3+d3)%4];ctx.fillRect(X(22.4+i*0.28),Y(dy+0.14+r3*0.36),0.20*T,0.28*T);ctx.fillStyle='rgba(255,255,255,0.6)';ctx.fillRect(X(22.4+i*0.28),Y(dy+0.14+r3*0.36),0.20*T,0.06*T);}
+              ctx.fillStyle='rgba(255,255,255,0.35)';ctx.beginPath();ctx.moveTo(X(22.37),Y(dy+1.2));ctx.lineTo(X(22.8),Y(dy));ctx.lineTo(X(23.07),Y(dy));ctx.lineTo(X(22.65),Y(dy+1.2));ctx.closePath();ctx.fill();
+              ctx.strokeStyle='#7a9aa6';ctx.lineWidth=2;ctx.strokeRect(X(22.3),Y(dy),0.95*T,1.22*T);}
+            sectionSign(22.78,4.14,'DRINKS','#1d6b8e');
+            // waiting chairs + blood-pressure kiosk
+            for(const wx2 of [1.1,20.7]){for(let i=0;i<3;i++){ctx.fillStyle='#2e5a8e';ctx.beginPath();ctx.roundRect(X(wx2+i*0.72),Y(9.9),0.62*T,0.62*T,0.1*T);ctx.fill();ctx.fillStyle='#1d3c5e';ctx.fillRect(X(wx2+i*0.72),Y(9.9),0.62*T,0.16*T);} }
+            ctx.fillStyle='#eef2ee';ctx.fillRect(X(22.55),Y(10.85),0.75*T,0.85*T);ctx.strokeStyle='#7a9aa6';ctx.strokeRect(X(22.55),Y(10.85),0.75*T,0.85*T);
+            ctx.fillStyle='#14141a';ctx.fillRect(X(22.66),Y(10.96),0.53*T,0.34*T);ctx.fillStyle='#37d353';ctx.font=`bold ${Math.max(8,T*0.24)}px sans-serif`;ctx.fillText('120/80',X(22.92),Y(11.14));
+            ctx.fillStyle='#e01b1b';ctx.fillRect(X(22.86),Y(11.42),0.12*T,0.22*T);ctx.fillRect(X(22.79),Y(11.49),0.26*T,0.08*T);
+            // checkout lanes (front)
+            for(const lx of [1.6,5.7,14.2,18.3]){
+              ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(lx+0.05),Y(12.42),2.9*T,0.16*T);
+              ctx.fillStyle='#3e6b66';ctx.fillRect(X(lx),Y(11.65),3.1*T,0.85*T);
+              ctx.fillStyle='#23262c';ctx.fillRect(X(lx+0.15),Y(11.82),1.55*T,0.5*T);
+              ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=1.5;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(X(lx+0.35+i*0.3),Y(11.82));ctx.lineTo(X(lx+0.35+i*0.3),Y(12.32));ctx.stroke();}
+              ctx.fillStyle='#ffffff';ctx.fillRect(X(lx+0.35),Y(11.92),0.3*T,0.3*T);ctx.fillStyle='#e01b1b';ctx.fillRect(X(lx+0.45),Y(11.96),0.10*T,0.22*T);ctx.fillRect(X(lx+0.39),Y(12.02),0.22*T,0.08*T);
+              ctx.fillStyle='#2c2f36';ctx.fillRect(X(lx+1.95),Y(11.7),0.8*T,0.55*T);
+              ctx.fillStyle='#9fe8c8';ctx.fillRect(X(lx+2.05),Y(11.54),0.6*T,0.28*T);ctx.strokeStyle='#2c2f36';ctx.strokeRect(X(lx+2.05),Y(11.54),0.6*T,0.28*T);
+              ctx.fillStyle='#ffffff';ctx.fillRect(X(lx+2.45),Y(12.05),0.4*T,0.38*T);ctx.fillStyle='#12b76a';ctx.fillRect(X(lx+2.58),Y(12.12),0.14*T,0.24*T);ctx.fillRect(X(lx+2.52),Y(12.18),0.26*T,0.09*T);
+              ctx.strokeStyle='#333';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(lx+2.6),Y(11.65));ctx.lineTo(X(lx+2.6),Y(11.15));ctx.stroke();
+              ctx.fillStyle='#37d353';ctx.beginPath();ctx.arc(X(lx+2.6),Y(11.08),T*0.14,0,Math.PI*2);ctx.fill();
+              ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.strokeRect(X(lx),Y(11.65),3.1*T,0.85*T);}
+            // baskets by the door
+            for(const cx3 of [9.9,13.6]){ctx.strokeStyle='#c22e24';ctx.lineWidth=Math.max(2,T*0.06);ctx.strokeRect(X(cx3),Y(10.95),0.7*T,0.45*T);for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(X(cx3+i*0.23),Y(10.95));ctx.lineTo(X(cx3+i*0.23),Y(11.4));ctx.stroke();}}
           } else {
           // aisle shelves + wall shelves
           drawShelf(1.8, 5.3, 4.4, 0.95, 31); drawShelf(9.8, 5.3, 4.4, 0.95, 47);
@@ -3034,8 +3307,8 @@ export const StreetBoard: React.FC = () => {
             ctx.restore();
           };
           const actors = [
-            { y: ind.custY, draw: () => { if (isGrocery) drawCart(ind.custX, ind.custY, custAngle); drawActor(images.get(custSheets[ind.seed % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving); } },
-            ...(isGrocery ? [{ y: ind.cust2Y, draw: () => { drawCart(ind.cust2X, ind.cust2Y, cust2Angle, true); drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), ind.cust2X, ind.cust2Y, cust2Angle, cust2Moving); } }, { y: ind.cust3Y, draw: () => { drawCart(ind.cust3X, ind.cust3Y, cust3Angle); drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), ind.cust3X, ind.cust3Y, cust3Angle, cust3Moving); } }, { y: 14.35, draw: () => drawActor(images.get('business2-sheet'), 7.2, 14.35, Math.PI / 2, false) }, { y: 14.35, draw: () => drawActor(images.get('business1-sheet'), 22.7, 14.35, Math.PI / 2, false) }] : []),
+            { y: ind.custY, draw: () => { if (isGrocery) drawCart(ind.custX, ind.custY, custAngle); if (isPharmacy) drawCart(ind.custX, ind.custY, custAngle, true); drawActor(images.get(custSheets[ind.seed % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving); } },
+            ...(isLong ? [{ y: ind.cust2Y, draw: () => { drawCart(ind.cust2X, ind.cust2Y, cust2Angle, true); drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), ind.cust2X, ind.cust2Y, cust2Angle, cust2Moving); } }, { y: ind.cust3Y, draw: () => { drawCart(ind.cust3X, ind.cust3Y, cust3Angle, isPharmacy); drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), ind.cust3X, ind.cust3Y, cust3Angle, cust3Moving); } }, { y: isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business2-sheet'), isPharmacy ? 3.2 : 7.2, isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }, { y: isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business1-sheet'), isPharmacy ? 19.8 : 22.7, isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }] : []),
             { y: ind.y, draw: () => {
               const s8 = Math.PI / 8; const a = ind.angle;
               const dir = a > -s8 && a <= s8 ? 'right' : a > s8 && a <= 3 * s8 ? 'upright' : a > 3 * s8 && a <= 5 * s8 ? 'up' : a > 5 * s8 && a <= 7 * s8 ? 'upleft' : a > 7 * s8 || a <= -7 * s8 ? 'left' : a > -7 * s8 && a <= -5 * s8 ? 'downleft' : a > -5 * s8 && a <= -3 * s8 ? 'down' : 'downright';
@@ -3056,7 +3329,7 @@ export const StreetBoard: React.FC = () => {
           ctx.fillRect(X(0), Y(RH - 1.28), (doorX - 1.0) * T, 0.16 * T); ctx.fillRect(X(doorX + 1.0), Y(RH - 1.28), (RW - doorX - 1.0) * T, 0.16 * T);
           ctx.fillRect(X(0), Y(RH - 0.16), RW * T, 0.16 * T);
           // windows in the south wall
-          for (const wx of (isGrocery ? [2.4, 7.4, 21.0, 26.0] : [2.4, 11.9])) {
+          for (const wx of (isGrocery ? [2.4, 7.4, 21.0, 26.0] : isPharmacy ? [2.4, 19.9] : [2.4, 11.9])) {
             ctx.fillStyle = '#bfe3f2'; ctx.fillRect(X(wx), Y(RH - 1.02), 1.7 * T, 0.66 * T);
             ctx.strokeStyle = '#6e4f2a'; ctx.lineWidth = Math.max(2, T * 0.08); ctx.strokeRect(X(wx), Y(RH - 1.02), 1.7 * T, 0.66 * T);
             ctx.beginPath(); ctx.moveTo(X(wx + 0.85), Y(RH - 1.02)); ctx.lineTo(X(wx + 0.85), Y(RH - 0.36)); ctx.stroke();
@@ -3072,13 +3345,13 @@ export const StreetBoard: React.FC = () => {
           vg.addColorStop(0, 'rgba(255,240,200,0.10)'); vg.addColorStop(1, 'rgba(0,0,0,0.34)');
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen ? '' : nearCounter ? '△ TALK TO CLERK' : ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen ? '' : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : '△ TALK TO CLERK') : ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
             ctx.fillStyle = 'rgba(0,0,0,0.72)';
-            ctx.beginPath(); ctx.roundRect(w / 2 - pw / 2, isGrocery ? h - T * 1.15 : oy + RH * T + T * 0.3, pw, T * 0.92, T * 0.46); ctx.fill();
-            ctx.fillStyle = '#fff'; ctx.fillText(prompt, w / 2, isGrocery ? h - T * 0.68 : oy + RH * T + T * 0.77);
+            ctx.beginPath(); ctx.roundRect(w / 2 - pw / 2, isLong ? h - T * 1.15 : oy + RH * T + T * 0.3, pw, T * 0.92, T * 0.46); ctx.fill();
+            ctx.fillStyle = '#fff'; ctx.fillText(prompt, w / 2, isLong ? h - T * 0.68 : oy + RH * T + T * 0.77);
           }
           // v273: speech box removed -- no dialogue window indoors
 
@@ -3108,11 +3381,19 @@ export const StreetBoard: React.FC = () => {
               ctx.fillText(t === 0 ? 'BUY' : 'SELL', tx + tw / 2, py + 35);
               ind.shopRects.push({ x: tx, y: py + 14, w: tw, h: 40, tab: t });
             }
+            if (ind.type === 'pharmacy' && ind.shopTab === 0) { // v518 BUY 10 OZ touch button
+              const sel10 = shopItems[ind.shopSel]; const tot10 = sel10 ? sel10.buy() * 10 : 0;
+              ctx.fillStyle = plS.money >= tot10 ? '#12b76a' : 'rgba(255,255,255,0.18)';
+              ctx.beginPath(); ctx.roundRect(px + 14, py + 58, 118, 30, 8); ctx.fill();
+              ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+              ctx.fillText('BUY 10 $' + fmtN(tot10), px + 73, py + 74);
+              ind.shopRects.push({ x: px + 14, y: py + 58, w: 118, h: 30, buy10: true });
+            }
             // stats line: cash, life, armor, packs/food
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
-            ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/100   ARMOR ' + Math.round(plS.armor) + '/100', w / 2, py + 68);
+            ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/' + maxHp519(plS) + '   ARMOR ' + Math.round(plS.armor) + '/100', w / 2 + (ind.type === 'pharmacy' && ind.shopTab === 0 ? 62 : 0), py + 68);
             ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillText(ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
+            ctx.fillText(ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
             // item rows with a picture of the item
             const drawShopIcon = (slotI: number, cxI: number, cyI: number, u: number) => {
               ctx.save(); ctx.translate(cxI, cyI); ctx.lineJoin = 'round';
@@ -3205,20 +3486,20 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#9fe8c8'; ctx.font = 'bold 14px sans-serif';
             ctx.fillText(now < ind.shopMsgUntil ? ind.shopMsg : '', w / 2, fy);
             ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 12.5px sans-serif';
-            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + (ind.type === 'grocery' ? ' · □ eat picked · ○ close' : ind.type === 'gas' ? ' · □ use health · ○ close' : ' · □ use health/food · ○ close'), w / 2, fy + 24);
+            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + (ind.type === 'grocery' ? ' · □ eat picked · ○ close' : ind.type === 'pharmacy' ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'gas' ? ' · □ use health · ○ close' : ' · □ use health/food · ○ close'), w / 2, fy + 24);
           }
           // fade in from black on entry (FF room change)
           const fadeAge = now - ind.fadeAt;
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.517', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.520', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
           return;
         }
-        const bumBlock517 = bumTalkRef.current.open || (!car.driving && (peopleRef.current as any[]).some((q: any) => q.bum && !q.dead && q.act === 'bumWait' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6)); // v517 △ talks to the bum first
+        const bumBlock517 = bumTalkRef.current.open || dealerTradeRef.current.open || (!car.driving && (peopleRef.current as any[]).some((q: any) => ((q.bum && q.act === 'bumWait') || q.dealer) && !q.dead && Math.hypot(q.x - hero.x, q.y - hero.y) < 6)); // v517/v520 △ talks to bum/dealer first
         if (crossNow && !(draw as any)._crossWas && !bumBlock517) {
           const nearSubway = subwayRef.current.some((g) => Math.hypot(hero.x - g.x, hero.y - g.y) < 30);
           const storeHit = findStore();
@@ -3227,11 +3508,11 @@ export const StreetBoard: React.FC = () => {
             const ind = indoorRef.current;
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
-            ind.x = ind.type === 'grocery' ? 15 : 8; ind.y = ind.type === 'grocery' ? 14.35 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
+            ind.x = ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : 8; ind.y = ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
             ind.exitX = hero.x; ind.exitY = hero.y;
             ind.fadeAt = performance.now(); ind.talk = -1; ind.talkAt = 0; ind.shopOpen = false; ind.shopRects = []; // v273: no speech box; v274 shop window closed on entry
             ind.crossWas = true;
-            ind.custX = ind.type === 'grocery' ? 4.45 : 4; ind.custY = 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = 26.7; ind.cust2Y = 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = 12.2; ind.cust3Y = 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
+            ind.custX = ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : 4; ind.custY = ind.type === 'pharmacy' ? 5.4 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = ind.type === 'pharmacy' ? 21.2 : 26.7; ind.cust2Y = ind.type === 'pharmacy' ? 5.4 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = ind.type === 'pharmacy' ? 9.7 : 12.2; ind.cust3Y = ind.type === 'pharmacy' ? 9.6 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
             // v515 CORNER HEALTH (his order): SOME grocery stores
             // (about half) have a health pickup in the corner.
             // Deterministic by the store's real lat/lng, so the
@@ -3755,8 +4036,20 @@ export const StreetBoard: React.FC = () => {
         if (!car.driving && (hero.alt || 0) < 6) pushOutOfHouse(hero, 0.35); // v270 off houses; v452 on a roof he stays on it
         const mag = car.driving ? 0 : Math.hypot(ix, iy);
         hero.moving = mag > 0.12;
+        if (!hero.moving && !car.driving) { const plR519 = playerRef.current; const nowR519 = performance.now(); plR519.hp = Math.min(plR519.hp, maxHp519(plR519, nowR519)); if (nowR519 > (plR519.stamWaitUntil || 0)) { plR519.stamina = Math.min(maxStam519(plR519, nowR519), (plR519.stamina ?? 100) + 16 * dt); if (plR519.exhausted && plR519.stamina >= 25) plR519.exhausted = false; } } // v519 stamina recovers standing/walking
         if (hero.moving) {
-          const speed = (run ? 17 : 9.5) * (performance.now() < playerRef.current.speedUntil ? playerRef.current.speedMul : 1); // v495 L3 run, no crouch; v515 sweets run boost
+          // v519 ENERGY/stamina: L3 run drains 100 in ~12s
+          // (150 boosted), recovers 16/s after 0.8s not running;
+          // empty = exhausted, walk only till stamina back to 25.
+          // Pills run x1.5; sweets stack on top, total cap x2.
+          const pl519 = playerRef.current; const now519 = performance.now();
+          pl519.hp = Math.min(pl519.hp, maxHp519(pl519, now519));
+          pl519.stamina = Math.min(pl519.stamina ?? 100, maxStam519(pl519, now519));
+          const wantRun519 = run && !pl519.exhausted && (pl519.stamina ?? 100) > 0;
+          if (wantRun519) { pl519.stamina = Math.max(0, (pl519.stamina ?? 100) - 8.3 * dt); pl519.stamWaitUntil = now519 + 800; if (pl519.stamina <= 0) { pl519.exhausted = true; weaponRef.current.msg = 'EXHAUSTED · WALK TO RECOVER'; weaponRef.current.msgUntil = now519 + 1800; } }
+          else if (now519 > (pl519.stamWaitUntil || 0)) { pl519.stamina = Math.min(maxStam519(pl519, now519), (pl519.stamina ?? 100) + 16 * dt); if (pl519.exhausted && pl519.stamina >= 25) pl519.exhausted = false; }
+          const run519 = wantRun519;
+          const speed = (run519 ? 17 : 9.5) * Math.min(2, (now519 < pl519.speedUntil ? pl519.speedMul : 1) * (run519 && now519 < (pl519.energyUntil || 0) ? 1.5 : 1)); // v495 L3 run; v515 sweets; v519 pills energy
           const nx = hero.x + (ix / Math.max(1, mag)) * speed * dt;
           const ny = hero.y - (iy / Math.max(1, mag)) * speed * dt;
           const distToRoad = (x: number, y: number) => {
@@ -7472,8 +7765,9 @@ export const StreetBoard: React.FC = () => {
                 if (Math.hypot(d.x - hero.x, d.y - hero.y) > 3.6) continue;
                 wpD.drops.splice(i, 1);
                 if (d.kind === 'money') {
-                  plD.money += d.amount; bumpStat('moneyEarned', d.amount);
-                  wpD.msg = '+$' + fmtN(d.amount) + ' · $' + fmtN(plD.money); wpD.msgUntil = nowMs + 2500;
+                  const amt518 = (plD as any).luckUntil > nowMs ? Math.round(d.amount * 1.5) : d.amount; // v518 Brown Sugar luck +50% cash
+                  plD.money += amt518; bumpStat('moneyEarned', amt518);
+                  wpD.msg = '+$' + fmtN(amt518) + ((plD as any).luckUntil > nowMs ? ' 🍀' : '') + ' · $' + fmtN(plD.money); wpD.msgUntil = nowMs + 2500;
                 } else if (d.slot === 1) {
                   if (!wpD.hasPistol) { wpD.hasPistol = true; wpD.pistolAmmo += 24; if (wpD.mag <= 0) { const t = Math.min(12, wpD.pistolAmmo); wpD.mag = t; wpD.pistolAmmo -= t; } wpD.slot = 1; wpD.reloading = false; wpD.msg = 'PISTOL PICKED UP +24'; }
                   else { wpD.pistolAmmo += d.amount; wpD.msg = 'PISTOL AMMO +' + d.amount; }
@@ -8518,7 +8812,7 @@ export const StreetBoard: React.FC = () => {
               // wound drip like a shot. Blunt (bat/crowbar/nightstick/
               // golf club) and fist: no blood.
               const sharpMelee = weaponRef.current.melee === 'knife' || weaponRef.current.melee === 'machete' || weaponRef.current.melee === 'chainsaw';
-              hit.health -= weaponRef.current.melee === 'chainsaw' ? (hit.gang ? 8 : 140) : weaponRef.current.melee === 'golf club' ? (hit.gang ? 7 : 125) : weaponRef.current.melee === 'nightstick' ? (hit.gang ? 6 : 110) : weaponRef.current.melee === 'crowbar' ? (hit.gang ? 5 : 95) : weaponRef.current.melee === 'machete' ? (hit.gang ? 4 : 80) : weaponRef.current.melee === 'knife' ? (hit.gang ? 3 : 65) : weaponRef.current.melee === 'bat' ? (hit.gang ? 2 : 50) : (hit.gang ? 1 : 34); // chainsaw gang 8 others 140; golf club gang 7 others 125; nightstick 6/110; crowbar 5/95; machete 4/80; knife 3/65; bat 2/50; fist 1/34
+              hit.health -= ((playerRef.current as any).atkUntil > performance.now() ? 1.5 : 1) * (weaponRef.current.melee === 'chainsaw' ? (hit.gang ? 8 : 140) : weaponRef.current.melee === 'golf club' ? (hit.gang ? 7 : 125) : weaponRef.current.melee === 'nightstick' ? (hit.gang ? 6 : 110) : weaponRef.current.melee === 'crowbar' ? (hit.gang ? 5 : 95) : weaponRef.current.melee === 'machete' ? (hit.gang ? 4 : 80) : weaponRef.current.melee === 'knife' ? (hit.gang ? 3 : 65) : weaponRef.current.melee === 'bat' ? (hit.gang ? 2 : 50) : (hit.gang ? 1 : 34)); // v518 Rock Candy melee +50% // chainsaw gang 8 others 140; golf club gang 7 others 125; nightstick 6/110; crowbar 5/95; machete 4/80; knife 3/65; bat 2/50; fist 1/34
               if (sharpMelee) {
                 const wpB = weaponRef.current;
                 const dirB = Math.atan2(hit.y - hero.y, hit.x - hero.x);
@@ -8532,7 +8826,7 @@ export const StreetBoard: React.FC = () => {
                 if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
                 else hit.bleedShotAt = 0;
               }
-              if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit.gang); }
+              if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit); }
               // danger alert: nearby civilians flee, very close cower.
               // Gang hit (even a killing blow): his whole gang --
               // same gang only -- jumps the player.
@@ -8598,6 +8892,7 @@ export const StreetBoard: React.FC = () => {
             const damagePlayer = (dmg: number) => {
               const pl = playerRef.current;
               if (pl.deadUntil > nowMs || pl.protectUntil > nowMs || pl.invUntil > nowMs || dmg <= 0) return 0; // v515 meat invincibility: bullets/blast/flame do nothing
+              if ((pl as any).defUntil > nowMs) dmg = Math.max(1, Math.round(dmg / 1.5)); // v518 Flake defense x1.5
               const absorbed = Math.min(pl.armor, dmg); pl.armor -= absorbed; dmg -= absorbed; // v274: body armor blocks damage first
               pl.hp = Math.max(0, pl.hp - dmg); pl.hitAt = nowMs;
               if (pl.hp <= 0) { pl.deadUntil = nowMs + 2500; wp.msg = 'WASTED'; wp.msgUntil = nowMs + 2500; }
@@ -8637,12 +8932,12 @@ export const StreetBoard: React.FC = () => {
                 const hit = hitPerson;
                 if (hit.dead) return;
                 reportCrime(shooter || 'player', shooter ? shooter.x : hero.x, shooter ? shooter.y : hero.y, 'shooting');
-                hit.health -= kind === 5 ? (hit.gang ? 1 : hit.officer ? 12 : (hit.dealer || hit.criminal) ? 15 : 20) : hit.gang ? 4 : hit.officer ? 40 : (hit.dealer || hit.criminal) ? 50 : 68; // gun shots: double hit points; shotgun pellet: 8 pellets up close kill a gang member (6 HP)
+                hit.health -= (!shooter && (playerRef.current as any).atkUntil > nowMs ? 1.5 : 1) * (kind === 5 ? (hit.gang ? 1 : hit.officer ? 12 : (hit.dealer || hit.criminal) ? 15 : 20) : hit.gang ? 4 : hit.officer ? 40 : (hit.dealer || hit.criminal) ? 50 : 68); // v518 Rock Candy attack +50% (player shots) // gun shots: double hit points; shotgun pellet: 8 pellets up close kill a gang member (6 HP)
                 // v487 blood splash on the hit, then the wound drips
                 // till he heals or dies (dead: the blood pool takes over)
                 spawnBloodSplash(hit.x, hit.y, Math.atan2(hit.y - (shooter ? shooter.y : hero.y), hit.x - (shooter ? shooter.x : hero.x)), kind);
                 if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
-                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; hit.bleedShotAt = 0; if (!shooter) bumpStat('kills', 1, hit.gang); }
+                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; hit.bleedShotAt = 0; if (!shooter) bumpStat('kills', 1, hit); }
                 const srcX = shooter ? shooter.x : hero.x, srcY = shooter ? shooter.y : hero.y;
                 if (shooter) {
                   // gang bullet: rival/officer shoots back at the
@@ -8735,7 +9030,7 @@ export const StreetBoard: React.FC = () => {
             // health pack / food is the heal; full life or dead stops it
             {
               const pl3 = playerRef.current;
-              if (pl3.bleedShotAt && (pl3.hp >= 100 || pl3.hp <= 0 || pl3.deadUntil > nowMs)) pl3.bleedShotAt = 0;
+              if (pl3.bleedShotAt && (pl3.hp >= maxHp519(pl3) || pl3.hp <= 0 || pl3.deadUntil > nowMs)) pl3.bleedShotAt = 0;
               else if (pl3.bleedShotAt && nowMs >= (pl3.nextDripAt || 0) && !carRef.current.driving) {
                 pl3.nextDripAt = nowMs + 380 + Math.random() * 340; // v489 drip down, same as everybody
                 wp.blood.push({ x: hero.x + (Math.random() - 0.5) * 0.22, y: hero.y - 0.55, vx: 0, vy: 0, z: 1.5, vz: -0.35, at: nowMs, seed: Math.random(), size: 0.21 + Math.random() * 0.04, drip: true });
@@ -8757,7 +9052,7 @@ export const StreetBoard: React.FC = () => {
                 if (dd < R) {
                   q.health -= q.gang ? 6 : 999; // splash kills in the blast
                   q.onFire = true; q.fireAt = nowMs;
-                  if (q.health <= 0 && !q.dead) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; bumpStat('kills', 1, q.gang); }
+                  if (q.health <= 0 && !q.dead) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; bumpStat('kills', 1, q); }
                   else if (q.gang) aggroGang(q.gang);
                 } else if (dd < R + 18 && !q.gang) {
                   if (q.officer) { q.act = 'hostile'; q.actUntil = nowMs + 15000; }
@@ -9124,25 +9419,28 @@ export const StreetBoard: React.FC = () => {
             {
               const pl = playerRef.current;
               if (pl.deadUntil && nowMs >= pl.deadUntil) {
-                pl.deadUntil = 0; pl.hp = 100; pl.armor = 0; pl.hitAt = nowMs; pl.bleedShotAt = 0; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
+                pl.deadUntil = 0; pl.hp = baseHp519(pl); pl.armor = 0; pl.healthUntil = 0; pl.energyUntil = 0; pl.fogUntil = 0; pl.psychUntil = 0; pl.shakeUntil = 0; pl.blueUntil = 0; pl.bwUntil = 0; pl.stamina = baseHp519(pl); pl.exhausted = false; pl.hitAt = nowMs; pl.bleedShotAt = 0; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
                 let hx = 0, hy = 30, bestD = Infinity;
                 for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the hospital
                 hero.x = hx; hero.y = hy; carRef.current.driving = false; carRef.current.alt = 0; carRef.current.vs = 0;
                 for (const g of Object.keys(gangAggroRef.current)) delete gangAggroRef.current[g];
                 for (const q of people) if (q.gang && q.act === 'hostile') { q.act = 'walk'; q.gangAggroUntil = undefined; q.gangLastSeen = undefined; if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; } }
-                wp.msg = 'HOSPITAL · LIFE 100'; wp.msgUntil = nowMs + 3000;
-              } else if (!pl.deadUntil && pl.hp > 0 && pl.hp < 100 && nowMs - pl.hitAt > 8000) {
-                pl.hp = Math.min(100, pl.hp + 1.5 * dt);
+                wp.msg = 'HOSPITAL · LIFE ' + Math.round(pl.hp); wp.msgUntil = nowMs + 3000;
+              } else if (!pl.deadUntil && pl.hp > 0 && pl.hp < maxHp519(pl) && nowMs - pl.hitAt > 8000) {
+                pl.hp = Math.min(maxHp519(pl), pl.hp + 1.5 * dt);
               }
               if (lifeBarRef.current) {
-                const hp = Math.max(0, Math.round(pl.hp));
-                lifeBarRef.current.style.width = hp + '%';
-                lifeBarRef.current.style.background = hp > 50 ? '#37d353' : hp > 25 ? '#ffd23c' : '#ff3b30';
-                if (lifeTextRef.current) lifeTextRef.current.textContent = 'LIFE ' + hp + '/100 · $' + fmtN(pl.money);
+                pl.hp = Math.min(pl.hp, maxHp519(pl, nowMs)); pl.stamina = Math.min(pl.stamina ?? 100, maxStam519(pl, nowMs));
+                const hp = Math.max(0, Math.round(pl.hp)); const maxW519 = maxHp519(pl, nowMs);
+                lifeBarRef.current.style.width = Math.round(hp / maxW519 * 100) + '%';
+                lifeBarRef.current.style.background = hp / maxW519 > 0.5 ? '#37d353' : hp / maxW519 > 0.25 ? '#ffd23c' : '#ff3b30';
+                if (lifeTextRef.current) lifeTextRef.current.textContent = 'LV ' + lvl519(pl) + ' · LIFE ' + hp + '/' + maxW519 + ' · $' + fmtN(pl.money);
+                if (stamBarRef.current) stamBarRef.current.style.width = Math.round((pl.stamina ?? 100) / maxStam519(pl, nowMs) * 100) + '%';
+                if (stamTextRef.current) stamTextRef.current.textContent = 'ENERGY ' + Math.round(pl.stamina ?? 100) + '/' + maxStam519(pl, nowMs) + (pl.exhausted ? ' · EXHAUSTED' : '');
                 if (armorBarRef.current) armorBarRef.current.style.width = Math.max(0, Math.round(pl.armor)) + '%';
                 if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(pl.armor) + '/100' + (pl.healthPacks || pl.food ? ' · ✚x' + fmtN(pl.healthPacks) + ' 🍔x' + fmtN(pl.food) : '');
               }
-              if (fxHudRef.current) { const invS = Math.ceil((pl.invUntil - nowMs) / 1000); const spdS = Math.ceil((pl.speedUntil - nowMs) / 1000); const fxTxt = [invS > 0 ? '🛡 INVINCIBLE ' + invS + 's' : '', spdS > 0 ? '⚡ SPEED +' + Math.round((pl.speedMul - 1) * 100) + '% ' + spdS + 's' : ''].filter(Boolean).join('  ·  '); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; }
+              if (fxHudRef.current) { const fxTxt = fxPills519(pl, nowMs); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(pl, nowMs);
 
             }
             // weapon HUD pill (tap to switch)
@@ -9174,7 +9472,7 @@ export const StreetBoard: React.FC = () => {
                     : ((fwd > 1.4 && fwd < 3.8 && Math.abs(lat) < 2.1) || (fwd < -1.6 && fwd > -3.4 && Math.abs(lat) > 0.7 && Math.abs(lat) < 2.1)); // front drum, or rear tires
                   hit = flat;
                 } else hit = Math.hypot(q.x - cv.x, q.y - cv.y) < 3.2;
-                if (hit) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; if (flat) { q.flattened = true; q.flatAngle = cv.angle; document.title = 'FLATTENED ' + cv.kind; } bumpStat('kills', 1, q.gang); if (q.gang) gangsHit.add(q.gang); reportCrime('player', hero.x, hero.y, q.officer ? 'crash-police' : 'run-over'); }
+                if (hit) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; if (flat) { q.flattened = true; q.flatAngle = cv.angle; document.title = 'FLATTENED ' + cv.kind; } bumpStat('kills', 1, q); if (q.gang) gangsHit.add(q.gang); reportCrime('player', hero.x, hero.y, q.officer ? 'crash-police' : 'run-over'); }
               }
               for (const g of gangsHit) aggroGang(g);
             }
@@ -9495,13 +9793,91 @@ export const StreetBoard: React.FC = () => {
               q.angle = Math.atan2(hero.y - q.y, hero.x - q.x);
             }
           }
+
+          // v520 DEALER DRUG TRADE (his hustle pricing): △ near a
+          // dealer opens BUY/SELL. SOME dealers sell 10% OFF regular
+          // (deterministic by their corner: prompt/window say
+          // "10% OFF"), others regular. Player sells to ANY dealer
+          // at 10% less than regular. Pharmacy sells regular, buys
+          // 15% less -- buy dealer 90 -> sell pharmacy 85 = loss;
+          // buy pharmacy 100 -> sell dealer 90 = loss. No loop.
+          {
+            const dt520 = dealerTradeRef.current;
+            const pl520 = playerRef.current as any;
+            pl520.meds = pl520.meds || {};
+            const disc520 = (q: any) => { const hx = Math.round((q.homeX ?? q.x) / 10), hy = Math.round((q.homeY ?? q.y) / 10); return Math.abs((hx * 31 + hy * 17) % 2) === 0; };
+            const buyPrice520 = (q: any, f: any) => disc520(q) ? Math.round(f.price * 0.9) : f.price;
+            const sellPrice520 = (f: any) => Math.round(f.price * 0.9);
+            const say520 = (m: string) => { dt520.msg = m; dt520.msgUntil = nowMs + 2600; weaponRef.current.msg = m; weaponRef.current.msgUntil = nowMs + 2600; };
+            const triNow520 = inputRef.current.triangle || pads.some((pad: any) => pad?.buttons[3]?.pressed);
+            const triEdge520 = triNow520 && !dt520.triWas; dt520.triWas = triNow520;
+            const xNow520 = pads.some((pad: any) => pad?.buttons[0]?.pressed) || inputRef.current.xTouch;
+            const xEdge520 = xNow520 && !dt520.xWas; dt520.xWas = xNow520;
+            const circNow520 = pads.some((pad: any) => pad?.buttons[1]?.pressed) || inputRef.current.circleBtnTouch;
+            const circEdge520 = circNow520 && !dt520.circWas; dt520.circWas = circNow520;
+            const up520 = pads.some((pad: any) => pad?.buttons[12]?.pressed) || inputRef.current.y < -0.6;
+            const down520 = pads.some((pad: any) => pad?.buttons[13]?.pressed) || inputRef.current.y > 0.6;
+            const left520 = pads.some((pad: any) => pad?.buttons[14]?.pressed) || inputRef.current.x < -0.6;
+            const right520 = pads.some((pad: any) => pad?.buttons[15]?.pressed) || inputRef.current.x > 0.6;
+            if (dt520.open) {
+              const q = dt520.dealer;
+              if (!q || q.dead || q.act === 'fight' || Math.hypot(q.x - hero.x, q.y - hero.y) > 10 || carRef.current.driving) { dt520.open = false; dt520.dealer = null; }
+              else {
+                q.act = 'talk'; q.actUntil = nowMs + 3000; q.angle = Math.atan2(hero.y - q.y, hero.x - q.x); // police catch talking = existing rule
+                if (up520 && !dt520.upWas) dt520.sel = (dt520.sel + PHARMACY_ITEMS.length - 1) % PHARMACY_ITEMS.length;
+                if (down520 && !dt520.downWas) dt520.sel = (dt520.sel + 1) % PHARMACY_ITEMS.length;
+                if (left520 && !dt520.leftWas) dt520.tab = 0;
+                if (right520 && !dt520.rightWas) dt520.tab = 1;
+                let qty520 = 0;
+                if (dt520.tap) { const t = dt520.tap; dt520.tap = null; if (t.tab !== undefined) dt520.tab = t.tab; else if (t.qty) qty520 = t.qty; else if (t.row !== undefined) { if (dt520.sel === t.row) qty520 = 1; else dt520.sel = t.row; } }
+                else if (triEdge520) qty520 = 1;
+                else if (xEdge520) qty520 = 10;
+                if (circEdge520) { dt520.open = false; dt520.dealer = null; }
+                else if (qty520 > 0) {
+                  const f: any = PHARMACY_ITEMS[dt520.sel];
+                  if (dt520.tab === 0) {
+                    const total = buyPrice520(q, f) * qty520;
+                    if (pl520.money < total) say520('NEED $' + fmtN(total) + ' — $' + fmtN(pl520.money));
+                    else { pl520.money -= total; pl520.meds[f.key] = (pl520.meds[f.key] || 0) + qty520; bumpStat('purchases', qty520); say520('BOUGHT ' + qty520 + ' OZ ' + f.name + ' -$' + fmtN(total) + ' · $' + fmtN(pl520.money) + ' left');
+                      // v520 BUST (his order): police SEE player buying
+                      // from dealer = 1 violation (wanted 1 cop icon),
+                      // see-only cone/range via reportCrime. Buying
+                      // only -- selling to dealer is NOT a bust.
+                      const wBefore520 = wantedRef.current.points + wantedRef.current.level * 100;
+                      reportCrime('player', hero.x, hero.y, 'drug-buy');
+                      if (wantedRef.current.points + wantedRef.current.level * 100 > wBefore520) {
+                        say520('BUSTED BUYING DRUGS! WANTED ' + wantedRef.current.level);
+                        dt520.open = false; dt520.dealer = null;
+                        q.act = 'flee'; q.fleeFromCop = true; q.actUntil = nowMs + 25000;
+                        const fd520 = Math.hypot(q.x - hero.x, q.y - hero.y) || 1;
+                        q.tx = q.x + (q.x - hero.x) / fd520 * 130; q.ty = q.y + (q.y - hero.y) / fd520 * 130;
+                      }
+                    }
+                  } else {
+                    const have = pl520.meds[f.key] || 0;
+                    if (have < qty520) say520('YOU HAVE ' + have + ' OZ ' + f.name);
+                    else { const total = sellPrice520(f) * qty520; pl520.meds[f.key] = have - qty520; pl520.money += total; bumpStat('moneyEarned', total); say520('SOLD ' + qty520 + ' OZ ' + f.name + ' +$' + fmtN(total) + ' · $' + fmtN(pl520.money)); }
+                  }
+                }
+              }
+            } else if (!carRef.current.driving && !bumTalkRef.current.open) {
+              const nearDealer = people.filter((q: any) => q.dealer && !q.dead && q.act !== 'fight' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6).sort((a: any, b: any) => Math.hypot(a.x - hero.x, a.y - hero.y) - Math.hypot(b.x - hero.x, b.y - hero.y))[0];
+              const waitBum520 = people.some((q: any) => q.bum && !q.dead && q.act === 'bumWait' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6);
+              if (nearDealer && !waitBum520) {
+                if (promptRef.current) { promptRef.current.textContent = disc520(nearDealer) ? '△ DEAL · 10% OFF' : '△ DEAL'; promptRef.current.style.display = 'block'; }
+                if (triEdge520) { dt520.open = true; dt520.dealer = nearDealer; dt520.sel = 0; dt520.tab = 0; dt520.xWas = true; dt520.circWas = true; nearDealer.act = 'talk'; nearDealer.actUntil = nowMs + 3000; say520(disc520(nearDealer) ? 'DEALER · 10% OFF — buy low, sell 10% less' : 'DEALER · regular price — sell 10% less'); }
+              }
+            }
+            dt520.upWas = up520; dt520.downWas = down520; dt520.leftWas = left520; dt520.rightWas = right520;
+          }
+
           // dealers pace their corner, talk to passersby/player;
           // police who see a dealer talking come closer; still talking = fight
           for (const q of people) {
             if (q.dead) continue;
             if (q.dealer) {
               if (q.homeX === undefined) { q.homeX = q.x; q.homeY = q.y; q.paceDir = 1; }
-              if (q.act === 'fight') continue;
+              if (q.act === 'fight' || q.act === 'flee') continue; // v520 busted dealer flees, don't pull him back to talk
               const nearPerson = people.find((o2) => o2 !== q && !o2.dead && !o2.officer && !o2.dealer && Math.hypot(o2.x - q.x, o2.y - q.y) < 7);
               const nearPlayer = Math.hypot(hero.x - q.x, hero.y - q.y) < 7 && !carRef.current.driving;
               if (q.act === 'talk' && nowMs >= q.actUntil) {
@@ -10220,6 +10596,56 @@ export const StreetBoard: React.FC = () => {
               ctx.fillText('←→ pick · ✕ confirm · ○ no · tap', w / 2, by + bh - 8);
             } else bt.rects = [];
           }
+
+          // v520 DEALER TRADE window (over world, like bum window)
+          {
+            const dt520 = dealerTradeRef.current;
+            if (dt520.open && dt520.dealer && !dt520.dealer.dead) {
+              const pl520 = playerRef.current as any; const q520 = dt520.dealer;
+              const disc520 = Math.abs(((Math.round((q520.homeX ?? q520.x) / 10) * 31 + Math.round((q520.homeY ?? q520.y) / 10) * 17) % 2)) === 0;
+              const bw = Math.min(400, w - 20), rowH = 42, bh = 118 + PHARMACY_ITEMS.length * rowH + 58;
+              const bx = (w - bw) / 2, by = Math.max(70, (h - bh) / 2 - 40);
+              ctx.fillStyle = 'rgba(8,12,10,0.94)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill();
+              ctx.strokeStyle = disc520 ? '#37d353' : '#ffd23c'; ctx.lineWidth = 2.5; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.fillStyle = '#fff'; ctx.font = 'bold 20px sans-serif';
+              ctx.fillText(disc520 ? 'DEALER · 10% OFF' : 'DEALER · REGULAR', w / 2, by + 26);
+              ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = '#9fe8c8';
+              ctx.fillText('$' + fmtN(pl520.money) + ' · sell to dealer 10% less · pharmacy buys 15% less', w / 2, by + 50);
+              dt520.rects = [];
+              for (let t = 0; t < 2; t++) {
+                const tx = bx + 14 + t * ((bw - 28) / 2), tw = (bw - 40) / 2;
+                ctx.fillStyle = dt520.tab === t ? '#ffd23c' : 'rgba(255,255,255,0.14)';
+                ctx.beginPath(); ctx.roundRect(tx, by + 64, tw, 36, 9); ctx.fill();
+                ctx.fillStyle = dt520.tab === t ? '#111318' : '#fff'; ctx.font = 'bold 18px sans-serif';
+                ctx.fillText(t === 0 ? 'BUY' : 'SELL', tx + tw / 2, by + 83);
+                dt520.rects.push({ x: tx, y: by + 64, w: tw, h: 36, tab: t });
+              }
+              PHARMACY_ITEMS.forEach((f: any, i: number) => {
+                const ry = by + 108 + i * rowH;
+                const price = dt520.tab === 0 ? (disc520 ? Math.round(f.price * 0.9) : f.price) : Math.round(f.price * 0.9);
+                ctx.fillStyle = dt520.sel === i ? 'rgba(255,210,60,0.92)' : 'rgba(255,255,255,0.08)';
+                ctx.beginPath(); ctx.roundRect(bx + 12, ry, bw - 24, rowH - 6, 9); ctx.fill();
+                ctx.fillStyle = dt520.sel === i ? '#111318' : '#fff'; ctx.font = 'bold 16px sans-serif'; ctx.textAlign = 'left';
+                ctx.fillText(f.icon + ' ' + f.name, bx + 24, ry + (rowH - 6) / 2);
+                ctx.textAlign = 'right';
+                ctx.fillText('$' + fmtN(price) + '/oz · have x' + fmtN(pl520.meds?.[f.key] || 0), bx + bw - 24, ry + (rowH - 6) / 2);
+                dt520.rects.push({ x: bx + 12, y: ry, w: bw - 24, h: rowH - 6, row: i });
+              });
+              const fy = by + 112 + PHARMACY_ITEMS.length * rowH;
+              const selF: any = PHARMACY_ITEMS[dt520.sel];
+              const tot10 = (dt520.tab === 0 ? (disc520 ? Math.round(selF.price * 0.9) : selF.price) : Math.round(selF.price * 0.9)) * 10;
+              ctx.fillStyle = '#12b76a'; ctx.beginPath(); ctx.roundRect(bx + 14, fy, 150, 34, 8); ctx.fill();
+              ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'center';
+              ctx.fillText((dt520.tab === 0 ? 'BUY 10 $' : 'SELL 10 $') + fmtN(tot10), bx + 89, fy + 18);
+              dt520.rects.push({ x: bx + 14, y: fy, w: 150, h: 34, qty: 10 });
+              ctx.fillStyle = '#9fe8c8'; ctx.font = 'bold 13px sans-serif';
+              ctx.fillText(nowMs < dt520.msgUntil ? dt520.msg : '', bx + 172 + (bw - 186) / 2, fy + 18);
+              ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = 'bold 12px sans-serif';
+              ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ 1 oz · ✕ 10 oz · ○ close · tap', w / 2, fy + 48);
+            } else dt520.rects = [];
+          }
+
           // draw ambulance + medic
           const amb2 = ambulanceRef.current as typeof amb;
           if (amb2) {
@@ -12493,13 +12919,19 @@ export const StreetBoard: React.FC = () => {
         for (const r of btT.rects) if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { btT.tapChoice = r.choice; return; }
         return;
       }
+      const dtT = dealerTradeRef.current;
+      if (dtT.open) {
+        for (const r of dtT.rects) if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { dtT.tap = r; return; }
+        return;
+      }
       // v274: tap the clerk window -- tap a tab to switch, tap a
       // row to pick it, tap the picked row again to buy/sell
       const indT = indoorRef.current;
       if (indT.active && indT.shopOpen) {
         for (const r of indT.shopRects) {
           if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
-            if (r.tab !== undefined) indT.shopTab = r.tab;
+            if (r.buy10) indT.buy10Tap = true;
+            else if (r.tab !== undefined) indT.shopTab = r.tab;
             else if (r.row !== undefined) {
               if (indT.shopSel === r.row) { inputRef.current.triangle = true; setTimeout(() => { inputRef.current.triangle = false; }, 220); }
               else indT.shopSel = r.row;
@@ -12722,8 +13154,8 @@ export const StreetBoard: React.FC = () => {
         aria-label="Weapon: tap to switch between fist or melee, pistol, machine gun, flamethrower, rocket launcher, shotgun, grenade and car bomb"
       >FIST</button>
       <button
-        onClick={() => { const pl = playerRef.current; if (pl.hp < 100 && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < 100 && pl.food > 0) { pl.food--; pl.hp = Math.min(100, pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } }}
-        className="shop-hide fixed left-3 top-[62px] w-[200px] bg-black/70 border-2 border-white/40 rounded-2xl px-2.5 py-1.5 text-left"
+        onClick={() => { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } }}
+        className="shop-hide fixed left-3 top-[62px] w-[232px] bg-black/70 border-2 border-white/40 rounded-2xl px-2.5 py-1.5 text-left"
         aria-label="Life and armor bars, tap to use health pack or food"
       >
         <div ref={lifeTextRef} className="text-white text-[12px] font-bold leading-none mb-1">LIFE 100/100 · $500</div>
@@ -12734,9 +13166,13 @@ export const StreetBoard: React.FC = () => {
         <div className="w-full h-[9px] bg-white/20 rounded-full overflow-hidden">
           <div ref={armorBarRef} className="h-full rounded-full" style={{ width: '0%', background: '#38bdf8' }} />
         </div>
+        <div ref={stamTextRef} className="text-amber-200 text-[11px] font-bold leading-none mt-1.5 mb-1">ENERGY 100/100</div>
+        <div className="w-full h-[9px] bg-white/20 rounded-full overflow-hidden">
+          <div ref={stamBarRef} className="h-full rounded-full" style={{ width: '100%', background: '#ffd23c' }} />
+        </div>
       </button>
-      <div ref={fxHudRef} className="shop-hide fixed left-3 top-[140px] bg-black/70 text-amber-200 text-[12px] font-bold px-3 py-1 rounded-full border-2 border-amber-300/60 pointer-events-none whitespace-nowrap" style={{ display: 'none' }} aria-label="Food effect timers"></div>
-      <div ref={vehNameRef} className="shop-hide fixed left-4 top-[172px] leading-tight whitespace-nowrap pointer-events-none" style={{ display: 'none', textShadow: '0 2px 0 rgba(0,0,0,0.9), 0 0 14px rgba(0,0,0,0.75), 2px 0 0 rgba(0,0,0,0.55), -2px 0 0 rgba(0,0,0,0.55)' }} aria-label="Current vehicle name"></div>
+      <div ref={fxHudRef} className="shop-hide fixed left-3 top-[176px] bg-black/70 text-amber-200 text-[12px] font-bold px-3 py-1 rounded-full border-2 border-amber-300/60 pointer-events-none whitespace-nowrap" style={{ display: 'none' }} aria-label="Food effect timers"></div>
+      <div ref={vehNameRef} className="shop-hide fixed left-4 top-[208px] leading-tight whitespace-nowrap pointer-events-none" style={{ display: 'none', textShadow: '0 2px 0 rgba(0,0,0,0.9), 0 0 14px rgba(0,0,0,0.75), 2px 0 0 rgba(0,0,0,0.55), -2px 0 0 rgba(0,0,0,0.55)' }} aria-label="Current vehicle name"></div>
       <div ref={sirenRef} className="shop-hide fixed right-3 top-[232px] bg-black/55 rounded-full px-2.5 py-1 pointer-events-none" style={{ display: 'none', gap: 4 }} aria-label="Wanted level: cop, police car, SWAT van, helicopter, tank">
         {[0,1,2,3,4].map((i) => (<svg key={i} width="34" height="27" viewBox="0 0 34 27" aria-hidden="true">
           {i === 0 && (<g><circle cx="17" cy="8" r="5.2" fill="#f2c79b" stroke="#fff" strokeWidth="1.4" /><path d="M10.5 7 A6.5 6.5 0 0 1 23.5 7 L23.5 8.5 L10.5 8.5 Z" fill="#173a7d" stroke="#fff" strokeWidth="1.2" /><rect x="13.8" y="3.2" width="6.4" height="3" rx="1" fill="#ffd94d" /><path d="M8 25 L10 15 Q17 12 24 15 L26 25 Z" fill="#1d4f9c" stroke="#fff" strokeWidth="1.4" /><circle cx="21.5" cy="18.5" r="2" fill="#ffd94d" stroke="#fff" /></g>)}
@@ -12753,10 +13189,12 @@ export const StreetBoard: React.FC = () => {
         className="shop-hide fixed left-1/2 -translate-x-1/2 top-2 bg-black/70 text-white font-bold px-4 py-2 rounded-full border-2 border-amber-300/70"
         aria-label="Pause menu: inventory, map, achievement, online, friends"
       >⏸ PAUSE</button>
+      <div ref={fxScreenRef} className="fixed inset-0 pointer-events-none" style={{ display: 'none', zIndex: 1 }} aria-hidden="true"></div>
+      <div ref={levelBannerRef} className="fixed left-1/2 top-[22%] -translate-x-1/2 bg-black/75 text-amber-300 text-[30px] font-black px-8 py-3 rounded-full border-4 border-amber-300 pointer-events-none whitespace-nowrap" style={{ display: 'none', zIndex: 40 }} aria-label="Level up banner"></div>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.517
+        OpenStreetMap · BUILD v2026.12.26.520
       </div>
     </div>
   );
