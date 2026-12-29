@@ -418,7 +418,7 @@ export const StreetBoard: React.FC = () => {
     const direct: Array<[number, number]> = [[hero.x, hero.y], [gps.x, gps.y]];
     if (!roads.length) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
     // road graph cached per roads load (shared OSM nodes, like traffic)
-    if (!gps.graph || gps.graphRoads !== roads) {
+    if (!gps.graph || (gps.graphRoads !== roads && performance.now() - (gps.graphAt || 0) > 45000)) { // v513 FREEZE NEAR GAS: a tile swap used to rebuild the whole GPS graph (bridging pass over every node/segment) + full Dijkstra in one frame, stacked on the re-bake; reuse the graph (same coordinate space) for 45s
       const nodes = new Map<string, { x: number; y: number }>();
       const adj = new Map<string, Array<[string, number]>>();
       const seen = new Set<string>();
@@ -488,7 +488,7 @@ export const StreetBoard: React.FC = () => {
           }
         }
       }
-      gps.graph = { nodes, adj, keyOf }; gps.graphRoads = roads;
+      gps.graph = { nodes, adj, keyOf }; gps.graphRoads = roads; gps.graphAt = performance.now();
     }
     const { nodes, adj, keyOf } = gps.graph;
     // nearest point on any road segment (route starts/ends there)
@@ -522,7 +522,8 @@ export const StreetBoard: React.FC = () => {
     seed(start.kb, Math.hypot(start.x - start.bx, start.y - start.by));
     const goals = new Set(end && nodes.has(end.ka) ? [end.ka, end.kb] : []); // v510 far destination may have no loaded road end
     let found = '';
-    while (heap.length) {
+    let pops513 = 0;
+    while (heap.length && ++pops513 < 30000) { // v513 Dijkstra cap: never one giant frame
       const cur = popH(); if (!cur) break;
       const [d, k] = cur;
       if (d > (distM.get(k) ?? Infinity)) continue;
@@ -953,6 +954,21 @@ export const StreetBoard: React.FC = () => {
     };
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onResize);
+    // v513 BACK FROM MAP = GREEN GROUND (his phone screenshot):
+    // asphalt/sidewalks/lots gone, lane lines + crosswalks + GPS
+    // floating on flat grass. The ground is a cached picture
+    // (bake); on a phone its backing store can be evicted/staled
+    // while the pause map is up (memory pressure, browser chrome
+    // resizing the preview), and nothing invalidated it on
+    // resume -- the blit drew nothing over the green base fill,
+    // forever, until he moved far enough to force a re-bake.
+    // Any resize/backgrounding now drops the cached ground so
+    // the next frame repaints asphalt fresh.
+    const dropBake513 = () => { bakeRef.current = null; pauseRef.current.snap = null; };
+    window.addEventListener('resize', dropBake513);
+    window.addEventListener('orientationchange', dropBake513);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') dropBake513(); });
+    window.addEventListener('pageshow', dropBake513);
 
     // RULE: no building/sprite in the street or on the sidewalk, anywhere.
     // Every placed sprite is pushed back until all 4 corners clear the
@@ -1038,7 +1054,7 @@ export const StreetBoard: React.FC = () => {
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(fetchOrigin507)
-          .then((resRaw509: Awaited<ReturnType<typeof fetchWorldRoads>>) => {
+          .then(async (resRaw509: Awaited<ReturnType<typeof fetchWorldRoads>>) => { const tick513 = () => new Promise((r) => setTimeout(r, 0)); // v513 placement scans below yield between phases; old streets stay visible until the swap at the end
           // v509 FLYING BLANK / THROWN BACK DOWNTOWN (his order):
           // at plane speed the origin shifts every ~900m, faster
           // than a tile fetch+process on his phone, so EVERY fetch
@@ -1109,7 +1125,7 @@ export const StreetBoard: React.FC = () => {
             [arenas, 56], [soccers, 60], [militaryBases, 76],
           ];
           const clearAll = () => { for (const [l, sz] of placed) clearOfStreets(l, sz, roads); };
-          clearAll(); // no building on top of another building: push placed sprites apart until lots don't overlap
+          await tick513(); clearAll(); await tick513(); // v513 // no building on top of another building: push placed sprites apart until lots don't overlap
           for (const list of [gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, schools, colleges, libraries, dollarStores, banks]) {
             if (list.length > 90) { list.sort((a, b) => (a.x * a.x + a.y * a.y) - (b.x * b.x + b.y * b.y)); list.length = 90; }
           }
@@ -1174,6 +1190,7 @@ export const StreetBoard: React.FC = () => {
             }
             return out;
           };
+          await tick513(); // v513 yield between placement phases
           for (let round = 0; round < 2; round++) {
           for (let pass = 0; pass < 10; pass++) {
             let moved = false;
@@ -1235,6 +1252,7 @@ export const StreetBoard: React.FC = () => {
           // map buildings on top of each other: keep the bigger one
           
           
+          await tick513(); // v513 yield between placement phases
           // STREET SWEEP: erase any building whose drawn footprint still
           // touches street/sidewalk (sidewalk bed ends 17m from centerline)
           // after push-back, or sits on railway tracks
@@ -1353,6 +1371,7 @@ export const StreetBoard: React.FC = () => {
           canvas.height = bh;
         }
         ctx.setTransform(renderScale, 0, 0, renderScale, 0, 0);
+        ctx.globalAlpha = 1; ctx.setLineDash([]); ctx.lineDashOffset = 0; // v513 no pause-map state leaks into the game frame
         const perfOn = (window as any).__slwPerfOn ??= new URLSearchParams(window.location.search).has('perf');
         const perfMark = (name: string) => { if (!perfOn) return; const P = ((window as any).__slwPerf ??= { last: performance.now(), frames: 0 }); const t = performance.now(); P[name] = (P[name] || 0) + (t - P.last); P.last = t; if (name === 'rest') P.frames++; };
         if (perfOn) ((window as any).__slwPerf ??= { last: performance.now(), frames: 0 }).last = performance.now();
@@ -1667,6 +1686,13 @@ export const StreetBoard: React.FC = () => {
           }
           inputRef.current.pauseKey = false;
           pz.optWas = optNow;
+          // v513 resume from pause/map ALWAYS repaints the ground
+          // fresh (asphalt/sidewalks/lots), whatever happened to
+          // the cached picture while the menu was up. Covers
+          // every close path: Circle, X tap, Square GPS-go,
+          // Options toggle, PAUSE pill.
+          if (pz.open) (draw as any)._pzWasOpen513 = true;
+          else if ((draw as any)._pzWasOpen513) { (draw as any)._pzWasOpen513 = false; bakeRef.current = null; }
           if (!pz.open) {
             if (pz.hudHidden) {
               pz.hudHidden = false; pz.snap = null; pz.rects = [];
@@ -2940,7 +2966,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.512', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.513', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -3548,10 +3574,10 @@ export const StreetBoard: React.FC = () => {
         // IS, before the 900m origin shift -- the new streets are
         // already in when he gets there, no blank gap. Throttled
         // to one fetch center per 500m of travel.
-        if (Math.hypot(hero.x, hero.y) > 420 && !fetching) {
+        if (Math.hypot(hero.x, hero.y) > 300 && !fetching) { // v513 prefetch earlier: hotspot tiles need the head start before the 900m origin shift
           const o509 = originRef.current;
           const c509 = { lat: o509.lat + hero.y / 110540, lng: o509.lng + hero.x / (111320 * Math.cos((o509.lat * Math.PI) / 180)) };
-          if (!lastFetchCenter509 || Math.hypot((c509.lng - lastFetchCenter509.lng) * 111320 * Math.cos((o509.lat * Math.PI) / 180), (c509.lat - lastFetchCenter509.lat) * 110540) > 500) loadRoads(c509);
+          if (!lastFetchCenter509 || Math.hypot((c509.lng - lastFetchCenter509.lng) * 111320 * Math.cos((o509.lat * Math.PI) / 180), (c509.lat - lastFetchCenter509.lat) * 110540) > 350) loadRoads(c509);
         }
         if (Math.hypot(hero.x, hero.y) > 900) {
           const o = originRef.current;
@@ -3617,7 +3643,14 @@ export const StreetBoard: React.FC = () => {
             const sc = new Map<string, { kind: string; color: string }>();
             for (const [k, v] of spotCarRef.current) { const [kx, ky] = k.split(',').map(Number); sc.set(Math.round(kx - shiftX) + ',' + Math.round(ky - shiftY), v); }
             spotCarRef.current = sc;
-            bakeRef.current = null; pedGraphRef.current = null;
+            pedGraphRef.current = null;
+            // v513 origin shift keeps the ground picture, shifted
+            // with the world -- nulling it forced a full re-bake
+            // in the same frame as the shift (freeze + green flash
+            // risk). It re-bakes later on the normal stale timer.
+            if (bakeRef.current) { bakeRef.current.cx -= shiftX; bakeRef.current.cy -= shiftY; (bakeRef.current as any).roadsId = roadsRef.current; bakeRef.current.at = performance.now(); }
+            if (intersectionsRef.current) intersectionsRef.current = { ...intersectionsRef.current, roads: roadsRef.current, list: intersectionsRef.current.list.map((jn: any) => ({ ...jn, x: jn.x - shiftX, y: jn.y - shiftY })) }; // v513 junctions shift with world (reuse is safe)
+            gpsRef.current.graph = null; gpsRef.current.graphRoads = null; // v513 graph coords are origin-bound
           }
           loadRoads();
         }
@@ -4708,9 +4741,9 @@ export const StreetBoard: React.FC = () => {
           bake.roads !== roadsRef.current.length || bake.terrain !== terrainRef.current.length ||
           bake.buildings !== buildingsRef.current.length || bake.funParks !== funParkRef.current.length ||
           bake.trailers !== trailerRef.current.length || bake.labels !== labelsRef.current.length);
-        const softStale = dataStale && performance.now() - (bake?.at || 0) > (roadsSwapped509 ? 1200 : 12000); // v339 batching; v509 a tile swap (flying into new streets) re-bakes in ~1s, not 12s of stale downtown in the middle
+        const softStale = dataStale && performance.now() - (bake?.at || 0) > (roadsSwapped509 ? 3000 : 12000); // v513 3s: old asphalt stays up while new tiles settle, re-bake never stacks on the swap frame // v339 batching; v509 a tile swap (flying into new streets) re-bakes in ~1s, not 12s of stale downtown in the middle
         const edgeOut = !!bake && (Math.abs(cx - bake.cx) * pxPerM >= BAKE_M - 60 || Math.abs(cy - bake.cy) * pxPerM >= BAKE_M - 60);
-        const hardInvalid = !bake || bake.pxPerM !== pxPerM || (bake as any).scale !== renderScale;
+        const hardInvalid = !bake || bake.pxPerM !== pxPerM || (bake as any).scale !== renderScale || (bake as any).w513 !== w || (bake as any).h513 !== h; // v513 bake is sized to the window it was painted for
         if (hardInvalid || softStale || edgeOut) {
           const bw2 = Math.round((w + BAKE_M * 2) * renderScale), bh2 = Math.round((h + BAKE_M * 2) * renderScale);
           const bc = document.createElement('canvas');
@@ -4731,22 +4764,32 @@ export const StreetBoard: React.FC = () => {
               if (shiftX < 0) ctx.rect(w + BAKE_M * 2 + shiftX, 0, -shiftX, h + BAKE_M * 2);
               if (shiftY > 0) ctx.rect(0, 0, w + BAKE_M * 2, shiftY);
               if (shiftY < 0) ctx.rect(0, h + BAKE_M * 2 + shiftY, w + BAKE_M * 2, -shiftY);
-              ctx.clip();
+              ctx.save(); ctx.clip();
               ctx.fillStyle = '#bfb9a8'; ctx.fillRect(0, 0, w + BAKE_M * 2, h + BAKE_M * 2);
               drawStatic();
+              ctx.restore(); // v513 clip never leaks past the strip
             } else {
               ctx.fillStyle = '#bfb9a8'; ctx.fillRect(0, 0, w + BAKE_M * 2, h + BAKE_M * 2);
               drawStatic();
             }
             ctx = mainCtx; drawCx = cx; drawCy = cy; drawW = w; drawH = h;
-            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roadsId: roadsRef.current, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length, at: canShift ? (bake?.at || performance.now()) : performance.now(), scale: renderScale } as any;
+            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roadsId: roadsRef.current, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length, at: canShift ? (bake?.at || performance.now()) : performance.now(), scale: renderScale, w513: w, h513: h } as any;
           }
         }
         if (bakeRef.current) {
           const b = bakeRef.current;
           const srcX = (BAKE_M + (cx - b.cx) * pxPerM) * renderScale;
           const srcY = (BAKE_M - (cy - b.cy) * pxPerM) * renderScale;
-          ctx.drawImage(b.canvas, srcX, srcY, w * renderScale, h * renderScale, 0, 0, w, h);
+          // v513 never blit a source rect outside the cached
+          // picture: that draws nothing and leaves the flat
+          // green base showing (his screenshot). Repaint the
+          // ground live this frame and drop the stale bake.
+          if (srcX < 0 || srcY < 0 || srcX + w * renderScale > b.canvas.width + 1 || srcY + h * renderScale > b.canvas.height + 1 || !b.canvas.width || !b.canvas.height) {
+            bakeRef.current = null;
+            drawStatic();
+          } else {
+            ctx.drawImage(b.canvas, srcX, srcY, w * renderScale, h * renderScale, 0, 0, w, h);
+          }
         } else {
           drawStatic();
         }
@@ -4792,7 +4835,7 @@ export const StreetBoard: React.FC = () => {
         // center sat off-screen while its crosswalk was on-screen.
         // Now: recompute here first if stale, cull per crosswalk
         // with a zoom-scaled margin.
-        if (!undergroundRef.current && roadsRef.current.length && (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current)) {
+        if (!undergroundRef.current && roadsRef.current.length && (!intersectionsRef.current || (intersectionsRef.current.roads !== roadsRef.current && performance.now() - ((intersectionsRef.current as any).at || 0) > 6000))) { // v513 intersections rebuild throttled (was full node scan on every tile swap)
           const nodes503 = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
           roadsRef.current.forEach((line, li) => {
             for (let i = 0; i < line.length; i++) {
@@ -4816,11 +4859,11 @@ export const StreetBoard: React.FC = () => {
             if (list503.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
             list503.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
           }
-          intersectionsRef.current = { roads: roadsRef.current, list: list503 };
+          intersectionsRef.current = { roads: roadsRef.current, list: list503, at: performance.now() } as any;
         }
-        if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
+        if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.list) {
           const cwMargin = 34 * pxPerM + 60; // v503 zoom-scaled: crosswalk on-screen = drawn
-          for (const jn of intersectionsRef.current.list) {
+          for (const jn of intersectionsRef.current?.list ?? []) {
             const [jx, jy] = toScreen(jn.x, jn.y);
             if (jx < -cwMargin || jy < -cwMargin || jx > w + cwMargin || jy > h + cwMargin) continue;
             for (const arm of jn.arms) {
@@ -4845,8 +4888,8 @@ export const StreetBoard: React.FC = () => {
         // sidewalk corners), shared by the solid collision below
         // and the sign draw later -- same spot both places.
         const stopSigns512: Array<{ x: number; y: number }> = [];
-        if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
-          for (const jn of intersectionsRef.current.list) {
+        if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.list) {
+          for (const jn of intersectionsRef.current?.list ?? []) {
             if (Math.abs(jn.x - cx) > w / pxPerM / 2 + 90 || Math.abs(jn.y - cy) > h / pxPerM / 2 + 90) continue;
             if (!isStopJunction(jn.x, jn.y, jn.arms.length)) continue;
             for (const arm of jn.arms) { const sp = stopSignPos512(jn, arm); if (sp) stopSigns512.push(sp); }
@@ -4909,7 +4952,7 @@ export const StreetBoard: React.FC = () => {
           const cached = lampCacheRef.current;
           if (cached && cached.key === key) return cached.lamps;
           const lamps: Array<{ x: number; y: number; dx: number; dy: number }> = [];
-          const jns = (intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) ? intersectionsRef.current.list : [];
+          const jns = (intersectionsRef.current && intersectionsRef.current.list) ? intersectionsRef.current.list : [];
           for (const line of roadsRef.current) {
             if (lamps.length >= 160 || line.length < 2) continue;
             // skip whole line if far from camera
@@ -5892,7 +5935,7 @@ export const StreetBoard: React.FC = () => {
             const traffic = trafficRef.current as any[];
             const tNow = performance.now();
             // road graph: shared OSM nodes, cached per roads load
-            if (!(traffic as any)._graph || (traffic as any)._graphRoads !== roadsRef.current) {
+            if (!(traffic as any)._graph || ((traffic as any)._graphRoads !== roadsRef.current && performance.now() - ((traffic as any)._graphAt || 0) > 45000)) { // v513 reuse traffic graph across tile swaps, rebuild at most every 45s
               const nodes = new Map<string, { x: number; y: number; nbrs: Set<string> }>();
               const edges: Array<[string, string]> = [];
               const keyOf = (x: number, y: number) => Math.round(x / 2) + ':' + Math.round(y / 2);
@@ -5909,7 +5952,7 @@ export const StreetBoard: React.FC = () => {
                 }
               }
               (traffic as any)._graph = { nodes, edges };
-              (traffic as any)._graphRoads = roadsRef.current;
+              (traffic as any)._graphRoads = roadsRef.current; (traffic as any)._graphAt = performance.now();
             }
             const graph = (traffic as any)._graph as { nodes: Map<string, { x: number; y: number; nbrs: Set<string> }>; edges: Array<[string, string]> };
             const laneOff = 3.4; // right lane center
@@ -6045,7 +6088,7 @@ export const StreetBoard: React.FC = () => {
               const fx = Math.cos(v.angle), fy = Math.sin(v.angle);
               // red/yellow light at the junction ahead: stop at crosswalk
               if (node.nbrs.size >= 3 && distNode > 8 && distNode < 30) {
-                const jnT = intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current ? intersectionsRef.current.list.find((j: any) => Math.hypot(j.x - node.x, j.y - node.y) < 7) : null;
+                const jnT = intersectionsRef.current && intersectionsRef.current.list ? intersectionsRef.current.list.find((j: any) => Math.hypot(j.x - node.x, j.y - node.y) < 7) : null;
                 if (isStopJunction(node.x, node.y, jnT ? jnT.arms.length : node.nbrs.size)) { // same corner classification as the drawn sign/light
                   // v509 STOP SIGN: roll up to the stop line, full
                   // stop about a second, then go. Once per approach
@@ -7249,7 +7292,7 @@ export const StreetBoard: React.FC = () => {
           // intersections + crosswalks: same real intersections the
           // traffic lights use (shared node, 3+ arms), computed here
           // so people can route before the lights draw
-          if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
+          if (!intersectionsRef.current || (intersectionsRef.current.roads !== roadsRef.current && performance.now() - ((intersectionsRef.current as any).at || 0) > 6000)) { // v513 throttled
             const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
             roadsRef.current.forEach((line, li) => {
               for (let i = 0; i < line.length; i++) {
@@ -7273,9 +7316,9 @@ export const StreetBoard: React.FC = () => {
               if (list.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
               list.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
             }
-            intersectionsRef.current = { roads: roadsRef.current, list };
+            intersectionsRef.current = { roads: roadsRef.current, list, at: performance.now() } as any;
           }
-          const pedIntersections = intersectionsRef.current.list;
+          const pedIntersections = intersectionsRef.current?.list ?? [];
           // pedestrian light: crossing a north-south street you walk
           // east-west with EW traffic green (NS traffic stopped), and
           // crossing an east-west street you walk with NS green.
@@ -11415,8 +11458,8 @@ export const StreetBoard: React.FC = () => {
             let effSpeed = speed;
             // stop before the crosswalk when this bus's own light is red;
             // a bus already in the junction keeps going and clears it
-            if (myLight !== 'green' && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
-              for (const jn of intersectionsRef.current.list) {
+            if (myLight !== 'green' && intersectionsRef.current && intersectionsRef.current.list) {
+              for (const jn of intersectionsRef.current?.list ?? []) {
                 const dx = jn.x - here.x; const dy = jn.y - here.y;
                 const fwd = dx * hx + dy * hy;
                 const side = Math.abs(dx * hy - dy * hx);
@@ -11453,7 +11496,7 @@ export const StreetBoard: React.FC = () => {
       // traffic coming to it, pole to the right.
       const lightImg = images.get('traffic-light');
       if (!undergroundRef.current && roadsRef.current.length) { // v509 stop signs draw even if the light sprite is still loading
-        if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
+        if (!intersectionsRef.current || (intersectionsRef.current.roads !== roadsRef.current && performance.now() - ((intersectionsRef.current as any).at || 0) > 6000)) { // v513 throttled
           const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
           roadsRef.current.forEach((line, li) => {
             for (let i = 0; i < line.length; i++) {
@@ -11478,9 +11521,9 @@ export const StreetBoard: React.FC = () => {
             if (list.some((q) => Math.hypot(q.x - node.x, q.y - node.y) < 40)) continue;
             list.push({ x: node.x, y: node.y, arms: [...node.arms.values()].slice(0, 5) });
           }
-          intersectionsRef.current = { roads: roadsRef.current, list };
+          intersectionsRef.current = { roads: roadsRef.current, list, at: performance.now() } as any;
         }
-        for (const jn of intersectionsRef.current.list) {
+        for (const jn of intersectionsRef.current?.list ?? []) {
           const [jx, jy] = toScreen(jn.x, jn.y);
           if (jx < -140 || jy < -140 || jx > w + 140 || jy > h + 140) continue;
           for (const arm of jn.arms) {
@@ -11842,7 +11885,7 @@ export const StreetBoard: React.FC = () => {
           gps.active = false; gps.route = [];
           weaponRef.current.msg = 'GPS · ARRIVED ' + gps.label; weaponRef.current.msgUntil = performance.now() + 3000;
         } else {
-          if (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 35 || (performance.now() - gps.routeAt > 4000 && Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 12)) computeGpsRoute();
+          if (performance.now() - gps.routeAt > 2500 && (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 55)) computeGpsRoute(); // v513 re-route at most every 2.5s / 55m (was every 35m + every tile swap = freeze stutter driving to the gas station); line/pill stay live between
           const route: Array<[number, number]> = gps.route.length > 1 ? gps.route : [[heroG.x, heroG.y], [gps.x, gps.y]];
           // v512: line already painted early, under street names/cars.
           // destination pin + label
@@ -12311,7 +12354,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.512
+        OpenStreetMap · BUILD v2026.12.26.513
       </div>
     </div>
   );

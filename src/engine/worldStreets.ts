@@ -67,6 +67,12 @@ const ROAD_CLASSES = new Set([
 ]);
 
 export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
+  // v513 LEAVING THE START AREA FREEZE (his theory, right): tile
+  // decode/shift for 9 tiles used to land in a few giant frames
+  // exactly when he drove into a new area -- worse on hotspot.
+  // Yield between tiles; old streets stay on screen until the
+  // whole new world is ready to swap in at once.
+  const tick513 = () => new Promise((r) => setTimeout(r, 0));
   const template = await getTemplate();
   const center = tileXY(origin.lat, origin.lng, TILE_Z);
   const roads: number[][][] = [];
@@ -160,6 +166,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
         busStations.push(...cached.busStations ?? []); busStops.push(...cached.busStops ?? []); marinas.push(...cached.marinas ?? []); militaryBases.push(...cached.militaryBases ?? []); churches.push(...cached.churches ?? []); theaters.push(...cached.theaters ?? []); zoos.push(...cached.zoos ?? []); autoShops.push(...cached.autoShops ?? []); postOffices.push(...cached.postOffices ?? []); courthouses.push(...cached.courthouses ?? []); farms.push(...cached.farms ?? []); warehouses.push(...cached.warehouses ?? []); lighthouses.push(...cached.lighthouses ?? []);
         subwayLines.push(...cached.subwayLines ?? []);
         railways.push(...cached.railways ?? []);
+        await tick513(); // v513 one cached tile per frame at most
         continue;
       }
       jobs.push(
@@ -171,6 +178,7 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
           const res = await fetch(url);
           if (!res.ok) return;
           const buf = await res.arrayBuffer();
+          await tick513(); // v513 decode starts on a fresh frame, not stacked on the fetch burst
           const tile = new VectorTile(new PbfReader(new Uint8Array(buf)));
           const layer = tile.layers['transportation'];
           const tileRoads: number[][][] = [];
