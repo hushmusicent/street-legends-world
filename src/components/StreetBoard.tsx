@@ -3494,7 +3494,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.522', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.523', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -7763,6 +7763,25 @@ export const StreetBoard: React.FC = () => {
               if (cash > 0) wpD.drops.push({ x: q.x + 1.9, y: q.y + 1.3, kind: 'money', amount: cash, slot: 0, at: nowMs }); if (q.bum) q.bumRobbed = 0; // v517 robbed cash now on the ground
               const gunSlot = (q.wantedRole === 'swat' || q.wantedRole === 'military' || (q.kind >= 134 && q.kind <= 149)) ? 2 : q.officer || q.wantedRole ? 1 : q.gang ? (q.gun === 2 ? 2 : q.gun === 1 ? 1 : Math.random() < 0.5 ? 2 : 1) : 0; // v505 people drop the weapon they have: cop pistol, SWAT/military machine gun, gang pistol/machine gun
               if (gunSlot) wpD.drops.push({ x: q.x - 1.9, y: q.y + 1.7, kind: 'gun', amount: gunSlot === 2 ? 50 : 12, slot: gunSlot, at: nowMs });
+              // v523 his order: dealers and gangs drop drugs when
+              // they die. Dealer: 1-3 oz mixed types, always.
+              // Gang: 40% chance of 1 oz. Weighted to cheaper
+              // drugs. Only dropped drugs are found on the ground
+              // (no ground spawns); despawn with other drops (90s).
+              if (q.dealer || q.gang) {
+                const drugOz523 = q.dealer ? 1 + Math.floor(Math.random() * 3) : (Math.random() < 0.4 ? 1 : 0);
+                const bag523: Record<number, number> = {};
+                for (let oz523 = 0; oz523 < drugOz523; oz523++) {
+                  const roll523 = Math.random();
+                  const idx523 = roll523 < 0.34 ? 0 : roll523 < 0.58 ? 1 : roll523 < 0.78 ? 2 : roll523 < 0.92 ? 3 : 4; // Grass/Pills/Rock Candy/Flake/Brown Sugar
+                  bag523[idx523] = (bag523[idx523] || 0) + 1;
+                }
+                let off523 = 0;
+                for (const k523 of Object.keys(bag523)) {
+                  wpD.drops.push({ x: q.x + (off523 - 1) * 2.1, y: q.y - 2.0 - (off523 % 2) * 1.2, kind: 'drug', amount: bag523[Number(k523)], slot: Number(k523), at: nowMs });
+                  off523++;
+                }
+              }
               if (wpD.drops.length > 80) wpD.drops.splice(0, wpD.drops.length - 80);
             }
             // walk over a drop to take it (on foot)
@@ -7772,7 +7791,12 @@ export const StreetBoard: React.FC = () => {
                 if (nowMs - d.at < 400) continue; // let it land first
                 if (Math.hypot(d.x - hero.x, d.y - hero.y) > 3.6) continue;
                 wpD.drops.splice(i, 1);
-                if (d.kind === 'money') {
+                if (d.kind === 'drug') {
+                  const f523 = PHARMACY_ITEMS[d.slot] || PHARMACY_ITEMS[0];
+                  (plD as any).meds = (plD as any).meds || {};
+                  (plD as any).meds[f523.key] = ((plD as any).meds[f523.key] || 0) + d.amount;
+                  wpD.msg = f523.icon + ' ' + f523.name + ' +' + d.amount + ' OZ · have x' + (plD as any).meds[f523.key]; wpD.msgUntil = nowMs + 2500;
+                } else if (d.kind === 'money') {
                   const amt518 = (plD as any).luckUntil > nowMs ? Math.round(d.amount * 1.5) : d.amount; // v518 Brown Sugar luck +50% cash
                   plD.money += amt518; bumpStat('moneyEarned', amt518);
                   wpD.msg = '+$' + fmtN(amt518) + ((plD as any).luckUntil > nowMs ? ' 🍀' : '') + ' · $' + fmtN(plD.money); wpD.msgUntil = nowMs + 2500;
@@ -10816,9 +10840,23 @@ export const StreetBoard: React.FC = () => {
               const bob = Math.sin(nowMs / 280 + d.x) * Math.max(1.5, pxPerM * 0.18);
               const ps = Math.max(16, 2.0 * pxPerM);
               const pulse = 0.30 + 0.16 * Math.sin(nowMs / 220 + d.y);
-              ctx.fillStyle = d.kind === 'money' ? `rgba(70,220,110,${pulse})` : `rgba(255,210,60,${pulse})`;
+              ctx.fillStyle = d.kind === 'money' ? `rgba(70,220,110,${pulse})` : d.kind === 'drug' ? `rgba(190,120,255,${pulse})` : `rgba(255,210,60,${pulse})`;
               ctx.beginPath(); ctx.ellipse(sx, sy + ps * 0.34, ps * 0.85, ps * 0.34, 0, 0, Math.PI * 2); ctx.fill();
-              if (d.kind === 'money') {
+              if (d.kind === 'drug') {
+                const f523 = PHARMACY_ITEMS[d.slot] || PHARMACY_ITEMS[0];
+                const bagCols523 = ['#2e6b34', '#0d7a6f', '#c94f7c', '#3e7cb1', '#8a5a2b'];
+                ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(0.12);
+                const pu = ps / 52;
+                ctx.fillStyle = 'rgba(240,240,235,0.92)'; ctx.beginPath(); ctx.moveTo(-13*pu,-16*pu); ctx.lineTo(13*pu,-16*pu); ctx.lineTo(17*pu,14*pu); ctx.quadraticCurveTo(0,20*pu,-17*pu,14*pu); ctx.closePath(); ctx.fill(); // baggie
+                ctx.strokeStyle = 'rgba(60,60,70,0.8)'; ctx.lineWidth = 1.8*pu; ctx.stroke();
+                ctx.fillStyle = bagCols523[d.slot] || '#7a4a9e'; ctx.beginPath(); ctx.ellipse(0, 6*pu, 12*pu, 9*pu, 0, 0, Math.PI*2); ctx.fill(); // contents
+                ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(-13*pu, -16*pu, 26*pu, 4.5*pu); // zip seal
+                ctx.restore();
+                ctx.font = `bold ${Math.max(11, pxPerM * 1.6)}px sans-serif`; ctx.textAlign = 'center';
+                ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.fillStyle = '#e6b8ff';
+                const dl523 = f523.icon + ' ' + f523.name + ' x' + d.amount;
+                ctx.strokeText(dl523, sx, sy - ps * 0.78 + bob); ctx.fillText(dl523, sx, sy - ps * 0.78 + bob);
+              } else if (d.kind === 'money') {
                 ctx.save(); ctx.translate(sx, sy + bob); ctx.rotate(-0.14);
                 const pu = ps / 52;
                 for (let i = 0; i < 3; i++) {
@@ -13331,7 +13369,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.522
+        OpenStreetMap · BUILD v2026.12.26.523
       </div>
     </div>
   );
