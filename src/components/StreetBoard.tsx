@@ -353,6 +353,7 @@ export const StreetBoard: React.FC = () => {
   // v517 BUM TALK: give-food yes/no window state (bum = the Person)
   const bumTalkRef = useRef<any>({ open: false, bum: null, sel: 0, rects: [] as any[], tapChoice: -1, triWas: false, xWas: false, circWas: false, dirWas: false });
   const dealerTradeRef = useRef<any>({ open: false, dealer: null, sel: 0, tab: 0, rects: [] as any[], tap: null, msg: '', msgUntil: 0, triWas: false, xWas: false, circWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false }); // v520 dealer drug trade
+  const richTradeRef = useRef<any>({ open: false, rich: null, kind: '', item: 0, sel: 0, rects: [] as any[], tapChoice: -1, msg: '', msgUntil: 0, triWas: false, xWas: false, circWas: false, dirWas: false }); // v522 rich talk: hidden buyer/undercover/regular, guess who
   const lifeBarRef = useRef<HTMLDivElement | null>(null);
   const lifeTextRef = useRef<HTMLDivElement | null>(null);
   const armorBarRef = useRef<HTMLDivElement | null>(null);
@@ -1865,7 +1866,7 @@ export const StreetBoard: React.FC = () => {
           const xNow495b = inputRef.current.xTouch;
           if (xNow495b && !(draw as any)._xWas495 && !drv495b) inputRef.current.jumpAt = performance.now();
           (draw as any)._xWas495 = xNow495b; }
-        if (bumTalkRef.current.open || dealerTradeRef.current.open) { ix = 0; iy = 0; run = false; inputRef.current.r2 = false; inputRef.current.punchAt = 0; } // v517/v520 talking/trading: stand still, no punch
+        if (bumTalkRef.current.open || dealerTradeRef.current.open || richTradeRef.current.open) { ix = 0; iy = 0; run = false; inputRef.current.r2 = false; inputRef.current.punchAt = 0; } // v517/v520/v522 talking/trading: stand still, no punch
         // v495 GTA5 L1 weapon wheel on foot: hold L1, right stick
         // (or left stick / joystick) picks, release L1 to equip.
         // Q/E still cycle on keyboard.
@@ -3493,13 +3494,14 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.520', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.522', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
           return;
         }
-        const bumBlock517 = bumTalkRef.current.open || dealerTradeRef.current.open || (!car.driving && (peopleRef.current as any[]).some((q: any) => ((q.bum && q.act === 'bumWait') || q.dealer) && !q.dead && Math.hypot(q.x - hero.x, q.y - hero.y) < 6)); // v517/v520 △ talks to bum/dealer first
+        const richTalk522 = (q: any) => q.rich && !q.dead && performance.now() >= (q.richCooldownUntil522 || 0) && q.act !== 'fight' && q.act !== 'flee' && q.act !== 'cower' && q.act !== 'harassRich'; // v522 ANY rich can be talked to -- no label who is buyer/undercover/regular
+        const bumBlock517 = bumTalkRef.current.open || dealerTradeRef.current.open || richTradeRef.current.open || (!car.driving && (peopleRef.current as any[]).some((q: any) => ((q.bum && q.act === 'bumWait') || q.dealer || richTalk522(q)) && !q.dead && Math.hypot(q.x - hero.x, q.y - hero.y) < 6)); // v517/v520/v522 △ talks to bum/dealer/rich first
         if (crossNow && !(draw as any)._crossWas && !bumBlock517) {
           const nearSubway = subwayRef.current.some((g) => Math.hypot(hero.x - g.x, hero.y - g.y) < 30);
           const storeHit = findStore();
@@ -3594,8 +3596,14 @@ export const StreetBoard: React.FC = () => {
           for (const v of allVehicles()) { if (Math.abs((hero.alt || 0) - (v.alt || 0)) > 3.2) continue; const d = Math.hypot(hero.x - v.x, hero.y - v.y); if (d < nearD) { nearD = d; nearV = v; } }
           const near = !car.driving && !!nearV;
           const storeNear = !car.driving ? findStore() : null;
+          // v522 talk prompts (bum/dealer/rich \u25b3 TALK) win over
+          // the car prompt -- people code sets them later in the
+          // frame; don't overwrite/hide them here.
+          if (!car.driving && bumBlock517) { if (bumTalkRef.current.open || dealerTradeRef.current.open || richTradeRef.current.open) promptRef.current.style.display = 'none'; }
+          else {
           promptRef.current.style.display = near || car.driving || storeNear ? 'block' : 'none';
           promptRef.current.textContent = car.driving ? ((car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane' ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · PUSH + R2 UP') : (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · R2 UP · L2 DOWN') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'trike' ||  car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT' : car.kind === 'rowboat' ? '△ OUT · R2 ROW · L2 BACK · L1 SHOOT' : car.kind === 'sailboat' ? '△ OUT · R2 SAIL · L2 BACK · L1 SHOOT' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R2 GAS · L2 REV · L1 SHOOT' : car.kind === 'tank' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 CANNON' : car.kind === 'missilelauncher' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 MISSILE' : '△ OUT · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'trike' ||  nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'biplane' ? '△ ENTER BIPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'glider' ? '△ ENTER GLIDER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cropduster' ? '△ ENTER CROP DUSTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fighterjet' ? '△ ENTER FIGHTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoplane' ? '△ ENTER CARGO PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'jet' ? '△ ENTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'seaplane' ? '△ ENTER SEAPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'smallplane' ? '△ ENTER SMALL PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'trike' ? '△ RIDE TRIKE' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
+          }
           // v510 CONTROLS OFF THE GAME SCREEN (his order): the
           // persistent driving controls list pill is gone -- it
           // lives in the pause CONTROLS tab now. Only the minimal
@@ -9871,6 +9879,100 @@ export const StreetBoard: React.FC = () => {
             dt520.upWas = up520; dt520.downWas = down520; dt520.leftWas = left520; dt520.rightWas = right520;
           }
 
+          // v522 RICH TALK -- GUESS WHO (his correction): rich
+          // buyers do NOT run up on the player and there is NO
+          // label/prompt telling who they are. Every rich shows
+          // the same \u25b3 TALK; the player has to guess. Hidden
+          // roll on EACH talk (rerolled per encounter, never a
+          // fixed identity to learn): 30% buyer, 10% undercover,
+          // 60% regular. Buyer wants exactly 1 drug item (1 oz
+          // of one drug, here and there) at 10% MORE -- sell
+          // YES/NO, no inventory = can't sell. Undercover poses
+          // as a buyer wanting 1 item: YES = revealed, bust,
+          // 1 violation (wanted 1), NO sale, item kept; NO =
+          // walks off, no bust. Regular = small talk, walks
+          // off. Cooldown per rich after any talk (buyer sale
+          // 3 min, refusal 2 min, regular 1 min) so one rich
+          // can't be farmed/rerolled back to back.
+          {
+            const rt522 = richTradeRef.current;
+            const pl522 = playerRef.current as any;
+            pl522.meds = pl522.meds || {};
+            const talkable522 = (q: any) => q.rich && !q.dead && nowMs >= (q.richCooldownUntil522 || 0) && q.act !== 'fight' && q.act !== 'flee' && q.act !== 'cower' && q.act !== 'harassRich';
+            const price522 = (f: any) => Math.round(f.price * 1.1);
+            const say522 = (m: string) => { rt522.msg = m; rt522.msgUntil = nowMs + 3000; weaponRef.current.msg = m; weaponRef.current.msgUntil = nowMs + 3000; };
+            const walkOff522 = (q: any, coolMs: number) => { q.richCooldownUntil522 = nowMs + coolMs; q.act = 'walk'; q.route = undefined; const fd = Math.hypot(q.x - hero.x, q.y - hero.y) || 1; q.tx = q.x + (q.x - hero.x) / fd * 60; q.ty = q.y + (q.y - hero.y) / fd * 60; };
+            const triNow522 = inputRef.current.triangle || pads.some((pad: any) => pad?.buttons[3]?.pressed);
+            const triEdge522 = triNow522 && !rt522.triWas; rt522.triWas = triNow522;
+            if (rt522.open) {
+              const q = rt522.rich;
+              if (!q || q.dead || Math.hypot(q.x - hero.x, q.y - hero.y) > 10 || carRef.current.driving) { rt522.open = false; rt522.rich = null; if (q && !q.dead) walkOff522(q, 60000); }
+              else {
+                q.act = 'talk'; q.actUntil = nowMs + 3000; q.angle = Math.atan2(hero.y - q.y, hero.x - q.x);
+                const dirNow522 = pads.some((pad: any) => pad?.buttons[14]?.pressed || pad?.buttons[15]?.pressed || pad?.buttons[12]?.pressed || pad?.buttons[13]?.pressed) || Math.abs(inputRef.current.x) > 0.6 || Math.abs(inputRef.current.y) > 0.6;
+                if (dirNow522 && !rt522.dirWas) rt522.sel = rt522.sel === 0 ? 1 : 0;
+                rt522.dirWas = dirNow522;
+                const xNow522 = pads.some((pad: any) => pad?.buttons[0]?.pressed) || inputRef.current.xTouch;
+                const circNow522 = pads.some((pad: any) => pad?.buttons[1]?.pressed) || inputRef.current.circleBtnTouch;
+                let choice522 = -1;
+                if (rt522.tapChoice >= 0) { choice522 = rt522.tapChoice; rt522.tapChoice = -1; }
+                else if (xNow522 && !rt522.xWas) choice522 = rt522.sel;
+                else if (circNow522 && !rt522.circWas) choice522 = 1; // Circle = NO
+                rt522.xWas = xNow522; rt522.circWas = circNow522;
+                const f522: any = PHARMACY_ITEMS[rt522.item];
+                if (choice522 === 0) {
+                  if ((pl522.meds[f522.key] || 0) < 1) { say522("YOU DON'T HAVE " + f522.name); rt522.sel = 1; }
+                  else if (rt522.kind === 'undercover') {
+                    // revealed: bust, 1 violation, no sale, item kept.
+                    // Undercover IS police, so wanted 1 even though
+                    // no uniformed cop saw it (see-only rule kept
+                    // for everyone else).
+                    rt522.open = false; rt522.rich = null;
+                    q.rich = false; q.officer = true; q.act = 'copChase'; q.actUntil = nowMs + 60000; q.chaseTarget = undefined;
+                    const w522 = wantedRef.current;
+                    w522.points = Math.max(w522.points, 1); if (w522.level < 1) w522.level = 1;
+                    w522.lastCrimeAt = nowMs; w522.lastSeenAt = nowMs; w522.decayAt = 0; w522.outSince = 0;
+                    w522.lastX = hero.x; w522.lastY = hero.y; w522.hotX = hero.x; w522.hotY = hero.y;
+                    w522.hotMaxR = Math.max(w522.hotMaxR, 105); w522.hotR = w522.hotMaxR;
+                    crimeRef.current = { violator: 'player', x: hero.x, y: hero.y, kind: 'drug-sell-undercover', at: nowMs, until: nowMs + 90000 };
+                    say522('UNDERCOVER! BUSTED SELLING DRUGS! WANTED ' + w522.level);
+                  } else {
+                    const total522 = price522(f522);
+                    pl522.meds[f522.key]--; pl522.money += total522; bumpStat('moneyEarned', total522);
+                    rt522.open = false; rt522.rich = null;
+                    say522('SOLD 1 OZ ' + f522.name + ' +$' + fmtN(total522) + ' \u00b7 $' + fmtN(pl522.money));
+                    walkOff522(q, 180000);
+                  }
+                } else if (choice522 === 1) {
+                  rt522.open = false; rt522.rich = null;
+                  say522('NO SALE');
+                  walkOff522(q, 120000); // buyer or undercover, never revealed on a NO
+                }
+              }
+            } else if (!carRef.current.driving && !bumTalkRef.current.open && !dealerTradeRef.current.open) {
+              const nearRich = people.filter((q: any) => talkable522(q) && Math.hypot(q.x - hero.x, q.y - hero.y) < 6).sort((a2: any, b2: any) => Math.hypot(a2.x - hero.x, a2.y - hero.y) - Math.hypot(b2.x - hero.x, b2.y - hero.y))[0];
+              const nearDealer522 = people.some((q: any) => q.dealer && !q.dead && q.act !== 'fight' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6);
+              const waitBum522 = people.some((q: any) => q.bum && !q.dead && q.act === 'bumWait' && Math.hypot(q.x - hero.x, q.y - hero.y) < 6);
+              if (nearRich && !nearDealer522 && !waitBum522) {
+                if (promptRef.current) { promptRef.current.textContent = '\u25b3 TALK'; promptRef.current.style.display = 'block'; }
+                if (triEdge522) {
+                  nearRich.act = 'talk'; nearRich.actUntil = nowMs + 3000; nearRich.angle = Math.atan2(hero.y - nearRich.y, hero.x - nearRich.x);
+                  const roll522 = Math.random();
+                  if (roll522 >= 0.40) {
+                    say522(['NICE DAY, HUH?', 'BUSINESS IS GOOD.', 'I GOT SOMEWHERE TO BE.', 'WATCH YOURSELF OUT HERE.'][Math.floor(Math.random() * 4)]);
+                    walkOff522(nearRich, 60000);
+                  } else {
+                    rt522.open = true; rt522.rich = nearRich;
+                    rt522.kind = roll522 < 0.30 ? 'buyer' : 'undercover';
+                    rt522.item = Math.floor(Math.random() * PHARMACY_ITEMS.length);
+                    rt522.sel = (pl522.meds[PHARMACY_ITEMS[rt522.item].key] || 0) > 0 ? 0 : 1;
+                    rt522.xWas = true; rt522.circWas = true; rt522.dirWas = true;
+                  }
+                }
+              }
+            }
+          }
+
           // dealers pace their corner, talk to passersby/player;
           // police who see a dealer talking come closer; still talking = fight
           for (const q of people) {
@@ -10644,6 +10746,36 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = 'rgba(255,255,255,0.8)'; ctx.font = 'bold 12px sans-serif';
               ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ 1 oz · ✕ 10 oz · ○ close · tap', w / 2, fy + 48);
             } else dt520.rects = [];
+          }
+
+          // v522 rich talk window: buyer and undercover look
+          // IDENTICAL -- sell exactly 1 oz YES/NO, no label.
+          {
+            const rt522 = richTradeRef.current;
+            if (rt522.open && rt522.rich && !rt522.rich.dead) {
+              const pl522 = playerRef.current as any;
+              const f522: any = PHARMACY_ITEMS[rt522.item];
+              const have522 = pl522.meds?.[f522.key] || 0;
+              const bw = Math.min(360, w - 24), bh = 150, bx = (w - bw) / 2, by = h - bh - 150;
+              ctx.fillStyle = 'rgba(8,10,18,0.92)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill();
+              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
+              ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 20px sans-serif';
+              ctx.fillText('SELL 1 OZ ' + f522.name + '?', w / 2, by + 34);
+              ctx.font = 'bold 14px sans-serif'; ctx.fillStyle = have522 > 0 ? '#9fe8c8' : '#ff8a8a';
+              ctx.fillText(have522 > 0 ? '$' + fmtN(Math.round(f522.price * 1.1)) + ' \u00b7 have x' + fmtN(have522) + ' \u00b7 cash $' + fmtN(pl522.money) : "YOU DON'T HAVE " + f522.name, w / 2, by + 62);
+              rt522.rects = [];
+              ['YES', 'NO'].forEach((label, i) => {
+                const rw = (bw - 36) / 2, rx = bx + 12 + i * (rw + 12), ry = by + 84, rh = 44;
+                const disabled = i === 0 && have522 < 1;
+                ctx.fillStyle = disabled ? 'rgba(255,255,255,0.08)' : rt522.sel === i ? '#ffd23c' : 'rgba(255,255,255,0.14)';
+                ctx.beginPath(); ctx.roundRect(rx, ry, rw, rh, 10); ctx.fill();
+                ctx.fillStyle = disabled ? 'rgba(255,255,255,0.35)' : rt522.sel === i ? '#111318' : '#ffffff';
+                ctx.font = 'bold 18px sans-serif'; ctx.fillText(label, rx + rw / 2, ry + rh / 2);
+                rt522.rects.push({ x: rx, y: ry, w: rw, h: rh, choice: i });
+              });
+              ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 11px sans-serif';
+              ctx.fillText('\u2190\u2192 pick \u00b7 \u2715 confirm \u00b7 \u25cb no \u00b7 tap', w / 2, by + bh - 10);
+            } else rt522.rects = [];
           }
 
           // draw ambulance + medic
@@ -12924,6 +13056,11 @@ export const StreetBoard: React.FC = () => {
         for (const r of dtT.rects) if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { dtT.tap = r; return; }
         return;
       }
+      const rtT = richTradeRef.current; // v522 tap YES/NO on rich talk window
+      if (rtT.open) {
+        for (const r of rtT.rects) if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { rtT.tapChoice = r.choice; return; }
+        return;
+      }
       // v274: tap the clerk window -- tap a tab to switch, tap a
       // row to pick it, tap the picked row again to buy/sell
       const indT = indoorRef.current;
@@ -13194,7 +13331,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.520
+        OpenStreetMap · BUILD v2026.12.26.522
       </div>
     </div>
   );
