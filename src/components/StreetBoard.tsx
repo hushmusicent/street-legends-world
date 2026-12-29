@@ -245,7 +245,7 @@ export const StreetBoard: React.FC = () => {
   // points; 1=2 cops, 2=4 cops+cars, 3=6+SWAT, 4=8+helicopter,
   // 5=military too. On water: police boats, Coast Guard, Navy.
   // Escape unseen and sirens drop one at a time.
-  const wantedRef = useRef({ level: 0, points: 0, lastCrimeAt: 0, lastSeenAt: 0, decayAt: 0, lastX: 0, lastY: 30, spawnAt: 0, hotX: 0, hotY: 30, hotR: 0, hotMaxR: 0, outSince: 0, hotLevel: 0 }); // v485 hot circle zone
+  const wantedRef = useRef({ level: 0, points: 0, lastCrimeAt: 0, lastSeenAt: 0, decayAt: 0, lastX: 0, lastY: 30, spawnAt: 0, hotX: 0, hotY: 30, hotR: 0, hotMaxR: 0, outSince: 0, hotLevel: 0, seenNow: false }); // v485 hot circle zone, v507 seenNow = a cop spots him right now
   const sirenRef = useRef<HTMLDivElement | null>(null);
   const wantedUnitsRef = useRef<any[]>([]); // SWAT/heli/military/boats
   // v316 LAW: one active violator at a time. Player crimes always
@@ -256,6 +256,25 @@ export const StreetBoard: React.FC = () => {
   const crimeRef = useRef<any>(null);
   const reportCrime = (violator: any, x: number, y: number, kind: string) => {
     const now = performance.now();
+    // v507 POLICE SEE ONLY (his order): cops are alerted ONLY if a
+    // cop / SWAT / military person or vehicle actually sees it in
+    // the viewpoint cone we made (120 degrees where they face,
+    // close = all around, houses block foot sight). No witness in
+    // the cone = no wanted rise, no dispatch, nothing. They were
+    // too strict -- alerted from nowhere.
+    const seen507 = (() => {
+      const cone = (u: any, range: number, foot: boolean) => {
+        const dxs = x - u.x, dys = y - u.y; const ds = Math.hypot(dxs, dys);
+        if (ds > range) return false;
+        if (ds > 13) { let da = Math.atan2(dys, dxs) - (u.angle || 0); while (da > Math.PI) da -= Math.PI * 2; while (da < -Math.PI) da += Math.PI * 2; if (Math.abs(da) > 1.05) return false; }
+        if (foot) for (let d = 4; d < ds - 2; d += 3) { const px2 = u.x + dxs / (ds || 1) * d, py2 = u.y + dys / (ds || 1) * d; if (houseRectsRef.current.some((r) => Math.abs(px2 - r.x) < r.half && Math.abs(py2 - r.y) < r.half)) return false; }
+        return true;
+      };
+      return (peopleRef.current as any[]).some((q) => !q.dead && q !== violator && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149)) && cone(q, 58, true))
+        || (copCarsRef.current as any[]).some((c) => !c.stolen && !c.onFire && !c.explodedAt && !c.officerOut && cone(c, 72, false))
+        || (wantedUnitsRef.current as any[]).some((u) => cone(u, u.type === 'heli' ? 100 : 72, false));
+    })();
+    if (!seen507) { if (violator && violator !== 'player' && violator.gang) violator.violatedUntil = now + 45000; return; }
     // v341: only a gang member who actually violated (shooting /
     // gang fighting / shooting police) gets flagged; officers may
     // chase/fight ONLY flagged gang members, never peaceful ones.
@@ -347,7 +366,7 @@ export const StreetBoard: React.FC = () => {
   // purchases, distance traveled, weapons/cash held) and persist
   // in localStorage. Online/friends are NOT built yet -- honest
   // not-connected screens, no fake players or friends.
-  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false, mapZoom: 1, mapPanX: 0, mapPanY: 0, mapScale: 0.2, mapFilter: '', mapTap: null as any }); // v489 map zoom/pan; v492 legend filter + icon tap
+  const pauseRef = useRef({ open: false, tab: 0, sel: 0, rects: [] as any[], snap: null as HTMLCanvasElement | null, optWas: false, triWas: false, circWas: false, sqWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false, act: false, msg: '', hudHidden: false, mapZoom: 1, mapPanX: 0, mapPanY: 0, mapScale: 0.2, mapFilter: '', mapTap: null as any, legendSel: 0, l1Was: false, r1Was: false, xWas: false, sqMapWas: false }); // v489 map zoom/pan; v492 legend filter + icon tap
   const statsRef = useRef((() => {
     const base = { kills: 0, gangKills: 0, moneyEarned: 0, storesVisited: 0, purchases: 0, distanceM: 0, weaponsMax: 0, cashMax: 500, lastX: null as number | null, lastY: null as number | null, saveAt: 0 };
     try {
@@ -571,6 +590,25 @@ export const StreetBoard: React.FC = () => {
     if (k.includes('motorcycle') || k === 'chopper' || k === 'sportbike' || k === 'dirtbike' || k === 'scooter' || k === 'moped' || k === 'bicycle' || k === 'touringbicycle' || k === 'trike') return { half: 1.8, r: 0.55 };
     if (k === 'atv' || k === 'golfcart' || k === 'forklift' || k === 'dunebuggy' || k === 'sidebyside') return { half: 2.3, r: 0.95 };
     return { half: 3.6, r: 1.15 }; };
+  // v508 CAR STUCK (his order): gap between two vehicle body
+  // capsules (negative = bodies overlap). The player car used to
+  // test a 5.6m bubble around its center+front point (9m for route
+  // vehicles): any car parked beside it in a lot/driveway sat
+  // inside that bubble, so EVERY move -- forward, reverse, slide --
+  // was blocked and speed zeroed. Stuck for good. Now only real
+  // body contact blocks, and only while closing on it, so he can
+  // always drive/reverse/slide away from a car he is touching.
+  const vehCapsuleGap = (a: any, ax: number, ay: number, aAng: number, b: any, bBody?: { half: number; r: number }) => {
+    const ba = vehBody(a), bb = bBody || vehBody(b);
+    const ea = Math.max(0, ba.half - ba.r), eb = Math.max(0, bb.half - bb.r);
+    const cax = Math.cos(aAng), cay = Math.sin(aAng), cbx = Math.cos(b.angle || 0), cby = Math.sin(b.angle || 0);
+    let best = 1e9;
+    for (const ta of [-1, -0.5, 0, 0.5, 1]) for (const tb of [-1, -0.5, 0, 0.5, 1]) {
+      const dd = Math.hypot((b.x + cbx * eb * tb) - (ax + cax * ea * ta), (b.y + cby * eb * tb) - (ay + cay * ea * ta));
+      if (dd < best) best = dd;
+    }
+    return best - (ba.r + bb.r);
+  };
 
   // v499 NO CARS THROUGH HOUSES (his order): every ground vehicle
   // body (capsule samples: front/rear/sides, semi trailer too) is
@@ -662,7 +700,11 @@ export const StreetBoard: React.FC = () => {
       if (!v.health || v.health <= 20) v.health = v.maxHealth; }
     return v.maxHealth; };
   const applyCrashDamage = (v: any, dmg: number) => { if (!v || v.explodedAt || v.onFire || dmg <= 0) return;
-    vehMaxHealth(v); v.health -= dmg;
+    // v506 at least 10 crash hits before fire (his order): one hit
+    // can never take more than a tenth of full health, however hard
+    // the crash -- weaker hits take more than 10. Shooting/explosions
+    // are not crash damage and keep their own paths.
+    vehMaxHealth(v); v.health -= Math.min(dmg, vehMaxHealth(v) / 10);
     if (v.health <= 0) { v.health = 0; v.onFire = true; v.fireAt = performance.now(); } };
   const crashBase = (closing: number) => closing <= 3.5 ? 0 : Math.pow(closing - 3, 1.35) * 2.2;
   const resolveVehicleCollisions = () => {
@@ -903,17 +945,20 @@ export const StreetBoard: React.FC = () => {
         }
       };
       let fetching = false;
+      let loadPending507 = false; // v507 origin moved again mid-fetch: fetch again right after
       let loadTimer: ReturnType<typeof setTimeout> | null = null;
       const loadRoads = () => {
-        if (fetching) return;
+        if (fetching) { loadPending507 = true; return; }
         fetching = true;
         let gotRoads = false;
+        const fetchOrigin507 = { ...originRef.current }; // v507 tiles are for THIS origin only
         if (loadRef.current && roadsRef.current.length === 0) {
           loadRef.current.style.display = 'block';
           loadRef.current.textContent = 'LOADING WORLD...';
         }
         fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain, tilesOk }) => { gotRoads = roads.length > 0 && (tilesOk ?? 9) >= 9;
+          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain, tilesOk }) => { if (Math.abs(originRef.current.lat - fetchOrigin507.lat) > 1e-9 || Math.abs(originRef.current.lng - fetchOrigin507.lng) > 1e-9) { loadPending507 = true; return; } // v507 stale tiles from the old origin: swapping them in put the streets ~900m away (gone under the plane) -- keep the shifted world, refetch for the new origin
+          gotRoads = roads.length > 0 && (tilesOk ?? 9) >= 9;
           // v493: a failed/partial tile reload must never blank the
           // loaded world -- keep drawing what is already there and
           // let the retry below fetch again.
@@ -1090,6 +1135,7 @@ export const StreetBoard: React.FC = () => {
           .catch(() => undefined)
           .finally(() => {
             fetching = false;
+            if (loadPending507) { loadPending507 = false; loadRoads(); return; } // v507 catch up to the plane's origin now, not in 4s
             if (gotRoads) {
               if (loadRef.current) loadRef.current.style.display = 'none';
             } else if (!gotRoads) {
@@ -1442,7 +1488,7 @@ export const StreetBoard: React.FC = () => {
         inputRef.current.prevKey = false; inputRef.current.nextKey = false;
         {
           const wp495 = weaponRef.current;
-          const l1Wheel = !carRef.current.driving && (pads.some((pad) => pad?.buttons[4]?.pressed) || inputRef.current.l1Touch);
+          const l1Wheel = !pauseRef.current.open && !carRef.current.driving && (pads.some((pad) => pad?.buttons[4]?.pressed) || inputRef.current.l1Touch); // v506 L1 in pause = tab, no wheel behind menu
           if (l1Wheel && !wp495.wheelOpen) { wp495.wheelOpen = true; wp495.wheelSel = wp495.slot; }
           if (wp495.wheelOpen && l1Wheel) {
             const wx = Math.abs(inputRef.current.rx) > 0.25 ? inputRef.current.rx : ix;
@@ -1552,12 +1598,34 @@ export const StreetBoard: React.FC = () => {
             const tri = inputRef.current.triangle || padBtn(3);
             const circ = pads.some((pad) => pad?.buttons[1]?.pressed) || inputRef.current.circleBtnTouch; // Circle back
             const sq = inputRef.current.square;
-            if (left && !pz.leftWas) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
-            if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
-            if (up && !pz.upWas && rowCount > 0) pz.sel = (pz.sel + rowCount - 1) % rowCount;
-            if (down && !pz.downWas && rowCount > 0) pz.sel = (pz.sel + 1) % rowCount;
-            if (pz.tab === 1 && up && !pz.upWas) pz.mapZoom = Math.min(6, pz.mapZoom * 1.35); // v489 map zoom in
-            if (pz.tab === 1 && down && !pz.downWas) pz.mapZoom = Math.max(0.35, pz.mapZoom / 1.35); // v489 map zoom out
+            // v506 CONTROLLER ON THE MAP LEGEND (his order): stick /
+            // d-pad moves the red cursor over the legend icons,
+            // Triangle/X selects that type (same as tapping it),
+            // Square = GPS line to the closest one, R2/L2 zoom,
+            // L1/R1 switch tabs. Other tabs keep left/right tabs.
+            const l1Btn = padBtn(4), r1Btn = padBtn(5);
+            if (l1Btn && !pz.l1Was) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
+            if (r1Btn && !pz.r1Was) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
+            pz.l1Was = l1Btn; pz.r1Was = r1Btn;
+            if (pz.tab === 1) {
+              const lgCols506 = (w - 36) > 330 ? 3 : 2;
+              const lgCount506 = 20; // YOU + 19 types
+              // hold-to-repeat so a slow frame never eats a d-pad tap
+              const navRep506 = (held: boolean, was: boolean) => held && (!was || performance.now() - ((pz as any).navAt || 0) > 260) ? ((pz as any).navAt = performance.now(), true) : false;
+              if (navRep506(left, pz.leftWas)) pz.legendSel = (pz.legendSel + lgCount506 - 1) % lgCount506;
+              if (navRep506(right, pz.rightWas)) pz.legendSel = (pz.legendSel + 1) % lgCount506;
+              if (navRep506(up, pz.upWas)) pz.legendSel = (pz.legendSel + lgCount506 - lgCols506) % lgCount506;
+              if (navRep506(down, pz.downWas)) pz.legendSel = (pz.legendSel + lgCols506) % lgCount506;
+              const r2Btn = padBtn(7), l2Btn = padBtn(6);
+              if (r2Btn && !(pz as any).r2Was) pz.mapZoom = Math.min(6, pz.mapZoom * 1.35);
+              if (l2Btn && !(pz as any).l2Was) pz.mapZoom = Math.max(0.35, pz.mapZoom / 1.35);
+              (pz as any).r2Was = r2Btn; (pz as any).l2Was = l2Btn;
+            } else {
+              if (left && !pz.leftWas) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
+              if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
+              if (up && !pz.upWas && rowCount > 0) pz.sel = (pz.sel + rowCount - 1) % rowCount;
+              if (down && !pz.downWas && rowCount > 0) pz.sel = (pz.sel + 1) % rowCount;
+            }
             const useHealth = () => {
               if (pl.hp >= 100) pz.msg = 'LIFE FULL';
               else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(100, pl.hp + 50); pz.msg = 'HEALTH +50 · LIFE ' + Math.round(pl.hp); }
@@ -1573,9 +1641,39 @@ export const StreetBoard: React.FC = () => {
               if (row?.act === 'food') useFood();
               else if (row?.act === 'health') useHealth();
             }
-            if ((tri && !pz.triWas) || pz.act) {
+            const xBtn506 = padBtn(0), sqBtn506 = padBtn(2);
+            if (pz.tab === 1 && sqBtn506 && !pz.sqMapWas) { // v506 Square = GPS to closest of cursor type
+              const r506 = pz.rects.filter((r: any) => r.legend)[pz.legendSel];
+              if (r506 && r506.nearest) {
+                setGps(r506.legend, r506.glyph || '▲', r506.color || '#1f8ac9', r506.nearest.g.x, r506.nearest.g.y);
+                pz.open = false;
+                weaponRef.current.msg = 'GPS → ' + r506.legend; weaponRef.current.msgUntil = performance.now() + 3000;
+              } else pz.msg = 'NO ' + (r506 ? r506.legend : '') + ' LOADED NEARBY';
+            }
+            pz.sqMapWas = sqBtn506;
+            if ((tri && !pz.triWas) || (xBtn506 && !pz.xWas && pz.tab === 1) || pz.act) {
               pz.act = false;
-              if (pz.tab === 0) {
+              inputRef.current.jumpAt = 0;
+              if (pz.tab === 1) { // v506 Triangle/X selects the legend type under the cursor
+                const r506 = pz.rects.filter((r: any) => r.legend)[pz.legendSel];
+                if (r506) {
+                  if (r506.legend === 'YOU' || pz.mapFilter === r506.legend) { pz.mapFilter = ''; pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; pz.msg = ''; }
+                  else {
+                    pz.mapFilter = r506.legend;
+                    if (r506.nearest) {
+                      const heroL = heroRef.current;
+                      const inc = (r506.nearestList || [r506.nearest]).filter((e2: any, i2: number) => i2 === 0 || e2.d <= Math.max(700, r506.nearest.d * 1.9));
+                      let minX = heroL.x, maxX = heroL.x, minY = heroL.y, maxY = heroL.y;
+                      for (const e2 of inc) { minX = Math.min(minX, e2.g.x); maxX = Math.max(maxX, e2.g.x); minY = Math.min(minY, e2.g.y); maxY = Math.max(maxY, e2.g.y); }
+                      pz.mapPanX = (minX + maxX) / 2 - heroL.x; pz.mapPanY = (minY + maxY) / 2 - heroL.y;
+                      const needRange = Math.max((maxX - minX) * 1.45, (maxY - minY) * 1.2) + 320;
+                      pz.mapZoom = Math.max(0.35, Math.min(3, 1700 / needRange));
+                      pz.msg = r506.legend + ' · CLOSEST ' + (r506.nearest.d >= 1000 ? (r506.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r506.nearest.d) + 'm') + ' · □ = GPS';
+                    } else { pz.mapPanX = 0; pz.mapPanY = 0; pz.msg = 'NO ' + r506.legend + ' LOADED NEARBY'; }
+                  }
+                }
+              }
+              else if (pz.tab === 0) {
                 const row = invRows[pz.sel];
                 if (row?.act === 'health') useHealth();
                 else if (row?.act === 'food') useFood();
@@ -1584,7 +1682,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             pz.upWas = up; pz.downWas = down; pz.leftWas = left; pz.rightWas = right;
-            pz.triWas = tri; pz.sqWas = sq;
+            pz.triWas = tri; pz.sqWas = sq; pz.xWas = xBtn506;
             if (circ && !pz.circWas) {
               pz.open = false; pz.circWas = true;
               inputRef.current.jumpAt = 0; inputRef.current.circle = false; inputRef.current.circleBtnTouch = false;
@@ -1745,17 +1843,26 @@ export const StreetBoard: React.FC = () => {
               const toMap = (x: number, y: number): [number, number] => [mx + mw / 2 + (x - mapCx) * scale, my + mh / 2 - (y - mapCy) * scale];
               rr(mx, my, mw, mh, 12); ctx.fillStyle = '#ddd3b8'; ctx.fill();
               ctx.save(); rr(mx, my, mw, mh, 12); ctx.clip();
-              ctx.strokeStyle = '#7a7f72'; ctx.lineWidth = Math.max(1, Math.min(3.2, scale * 9));
-              for (const line of roadsRef.current) {
-                ctx.beginPath();
-                let started = false;
-                for (const [x, y] of line) {
-                  if (Math.abs(x - mapCx) > range * 0.72 || Math.abs(y - mapCy) > range * 0.72) { started = false; continue; }
-                  const [sx, sy] = toMap(x, y);
-                  if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+              // v506 streets ON the map (his screenshot: blank map):
+              // dark casing + white road + yellow centerline, thick
+              // enough to read at every zoom on phone and TV.
+              const roadPath506 = () => {
+                for (const line of roadsRef.current) {
+                  ctx.beginPath();
+                  let started = false;
+                  for (const [x, y] of line) {
+                    if (Math.abs(x - mapCx) > range * 0.85 || Math.abs(y - mapCy) > range * 0.85) { started = false; continue; }
+                    const [sx, sy] = toMap(x, y);
+                    if (!started) { ctx.moveTo(sx, sy); started = true; } else ctx.lineTo(sx, sy);
+                  }
+                  ctx.stroke();
                 }
-                ctx.stroke();
-              }
+              };
+              ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+              ctx.strokeStyle = '#4a4f4a'; ctx.lineWidth = Math.max(3.2, Math.min(9, scale * 13)); roadPath506();
+              ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.9, Math.min(6, scale * 8.5)); roadPath506();
+              ctx.strokeStyle = 'rgba(232,170,30,0.9)'; ctx.lineWidth = Math.max(0.8, Math.min(2, scale * 2.2));
+              ctx.setLineDash([7, 6]); roadPath506(); ctx.setLineDash([]);
               // v492 GPS route on the pause map too, under the icons
               if (gpsRef.current.active && gpsRef.current.route.length > 1) {
                 ctx.beginPath();
@@ -1845,8 +1952,9 @@ export const StreetBoard: React.FC = () => {
                 const ex = mx + 6 + col * cellW, ey = lgY + 32 + row * lgRowH;
                 const selected = pz.mapFilter === e.label;
                 // v492 press the legend icon/type: frame the closest
-                pz.rects.push({ x: ex, y: ey, w: cellW - 4, h: lgRowH - 2, legend: e.label, nearest: e.label === 'YOU' ? null : (nearestOf(e)[0] || null), nearestList: e.label === 'YOU' ? [] : nearestOf(e).slice(0, 3) });
+                pz.rects.push({ x: ex, y: ey, w: cellW - 4, h: lgRowH - 2, legend: e.label, glyph: e.glyph, color: e.color, nearest: e.label === 'YOU' ? null : (nearestOf(e)[0] || null), nearestList: e.label === 'YOU' ? [] : nearestOf(e).slice(0, 3) }); // v506 glyph/color for controller GPS
                 if (selected) { rr(ex, ey, cellW - 4, lgRowH - 2, 8); ctx.fillStyle = '#ffd23c'; ctx.fill(); }
+                if (i === pz.legendSel) { rr(ex - 1, ey - 1, cellW - 2, lgRowH, 8); ctx.strokeStyle = '#ff4030'; ctx.lineWidth = 3; ctx.stroke(); } // v506 controller cursor on the legend
                 ctx.beginPath(); ctx.arc(ex + 16, ey + lgRowH / 2 - 1, 10, 0, Math.PI * 2); ctx.fillStyle = e.color; ctx.fill();
                 ctx.strokeStyle = selected ? '#14141a' : '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
                 ctx.textAlign = 'center'; ctx.fillStyle = e.ink; ctx.font = 'bold 11px sans-serif';
@@ -1911,7 +2019,7 @@ export const StreetBoard: React.FC = () => {
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
             ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · L3 run · R3 zoom', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
-            ctx.fillText(pz.tab === 1 ? 'tap legend type · tap icon = GPS · drag map · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
+            ctx.fillText(pz.tab === 1 ? 'dpad legend · △ select · □ GPS · R2/L2 zoom · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
           }
@@ -2502,7 +2610,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.505', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.508', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2946,7 +3054,12 @@ export const StreetBoard: React.FC = () => {
           const isMini = isEV || isLux || car.kind === 'offroadsuv' || car.kind === 'minivan' || car.kind === 'crossover' || car.kind === 'compactsuv' || car.kind === 'midsizesuv'; // v312 mid-size SUV: pickup/minivan-class driving, a touch heavier than compact // v290: mini van faster/lighter than passenger van (pickup stats)
           const isPickup = isFlat || isVan || isMini || car.kind === 'pickup' || car.kind === 'pickuplong' || car.kind === 'pickupdually'; // v280-v283: bigger, a bit slower than the sedan
           const isLong = isFlat || car.kind === 'pickuplong' || car.kind === 'pickupdually'; // v281-v283: long bed + dually + flatbed, heavier than short bed
-          if (brake) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), (isCargo ? 10 : isTug ? 18 : isSail ? 12 : isYacht ? 16 : isPontoon ? 12 : isSpeedboat ? 22 : isFishing ? 14 : isRowboat ? 6 : isWingSuper ? 38 : isCarbonSuper ? 38 : isTwinTurbo ? 37 : isV12Super ? 37 : isElectricHyper ? 36 : isTrackSuper ? 38 : isMuscleWagon ? 33 : isSleeper ? 35 : isGasser ? 32 : isProStreet ? 36 : isStreetMachine ? 33 : isHemi ? 35 : isBigBlock ? 34 : isPony ? 34 : isMud ? 30 : isBaja ? 36 : isMonster ? 32 : isCrawler ? 30 : isOffTruck ? 33 : isBuggy ? 36 : isUtv ? 35 : isAtv ? 34 : isBicycle ? 20 : isTouring ? 22 : isMoped ? 25 : isScooter ? 28 : isDirtBike ? 36 : isSportBike ? 39 : isChopper ? 32 : isTrike ? 32 : isCruiser ? 34 : isClassicRally ? 34 : isPreWar ? 27 : isMuscleRoadster ? 33 : isVintageConv ? 28 : isVintage ? 29 : isClassicRace ? 34 : isClassicGT ? 33 : isRoadster ? 31 : isTurbo ? 36 : isWidebody ? 36 : isStance ? 30 : isRally ? 35 : isDrag ? 30 : isDrift ? 35 : isRacer ? 36 : isUte ? 34 : is2Door ? 32 : isBrake ? 35 : isGT ? 36 : isLiftback ? 35 : isTtop ? 34 : isFastback ? 34 : isHardtop ? 33 : isCoroner ? 30 : isHazmat ? 26 : isChief ? 32 : isSwat ? 28 : isTele ? 26 : isBackhoe ? 26 : isRoller ? 24 : isLoader ? 26 : isExcavator ? 24 : isDozer ? 24 : isCrane ? 26 : isMixer ? 26 : isBike ? 38 : isMissile ? 26 : isMilAmb ? 28 : isTank ? 24 : isAPC ? 26 : isJeep ? 33 : isHumvee ? 30 : isHotRod ? 32 : isClassic ? 30 : isLowrider ? 28 : isCart ? 24 : isSemi ? 22 : isFlat ? 26 : isVan ? 28 : isLong ? 28 : isPickup ? 30 : 34) * dt);
+          // v508 CAR STUCK (his order): L2 brakes while rolling
+          // forward, then KEEPS holding = reverse (GTA5). Before,
+          // brake swallowed L2 forever, so on controller/touch he
+          // could never back up -- nose against anything = stuck.
+          const l2Reverse = inputRef.current.circle && !handbrake && doorAge(car) >= 1400 && car.speed <= 0.5;
+          if (brake && !l2Reverse) car.speed -= Math.sign(car.speed) * Math.min(Math.abs(car.speed), (isCargo ? 10 : isTug ? 18 : isSail ? 12 : isYacht ? 16 : isPontoon ? 12 : isSpeedboat ? 22 : isFishing ? 14 : isRowboat ? 6 : isWingSuper ? 38 : isCarbonSuper ? 38 : isTwinTurbo ? 37 : isV12Super ? 37 : isElectricHyper ? 36 : isTrackSuper ? 38 : isMuscleWagon ? 33 : isSleeper ? 35 : isGasser ? 32 : isProStreet ? 36 : isStreetMachine ? 33 : isHemi ? 35 : isBigBlock ? 34 : isPony ? 34 : isMud ? 30 : isBaja ? 36 : isMonster ? 32 : isCrawler ? 30 : isOffTruck ? 33 : isBuggy ? 36 : isUtv ? 35 : isAtv ? 34 : isBicycle ? 20 : isTouring ? 22 : isMoped ? 25 : isScooter ? 28 : isDirtBike ? 36 : isSportBike ? 39 : isChopper ? 32 : isTrike ? 32 : isCruiser ? 34 : isClassicRally ? 34 : isPreWar ? 27 : isMuscleRoadster ? 33 : isVintageConv ? 28 : isVintage ? 29 : isClassicRace ? 34 : isClassicGT ? 33 : isRoadster ? 31 : isTurbo ? 36 : isWidebody ? 36 : isStance ? 30 : isRally ? 35 : isDrag ? 30 : isDrift ? 35 : isRacer ? 36 : isUte ? 34 : is2Door ? 32 : isBrake ? 35 : isGT ? 36 : isLiftback ? 35 : isTtop ? 34 : isFastback ? 34 : isHardtop ? 33 : isCoroner ? 30 : isHazmat ? 26 : isChief ? 32 : isSwat ? 28 : isTele ? 26 : isBackhoe ? 26 : isRoller ? 24 : isLoader ? 26 : isExcavator ? 24 : isDozer ? 24 : isCrane ? 26 : isMixer ? 26 : isBike ? 38 : isMissile ? 26 : isMilAmb ? 28 : isTank ? 24 : isAPC ? 26 : isJeep ? 33 : isHumvee ? 30 : isHotRod ? 32 : isClassic ? 30 : isLowrider ? 28 : isCart ? 24 : isSemi ? 22 : isFlat ? 26 : isVan ? 28 : isLong ? 28 : isPickup ? 30 : 34) * dt);
           else car.speed += gas * (isCargo ? 8 : isTug ? 16 : isSail ? 10 : isYacht ? 14 : isPontoon ? 9 : isSpeedboat ? 24 : isFishing ? 13 : isRowboat ? 5 : isMuscleWagon ? 35 : isSleeper ? 39 : isGasser ? 40 : isProStreet ? 42 : isStreetMachine ? 37 : isHemi ? 38 : isBigBlock ? 36 : isPony ? 33 : isMud ? 24 : isBaja ? 38 : isMonster ? 26 : isCrawler ? 20 : isOffTruck ? 28 : isBuggy ? 36 : isUtv ? 32 : isAtv ? 30 : isBicycle ? 10 : isTouring ? 11 : isMoped ? 14 : isScooter ? 18 : isDirtBike ? 36 : isSportBike ? 40 : isChopper ? 27 : isTrike ? 25 : isCruiser ? 28 : isClassicRally ? 33 : isPreWar ? 18 : isMuscleRoadster ? 36 : isVintageConv ? 19 : isVintage ? 20 : isClassicRace ? 34 : isClassicGT ? 31 : isRoadster ? 26 : isTurbo ? 39 : isWidebody ? 37 : isStance ? 20 : isRally ? 36 : isDrag ? 46 : isDrift ? 37 : isRacer ? 38 : isUte ? 34 : is2Door ? 27 : isBrake ? 34 : isGT ? 35 : isLiftback ? 34 : isTtop ? 33 : isFastback ? 34 : isHardtop ? 30 : isCoroner ? 20 : isHazmat ? 14 : isChief ? 30 : isSwat ? 18 : isTele ? 14 : isBackhoe ? 14 : isRoller ? 9 : isLoader ? 13 : isExcavator ? 10 : isDozer ? 11 : isCrane ? 14 : isMixer ? 15 : isBike ? (isPoliceBike ? 37 : 34) : isMissile ? 15 : isMilAmb ? 18 : isTank ? 13 : isAPC ? 16 : isJeep ? 27 : isHumvee ? 23 : isHotRod ? 38 : isClassic ? 22 : isLowrider ? 20 : isWingSuper ? 43 : isCarbonSuper ? 44 : isTwinTurbo ? 45 : isV12Super ? 43 : isElectricHyper ? 46 : isHyper ? 44 : isTrackSuper ? 43 : isRoadsterSuper ? 42 : isSuper ? 40 : isSports ? 36 : isMuscle ? 34 : isSportSedan ? 34 : isCoupe ? 32 : isConvertible ? 31 : isEVSedan ? 32 : isLuxSedan ? 29 : isEV ? 27 : isCart ? 13 : isSemi ? 11 : isFlat ? 16 : isVan ? 18 : isLong ? 19 : isPickup ? 21 : 26) * dt;
           car.speed -= car.speed * (isBoat ? 0.35 : 0.9) * dt; // v422 rowboat glides
           if (Math.abs(gas) < 0.1) car.speed -= car.speed * (isBoat ? 0.5 : 1.6) * dt;
@@ -2962,13 +3075,31 @@ export const StreetBoard: React.FC = () => {
           const nx = car.x + Math.cos(moveAngle) * car.speed * dt;
           const ny = car.y + Math.sin(moveAngle) * car.speed * dt;
           const fx = nx + Math.cos(car.angle) * ((car.kind === 'schoolbus' || car.kind === 'citybus') ? 5.8 : isFork ? 2.05 : isCart ? 2.3 : isSemi ? 3.4 : isFlat ? 4.0 : isVan ? 3.4 : isLong ? 3.6 : isPickup ? 3.1 : car.kind === 'electricsedan' ? 2.7 : car.kind === 'sportsedan' ? 2.7 : car.kind === 'luxurysedan' ? 2.75 : car.kind === 'fullsizesedan' ? 2.85 : car.kind === 'twodoorsedan' ? 2.8 : car.kind === 'grandtourer' ? 2.85 : car.kind === 'liftbackcoupe' ? 2.7 : car.kind === 'ttopcoupe' ? 2.7 : car.kind === 'fastbackcoupe' ? 2.75 : car.kind === 'hardtopcoupe' ? 2.8 : car.kind === 'coronervan' ? 3.7 : car.kind === 'hazmattruck' ? 4.9 : car.kind === 'firechiefsuv' ? 3.35 : car.kind === 'swattruck' ? 3.9 : car.kind === 'telehandler' ? 3.6 : car.kind === 'backhoe' ? 3.8 : car.kind === 'steamroller' ? 3.0 : car.kind === 'wheelloader' ? 3.9 : car.kind === 'excavator' ? 4.3 : car.kind === 'bulldozer' ? 3.55 : car.kind === 'cranetruck' ? 4.55 : car.kind === 'cementmixer' ? 4.15 : car.kind === 'cargoship' ? 7.3 : car.kind === 'tugboat' ? 4.4 : car.kind === 'sailboat' ? 4.7 : car.kind === 'yacht' ? 5.2 : car.kind === 'pontoon' ? 4.0 : car.kind === 'speedboat' ? 3.6 : car.kind === 'fishingboat' ? 3.3 : car.kind === 'rowboat' ? 2.3 : car.kind === 'musclewagon' ? 2.9 : car.kind === 'sleepersedan' ? 2.75 : car.kind === 'gasser' ? 2.85 : car.kind === 'prostreet' ? 2.95 : car.kind === 'streetmachine' ? 2.85 : car.kind === 'musclewagon' ? 2.9 : car.kind === 'hemicoupe' ? 2.85 : car.kind === 'bigblockcoupe' ? 2.85 : car.kind === 'ponycar' ? 2.6 : car.kind === 'mudtruck' ? 4.3 : car.kind === 'bajatruck' ? 4.0 : car.kind === 'monstertruck' ? 4.0 : car.kind === 'rockcrawler' ? 2.65 : car.kind === 'offroadtruck' ? 3.9 : car.kind === 'dunebuggy' ? 2.2 : car.kind === 'sidebyside' ? 2.35 : car.kind === 'atv' ? 1.85 : car.kind === 'dirtbike' ? 1.55 : car.kind === 'sportbike' ? 1.5 : car.kind === 'chopper' ? 1.85 : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle') ? 1.45 : car.kind === 'missilelauncher' ? 4.2 : car.kind === 'militaryambulance' ? 3.9 : car.kind === 'tank' ? 4.4 : car.kind === 'apc' ? 3.8 : car.kind === 'militaryjeep' ? 2.0 : car.kind === 'humvee' ? 2.85 : car.kind === 'hotrod' ? 2.65 : car.kind === 'classiccar' ? 2.85 : car.kind === 'lowrider' ? 2.9 : car.kind === 'supercar' ? 2.95 : car.kind === 'sportscar' ? 2.6 : car.kind === 'musclecar' ? 2.75 : car.kind === 'coupe' ? 2.6 : car.kind === 'convertible' ? 2.65 : car.kind === 'driftcar' ? 2.7 : car.kind === 'streetracer' ? 2.65 : car.kind === 'utecoupe' ? 2.85 : car.kind === 'shootingbrake' ? 2.9 : car.kind === 'wagon' ? 2.65 : car.kind === 'hatchback' ? 2.15 : car.kind === 'compactsedan' ? 2.2 : 2.4); const fy = ny + Math.sin(car.angle) * ((car.kind === 'schoolbus' || car.kind === 'citybus') ? 5.8 : isFork ? 2.05 : isCart ? 2.3 : isSemi ? 3.4 : isFlat ? 4.0 : isVan ? 3.4 : isLong ? 3.6 : isPickup ? 3.1 : car.kind === 'electricsedan' ? 2.7 : car.kind === 'sportsedan' ? 2.7 : car.kind === 'luxurysedan' ? 2.75 : car.kind === 'fullsizesedan' ? 2.85 : car.kind === 'liftbackcoupe' ? 2.7 : car.kind === 'ttopcoupe' ? 2.7 : car.kind === 'fastbackcoupe' ? 2.75 : car.kind === 'hardtopcoupe' ? 2.8 : car.kind === 'coronervan' ? 3.7 : car.kind === 'hazmattruck' ? 4.9 : car.kind === 'firechiefsuv' ? 3.35 : car.kind === 'swattruck' ? 3.9 : car.kind === 'telehandler' ? 3.6 : car.kind === 'backhoe' ? 3.8 : car.kind === 'steamroller' ? 3.0 : car.kind === 'wheelloader' ? 3.9 : car.kind === 'excavator' ? 4.3 : car.kind === 'bulldozer' ? 3.55 : car.kind === 'cranetruck' ? 4.55 : car.kind === 'cementmixer' ? 4.15 : car.kind === 'hemicoupe' ? 2.85 : car.kind === 'bigblockcoupe' ? 2.85 : car.kind === 'ponycar' ? 2.6 : car.kind === 'mudtruck' ? 4.3 : car.kind === 'bajatruck' ? 4.0 : car.kind === 'monstertruck' ? 4.0 : car.kind === 'rockcrawler' ? 2.65 : car.kind === 'dunebuggy' ? 2.2 : car.kind === 'sidebyside' ? 2.35 : car.kind === 'atv' ? 1.85 : car.kind === 'dirtbike' ? 1.55 : car.kind === 'sportbike' ? 1.5 : car.kind === 'chopper' ? 1.85 : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle') ? 1.45 : car.kind === 'missilelauncher' ? 4.2 : car.kind === 'militaryambulance' ? 3.9 : car.kind === 'tank' ? 4.4 : car.kind === 'apc' ? 3.8 : car.kind === 'militaryjeep' ? 2.0 : car.kind === 'humvee' ? 2.85 : car.kind === 'hotrod' ? 2.65 : car.kind === 'classiccar' ? 2.85 : car.kind === 'lowrider' ? 2.9 : car.kind === 'supercar' ? 2.95 : car.kind === 'sportscar' ? 2.6 : car.kind === 'musclecar' ? 2.75 : car.kind === 'coupe' ? 2.6 : car.kind === 'convertible' ? 2.65 : car.kind === 'driftcar' ? 2.7 : car.kind === 'streetracer' ? 2.65 : car.kind === 'utecoupe' ? 2.85 : car.kind === 'shootingbrake' ? 2.9 : car.kind === 'wagon' ? 2.65 : car.kind === 'hatchback' ? 2.15 : car.kind === 'compactsedan' ? 2.2 : 2.4);
-          const hitVehicle = (x: number, y: number) => vehiclesRef.current.some((v) => Math.hypot(v.x - x, v.y - y) < 9)
-            || allVehicles().some((v: any) => v !== car && Math.hypot(v.x - x, v.y - y) < 5.6)
-            || (copCarsRef.current as any[]).some((v: any) => Math.hypot(v.x - x, v.y - y) < 5.6);
+          // v508: real body contact only, and only while closing --
+          // never a bubble that traps him beside a parked car
+          const vehGapAt = (x: number, y: number) => {
+            let best = 1e9;
+            const test = (v: any, body?: { half: number; r: number }) => {
+              if (!v || v === car || (v.alt || 0) > 2.5) return;
+              if (Math.abs(v.x - x) > 18 || Math.abs(v.y - y) > 18) return;
+              const vk = vehKindOf(v);
+              const vBoat = vk.includes('boat') || vk === 'pontoon' || vk === 'sailboat' || vk === 'tugboat' || vk === 'cargoship' || vk === 'yacht';
+              if (vBoat !== isBoat) return; // boats and road cars never block each other
+              const g = vehCapsuleGap(car, x, y, car.angle, v, body);
+              if (g < best) best = g;
+            };
+            for (const v of allVehicles()) test(v);
+            for (const v of copCarsRef.current as any[]) test(v);
+            for (const v of vehiclesRef.current as any[]) test(v, { half: v.half || 5.6, r: 1.45 }); // route bus/train body
+            return best;
+          };
+          const gapNow = vehGapAt(car.x, car.y);
+          const gapNext = vehGapAt(nx, ny);
+          const vehBlocked = gapNext < -0.02 && gapNext < gapNow - 0.001;
           const crashSpeed = Math.abs(car.speed);
           const waterBlocked = isBoat ? !(rawInWater(nx, ny) && rawInWater(fx, fy)) : (inWater(nx, ny) || inWater(fx, fy)); // v422 rowboat water-only, land blocks it
           const houseBlocked = !vehMoveOk(car, nx, ny); // v499 whole body (front/rear/sides/trailer), reversing too -- never through a house
-          const blocked = waterBlocked || houseBlocked || hitVehicle(nx, ny) || hitVehicle(fx, fy);
+          const blocked = waterBlocked || houseBlocked || vehBlocked;
           // v316 crashing into the police is a violation too
           if (blocked && crashSpeed > 4 && (copCarsRef.current as any[]).some((c: any) => Math.hypot(c.x - nx, c.y - ny) < 8.5 || Math.hypot(c.x - fx, c.y - fy) < 8.5)) reportCrime('player', hero.x, hero.y, 'crash-police');
           // v497 crash damage: repeated hard crashes smoke, then fire,
@@ -2988,8 +3119,8 @@ export const StreetBoard: React.FC = () => {
               applyCrashDamage(car, base * Math.max(0.4, Math.min(2.2, Math.sqrt(140 / vehMaxHealth(car)))));
             }
           }
-          if (!waterBlocked && !houseBlocked && !hitVehicle(nx, ny) && !hitVehicle(fx, fy)) { car.x = nx; car.y = ny; }
-          else if (hitVehicle(nx, ny) || hitVehicle(fx, fy)) { car.speed = 0; }
+          if (!waterBlocked && !houseBlocked && !vehBlocked) { car.x = nx; car.y = ny; }
+          else if (vehBlocked) { car.speed = 0; }
           else if (Math.abs(nx - car.x) > 0.01 && (isBoat ? rawInWater(nx, car.y) : !inWater(nx, car.y)) && vehMoveOk(car, nx, car.y)) { car.x = nx; car.speed *= 0.4; }
           else if (Math.abs(ny - car.y) > 0.01 && (isBoat ? rawInWater(car.x, ny) : !inWater(car.x, ny)) && vehMoveOk(car, car.x, ny)) { car.y = ny; car.speed *= 0.4; } // v499 no-op slide against a house wall = full stop, not repeated crash damage
           else car.speed = 0;
@@ -3134,6 +3265,12 @@ export const StreetBoard: React.FC = () => {
           loadRoads();
         }
         let { cx, cy } = viewRef.current; const { tilePx } = viewRef.current;
+        // v506 aircraft in the MIDDLE of the screen when flying: the
+        // body is drawn lifted by alt*0.55m, so the camera shifts by
+        // the same amount and the plane/heli sits dead center (its
+        // shadow stays on the ground below it).
+        { const ac506 = carRef.current;
+          if (ac506.driving && (ac506.alt || 0) > 0 && ['policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane'].includes(ac506.kind)) cy += (ac506.alt || 0) * 0.55; }
         { // v495 GTA5 Circle look back in vehicle
           const fa = carRef.current.driving ? carRef.current.angle : heroRef.current.angle;
           if (inputRef.current.lookBehind) { cx -= Math.cos(fa) * 26; cy -= Math.sin(fa) * 26; }
@@ -3321,7 +3458,11 @@ export const StreetBoard: React.FC = () => {
             ctx.fill();
           }
         }
-        const roads = roadsRef.current.filter((line) => line.some(([x, y]) => Math.abs(x - drawCx) < viewHalfW + 90 && Math.abs(y - drawCy) < viewHalfH + 90));
+        // v507 STREETS STAY ON TAKEOFF: a long road segment crossing the
+        // bake with both endpoints far away was filtered OUT, so the
+        // asphalt vanished under a fast plane. Keep any line whose
+        // segment box crosses the bake area.
+        const roads = roadsRef.current.filter((line) => { for (let i = 0; i + 1 < line.length; i++) { const [ax, ay] = line[i]; const [bx, by] = line[i + 1]; if (Math.max(ax, bx) >= drawCx - viewHalfW - 90 && Math.min(ax, bx) <= drawCx + viewHalfW + 90 && Math.max(ay, by) >= drawCy - viewHalfH - 90 && Math.min(ay, by) <= drawCy + viewHalfH + 90) return true; } return false; });
         // v309 CLEANER LOOK: sidewalk bed, curb, asphalt -- smoother
         // blue-gray road, pale sidewalk, soft tire wear (own palette)
         // v498 ASPHALT roads + CONCRETE sidewalks (his order:
@@ -4592,13 +4733,19 @@ export const StreetBoard: React.FC = () => {
           const dtC = Math.min(0.1, Math.max(0, (nowC - ((draw as any)._copT || nowC)) / 1000)); (draw as any)._copT = nowC; // v483 clock runs even with no cop cars (water)
           const cops = copCarsRef.current as any[];
           const heroC = heroRef.current;
-          const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (cops.length < Math.max(3, wantCars)) {
+          // v507 NO POPPING UP: while they lost him (searching the red
+          // circle / countdown running) no new cop cars spawn around
+          // him -- the ones already here patrol/search the circle
+          // until another cop spots him. Patrol cars also spawn
+          // farther out so they don't pop in on screen.
+          const searching507 = wantedRef.current.level > 0 && !wantedRef.current.seenNow && nowC - wantedRef.current.lastSeenAt > 4000;
+          const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (!searching507 && cops.length < Math.max(3, wantCars)) {
             for (const line of roadsRef.current) {
               if (cops.length >= Math.max(3, wantCars)) break;
               for (let seg = 0; seg + 1 < line.length; seg += 3) {
                 const [ax, ay] = line[seg];
                 const d = Math.hypot(ax - heroC.x, ay - heroC.y);
-                if (d > (wantedRef.current.level > 0 ? 42 : 60) && d < 180 && !cops.some((c) => Math.hypot(c.x - ax, c.y - ay) < 50)) {
+                if (d > (wantedRef.current.level > 0 ? 55 : 110) && d < 200 && !cops.some((c) => Math.hypot(c.x - ax, c.y - ay) < 50)) {
                   cops.push({ x: ax, y: ay, tx: line[seg + 1][0], ty: line[seg + 1][1], angle: 0, t: nowC });
                   break;
                 }
@@ -4629,7 +4776,7 @@ export const StreetBoard: React.FC = () => {
                 return true;
               };
               const lawPeople = (peopleRef.current as any[]).filter((q) => !q.dead && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149)));
-              const seenBy = lawPeople.some((u: any) => sight(u, 58)) || cops.some((u: any) => sight(u, 72)) || units.some((u: any) => sight(u, u.type === 'heli' ? 100 : 72));
+              const seenBy = lawPeople.some((u: any) => sight(u, 58)) || cops.some((u: any) => sight(u, 72)) || units.some((u: any) => sight(u, u.type === 'heli' ? 100 : 72)); w.seenNow = seenBy; // v507 spotted = alerted again, spawning may resume
               if (!w.hotMaxR) { w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.hotX = w.lastX; w.hotY = w.lastY; }
               if (seenBy) { w.lastSeenAt = nowC; w.lastX = heroC.x; w.lastY = heroC.y; w.hotX = heroC.x; w.hotY = heroC.y; w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.outSince = 0; }
               else if (Math.hypot(heroC.x - w.hotX, heroC.y - w.hotY) <= w.hotR) { w.outSince = 0; } // still in the hot zone: they keep searching it
@@ -4658,7 +4805,7 @@ export const StreetBoard: React.FC = () => {
               // foot composition by sirens
               const roles: string[] = lv >= 5 ? ['military','military','military','military','swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 4 ? ['swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 3 ? ['swat','swat','cop','cop','cop','cop'] : lv === 2 ? ['cop','cop','cop','cop'] : ['cop','cop'];
               const footNow = (peopleRef.current as any[]).filter((q) => q.act === 'copChase' && !q.chaseTarget && !q.dead);
-              if (!onWater && footNow.length < roles.length && nowC - w.spawnAt > 900) {
+              if (!onWater && w.seenNow && footNow.length < roles.length && nowC - w.spawnAt > 900) { // v507 no new foot cops popping up while searching/countdown
                 w.spawnAt = nowC;
                 const role = roles.find((r) => footNow.filter((q) => (q.wantedRole || 'cop') === r).length < roles.filter((x) => x === r).length) || 'cop';
                 let spot: number[] | null = null;
@@ -4682,6 +4829,7 @@ export const StreetBoard: React.FC = () => {
               for (let i = units.length - 1; i >= 0; i--) if (!wantUnits.some((u) => u.type === units[i].type)) units.splice(i, 1);
               for (const spec of wantUnits) {
                 let u = units.find((x: any) => x.type === spec.type);
+                if (!u && !w.seenNow) continue; // v507 no SWAT/heli/military/boats popping up while searching/countdown -- existing ones search the circle
                 if (!u) {
                   let spot: number[] | null = null;
                   for (let tr = 0; tr < 40 && !spot; tr++) { const a = Math.random() * Math.PI * 2; const d = 55 + Math.random() * 45; const px = heroC.x + Math.cos(a) * d, py = heroC.y + Math.sin(a) * d; const waterUnit = spec.type.startsWith('boat') || spec.type === 'coast' || spec.type === 'navy'; if (spec.type === 'heli' || ((waterUnit ? rawInWater(px, py) : !rawInWater(px, py)) && vehHouseHits({ type: spec.type, x: px, y: py, angle: 0 }) === 0)) spot = [px, py]; } // v499 never spawn in a house
@@ -4729,12 +4877,21 @@ export const StreetBoard: React.FC = () => {
               if (c.officerOut.dead || !(peopleRef.current as any[]).includes(c.officerOut)) { c.officerOut = undefined; c.responding = false; }
             } else if (isResponder) {
               const wSeen = wantedRef.current.level === 0 || nowC - wantedRef.current.lastSeenAt < 4000;
-              const vx = crime.violator === 'player' ? (wSeen ? heroC.x : wantedRef.current.lastX) : crime.violator.x;
-              const vy = crime.violator === 'player' ? (wSeen ? heroC.y : wantedRef.current.lastY) : crime.violator.y;
+              let vx = crime.violator === 'player' ? (wSeen ? heroC.x : wantedRef.current.lastX) : crime.violator.x;
+              let vy = crime.violator === 'player' ? (wSeen ? heroC.y : wantedRef.current.lastY) : crime.violator.y;
+              // v507 UNSTICK: a responder that hasn't moved in 4s
+              // (wedged on a house/car -- his screenshot) backs off
+              // to a side detour point, then comes at the target
+              // from another angle instead of sitting stuck.
+              if (c.detourUntil && nowC < c.detourUntil) { vx = c.detourX; vy = c.detourY; }
+              else if (Math.hypot(vx - c.x, vy - c.y) > 16) {
+                if (!c._progAt || Math.hypot(c.x - (c._progX ?? c.x), c.y - (c._progY ?? c.y)) > 2.5) { c._progAt = nowC; c._progX = c.x; c._progY = c.y; }
+                else if (nowC - c._progAt > 4000) { const da2 = Math.atan2(vy - c.y, vx - c.x) + (c.x + c.y > vx + vy ? 2.2 : -2.2); c.detourX = c.x + Math.cos(da2) * 26; c.detourY = c.y + Math.sin(da2) * 26; c.detourUntil = nowC + 3500; c._progAt = nowC; c._progX = c.x; c._progY = c.y; vx = c.detourX; vy = c.detourY; }
+              }
               crime.x = vx; crime.y = vy;
               const vd = Math.hypot(vx - c.x, vy - c.y);
               const violatorDriving = crime.violator === 'player' ? carRef.current.driving && Math.abs(carRef.current.speed || 0) > 6 : crime.violator.act === 'drive';
-              if (vd <= 12 && !violatorDriving) {
+              if (vd <= 12 && !violatorDriving && !(c.detourUntil && nowC < c.detourUntil)) {
                 // stop + officer jumps out the door, chases on foot
                 c.angle = Math.atan2(vy - c.y, vx - c.x);
                 const side = doorSideFor(c, vx, vy);
@@ -5650,6 +5807,7 @@ export const StreetBoard: React.FC = () => {
           }
         }
         // the vehicles: sedan + pickups, same fire/wreck drawing
+        const airTop506: any[] = []; // v506 airborne aircraft redrawn after people/cars
         for (const veh of allVehicles()) {
           { const [vx0, vy0] = toScreen(veh.x, veh.y); const cull0 = ((veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter' || veh.kind === 'smallplane' || veh.kind === 'seaplane' || veh.kind === 'jet' || veh.kind === 'cargoplane' || veh.kind === 'fighterjet' || veh.kind === 'cropduster' || veh.kind === 'glider' || veh.kind === 'biplane') ? 36 : 16) * pxPerM; if (vx0 < -cull0 || vx0 > w + cull0 || vy0 < -cull0 || vy0 > h + cull0) continue; } // v339 cull before sprite decode/draw
           const carImg = images.get(veh.kind === 'biplane' ? `biplane-${veh.color}` : veh.kind === 'glider' ? `glider-${veh.color}` : veh.kind === 'cropduster' ? `cropduster-${veh.color}` : veh.kind === 'fighterjet' ? `fighterjet-${veh.color}` : veh.kind === 'cargoplane' ? `cargoplane-${veh.color}` : veh.kind === 'jet' ? `jet-${veh.color}` : veh.kind === 'seaplane' ? `seaplane-${veh.color}` : veh.kind === 'smallplane' ? `smallplane-${veh.color}` : veh.kind === 'cargohelicopter' ? `cargohelicopter-${veh.color}` : veh.kind === 'tourhelicopter' ? `tourhelicopter-${veh.color}` : veh.kind === 'militaryhelicopter' ? `militaryhelicopter-${veh.color}` : veh.kind === 'medicalhelicopter' ? `medicalhelicopter-${veh.color}` : veh.kind === 'newshelicopter' ? `newshelicopter-${veh.color}` : veh.kind === 'policehelicopter' ? `policehelicopter-${veh.color}` : veh.kind === 'cargoship' ? `cargoship-${veh.color}` : veh.kind === 'tugboat' ? `tugboat-${veh.color}` : veh.kind === 'sailboat' ? `sailboat-${veh.color}` : veh.kind === 'yacht' ? `yacht-${veh.color}` : veh.kind === 'pontoon' ? `pontoon-${veh.color}` : veh.kind === 'speedboat' ? `speedboat-${veh.color}` : veh.kind === 'fishingboat' ? `fishingboat-${veh.color}` : veh.kind === 'rowboat' ? `rowboat-${veh.color}` : veh.kind === 'musclewagon' ? `musclewagon-${veh.color}` : veh.kind === 'sleepersedan' ? `sleepersedan-${veh.color}` : veh.kind === 'gasser' ? `gasser-${veh.color}` : veh.kind === 'prostreet' ? `prostreet-${veh.color}` : veh.kind === 'streetmachine' ? `streetmachine-${veh.color}` : veh.kind === 'hemicoupe' ? `hemicoupe-${veh.color}` : veh.kind === 'bigblockcoupe' ? `bigblockcoupe-${veh.color}` : veh.kind === 'ponycar' ? `ponycar-${veh.color}` : veh.kind === 'mudtruck' ? `mudtruck-${veh.color}` : veh.kind === 'bajatruck' ? `bajatruck-${veh.color}` : veh.kind === 'monstertruck' ? `monstertruck-${veh.color}` : veh.kind === 'rockcrawler' ? `rockcrawler-${veh.color}` : veh.kind === 'offroadtruck' ? `offroadtruck-${veh.color}` : veh.kind === 'dunebuggy' ? `dunebuggy-${veh.color}` : veh.kind === 'sidebyside' ? `sidebyside-${veh.color}` : veh.kind === 'atv' ? `atv-${veh.color}` : veh.kind === 'bicycle' ? `bicycle-${veh.color}` : veh.kind === 'touringbicycle' ? `touringbicycle-${veh.color}` : veh.kind === 'moped' ? `moped-${veh.color}` : veh.kind === 'scooter' ? `scooter-${veh.color}` : veh.kind === 'dirtbike' ? `dirtbike-${veh.color}` : veh.kind === 'sportbike' ? `sportbike-${veh.color}` : veh.kind === 'chopper' ? `chopper-${veh.color}` : veh.kind === 'trike' ? `trike-${veh.color}` : veh.kind === 'cruisermotorcycle' ? `cruisermotorcycle-${veh.color}` : veh.kind === 'classicrallycar' ? `classicrallycar-${veh.color}` : veh.kind === 'prewarroadster' ? `prewarroadster-${veh.color}` : veh.kind === 'classicmuscleroadster' ? `classicmuscleroadster-${veh.color}` : veh.kind === 'vintageconvertible' ? `vintageconvertible-${veh.color}` : veh.kind === 'vintagecoupe' ? `vintagecoupe-${veh.color}` : veh.kind === 'classicracecar' ? `classicracecar-${veh.color}` : veh.kind === 'classicgt' ? `classicgt-${veh.color}` : veh.kind === 'classicroadster' ? `classicroadster-${veh.color}` : veh.kind === 'turbocoupe' ? `turbocoupe-${veh.color}` : veh.kind === 'widebodycar' ? `widebodycar-${veh.color}` : veh.kind === 'stancecar' ? `stancecar-${veh.color}` : veh.kind === 'rallycar' ? `rallycar-${veh.color}` : veh.kind === 'dragcar' ? `dragcar-${veh.color}` : veh.kind === 'driftcar' ? `driftcar-${veh.color}` : veh.kind === 'streetracer' ? `streetracer-${veh.color}` : veh.kind === 'utecoupe' ? `utecoupe-${veh.color}` : veh.kind === 'twodoorsedan' ? `twodoorsedan-${veh.color}` : veh.kind === 'shootingbrake' ? `shootingbrake-${veh.color}` : veh.kind === 'grandtourer' ? `grandtourer-${veh.color}` : veh.kind === 'liftbackcoupe' ? `liftbackcoupe-${veh.color}` : veh.kind === 'ttopcoupe' ? `ttopcoupe-${veh.color}` : veh.kind === 'fastbackcoupe' ? `fastbackcoupe-${veh.color}` : veh.kind === 'hardtopcoupe' ? `hardtopcoupe-${veh.color}` : veh.kind === 'coronervan' ? `coronervan-${veh.color}` : veh.kind === 'hazmattruck' ? `hazmattruck-${veh.color}` : veh.kind === 'firechiefsuv' ? `firechiefsuv-${veh.color}` : veh.kind === 'policemotorcycle' ? `policemotorcycle-${veh.color}` : veh.kind === 'swattruck' ? `swattruck-${veh.color}` : veh.kind === 'telehandler' ? `telehandler-${veh.color}` : veh.kind === 'backhoe' ? `backhoe-${veh.color}` : veh.kind === 'steamroller' ? `steamroller-${veh.color}` : veh.kind === 'wheelloader' ? `wheelloader-${veh.color}` : veh.kind === 'excavator' ? `excavator-${veh.color}` : veh.kind === 'bulldozer' ? `bulldozer-${veh.color}` : veh.kind === 'cranetruck' ? `cranetruck-${veh.color}` : veh.kind === 'cementmixer' ? `cementmixer-${veh.color}` : veh.kind === 'militarymotorcycle' ? `militarymotorcycle-${veh.color}` : veh.kind === 'missilelauncher' ? `missilelauncher-${veh.color}` : veh.kind === 'militaryambulance' ? `militaryambulance-${veh.color}` : veh.kind === 'tank' ? `tank-${veh.color}` : veh.kind === 'apc' ? `apc-${veh.color}` : veh.kind === 'militaryjeep' ? `militaryjeep-${veh.color}` : veh.kind === 'humvee' ? `humvee-${veh.color}` : veh.kind === 'hotrod' ? `hotrod-${veh.color}` : veh.kind === 'classiccar' ? `classiccar-${veh.color}` : veh.kind === 'lowrider' ? `lowrider-${veh.color}` : veh.kind === 'wingsupercar' ? `wingsupercar-${veh.color}` : veh.kind === 'carbonsupercar' ? `carbonsupercar-${veh.color}` : veh.kind === 'twinturbosupercar' ? `twinturbosupercar-${veh.color}` : veh.kind === 'v12supercar' ? `v12supercar-${veh.color}` : veh.kind === 'electrichypercar' ? `electrichypercar-${veh.color}` : veh.kind === 'tracksupercar' ? `tracksupercar-${veh.color}` : veh.kind === 'roadstersupercar' ? `roadstersupercar-${veh.color}` : veh.kind === 'hypercar' ? `hypercar-${veh.color}` : veh.kind === 'supercar' ? `supercar-${veh.color}` : veh.kind === 'sportscar' ? `sportscar-${veh.color}` : veh.kind === 'musclecar' ? `musclecar-${veh.color}` : veh.kind === 'coupe' ? `coupe-${veh.color}` : veh.kind === 'convertible' ? `convertible-${veh.color}` : veh.kind === 'wagon' ? `wagon-${veh.color}` : veh.kind === 'hatchback' ? `hatchback-${veh.color}` : veh.kind === 'electricsedan' ? `electricsedan-${veh.color}` : veh.kind === 'sportsedan' ? `sportsedan-${veh.color}` : veh.kind === 'luxurysedan' ? `luxurysedan-${veh.color}` : veh.kind === 'fullsizesedan' ? `fullsizesedan-${veh.color}` : veh.kind === 'compactsedan' ? `compactsedan-${veh.color}` : veh.kind === 'militarytruck' ? `militarytruck-${veh.color}` : veh.kind === 'newsvan' ? `newsvan-${veh.color}` : veh.kind === 'foodtruck' ? `foodtruck-${veh.color}` : veh.kind === 'citybus' ? `citybus-${veh.color}` : veh.kind === 'schoolbus' ? `schoolbus-${veh.color}` : veh.kind === 'deliverytruck' ? `deliverytruck-${veh.color}` : veh.kind === 'mailtruck' ? `mailtruck-${veh.color}` : veh.kind === 'taxi' ? `taxi-${veh.color}` : veh.kind === 'threerowsuv' ? `threerowsuv-${veh.color}` : veh.kind === 'electricsuv' ? `electricsuv-${veh.color}` : veh.kind === 'crossover' ? `crossover-${veh.color}` : veh.kind === 'policesuv' ? `policesuv-${veh.color}` : veh.kind === 'offroadsuv' ? `offroadsuv-${veh.color}` : veh.kind === 'luxurysuv' ? `luxurysuv-${veh.color}` : veh.kind === 'fullsizesuv' ? `fullsizesuv-${veh.color}` : veh.kind === 'midsizesuv' ? `midsizesuv-${veh.color}` : veh.kind === 'compactsuv' ? `compactsuv-${veh.color}` : veh.kind === 'forklift' ? `forklift-${veh.color}` : veh.kind === 'golfcart' ? `golfcart-${veh.color}` : veh.kind === 'limousine' ? `limousine-${veh.color}` : veh.kind === 'hearse' ? `hearse-${veh.color}` : veh.kind === 'armoredtruck' ? `armoredtruck-${veh.color}` : veh.kind === 'buckettruck' ? `buckettruck-${veh.color}` : veh.kind === 'streetsweeper' ? `streetsweeper-${veh.color}` : veh.kind === 'garbagetruck' ? `garbagetruck-${veh.color}` : veh.kind === 'rv' ? `rv-${veh.color}` : veh.kind === 'icecream' ? `icecream-${veh.color}` : veh.kind === 'conversionvan' ? `conversionvan-${veh.color}` : veh.kind === 'minivan' ? `minivan-${veh.color}` : veh.kind === 'passengervan' ? `passengervan-${veh.color}` : veh.kind === 'cargovan' ? `cargovan-${veh.color}` : veh.kind === 'semi' ? `semitractor-${veh.color}` : veh.kind === 'boxtruck' ? `boxtruck-${veh.color}` : veh.kind === 'dumptruck' ? `dumptruck-${veh.color}` : veh.kind === 'towtruck' ? `towtruck-${veh.color}` : veh.kind === 'flatbed' ? `flatbed-${veh.color}` : veh.kind === 'pickupdually' ? `pickupdually-${veh.color}` : veh.kind === 'pickuplong' ? `pickuplong-${veh.color}` : veh.kind === 'pickup' ? `pickup-${veh.color}` : 'car-red');
@@ -5727,6 +5885,10 @@ export const StreetBoard: React.FC = () => {
           ctx.beginPath(); ctx.ellipse(4, 6, shadowLen / 2, shadowLen / 4.4, 0, 0, Math.PI * 2); ctx.fill();
           ctx.drawImage(wrecked ? wreckSprite(carImg) : carImg, -carLen / 2, -carLen / 2, carLen, carLen);
           if (carImg.naturalWidth > 0) drawnVehicles.add(veh); // v341
+          // v506 plane/heli in the air is the TOP layer: remember its
+          // sprite to redraw after people + traffic, so nobody and no
+          // car ever draws over a flying aircraft.
+          if (!wrecked && heliAlt > (veh.surfaceAlt || 0) + 0.05) airTop506.push({ img: carImg, sx: carSx, sy: carSy - heliAlt * pxPerM * 0.55, angle: veh.angle, len: carLen * (1 + heliAlt * 0.010), kind: veh.kind });
           if (!wrecked && (veh.kind === 'policehelicopter' || veh.kind === 'newshelicopter' || veh.kind === 'medicalhelicopter' || veh.kind === 'militaryhelicopter' || veh.kind === 'tourhelicopter' || veh.kind === 'cargohelicopter')) { // v447-v451 spinning main rotor + tail blur + strobes
             const hubX = carLen * (veh.kind === 'newshelicopter' ? 0.118 : veh.kind === 'medicalhelicopter' ? 0.127 : veh.kind === 'militaryhelicopter' ? 0.170 : veh.kind === 'tourhelicopter' ? 0.143 : veh.kind === 'cargohelicopter' ? 0.147 : 0.137), rotorR = carLen * 0.41;
             const spin = veh.driving ? nowCar * 0.045 : nowCar * 0.0009; // fast in flight, slow idle parked
@@ -8062,7 +8224,7 @@ export const StreetBoard: React.FC = () => {
               const tdx = tx2 - q.x, tdy = ty2 - q.y, td = Math.hypot(tdx, tdy);
               const RANGE = gun === 2 ? 52 : 42;
               if (td < 4 || td > RANGE) continue;
-              if (lawShooter && q.act !== 'copChase' && td > 13) { let da2 = Math.atan2(tdy, tdx) - (q.angle || 0); while (da2 > Math.PI) da2 -= Math.PI * 2; while (da2 < -Math.PI) da2 += Math.PI * 2; if (Math.abs(da2) > 1.05) continue; } // invisible sight cone
+              if (lawShooter && td > 13) { let da2 = Math.atan2(tdy, tdx) - (q.angle || 0); while (da2 > Math.PI) da2 -= Math.PI * 2; while (da2 < -Math.PI) da2 += Math.PI * 2; if (Math.abs(da2) > 1.05) continue; } // invisible sight cone
               let blocked = false;
               for (let d = 4; d < td - 2; d += 3) { if (inAnyBuilding(q.x + tdx / td * d, q.y + tdy / td * d)) { blocked = true; break; } }
               if (blocked) continue;
@@ -10983,6 +11145,21 @@ export const StreetBoard: React.FC = () => {
           // headlights: cone + lamps in front of every vehicle
           const headlight = (veh: any, vx: number, vy: number, ang: number, frontD: number) => {
             if (!drawnVehicles.has(veh)) return; // v341 no sprite drawn = no cone/lamps
+            // v506 helicopter/plane lights stay ON the aircraft: in
+            // the air there is no car-style cone + pool left on the
+            // ground under it -- just the lamp dots at its nose,
+            // lifted with the body. Landed aircraft light normally.
+            if (['policehelicopter','newshelicopter','medicalhelicopter','militaryhelicopter','tourhelicopter','cargohelicopter','smallplane','seaplane','jet','cargoplane','fighterjet','cropduster','glider','biplane'].includes(veh.kind) && (veh.alt || 0) > (veh.surfaceAlt || 0) + 0.6) {
+              const adx = Math.cos(ang), ady = Math.sin(ang);
+              const [abx, aby] = toScreen(vx + adx * frontD, vy + ady * frontD);
+              const liftY = aby - (veh.alt || 0) * pxPerM * 0.55;
+              if (abx < -40 || abx > w + 40 || liftY < -40 || liftY > h + 40) return;
+              ctx.fillStyle = `rgba(255,246,205,${(0.95 * dark).toFixed(3)})`;
+              for (const so of [-0.85, 0.85]) {
+                ctx.beginPath(); ctx.arc(abx - ady * so * pxPerM, liftY + adx * so * pxPerM * 0.55, Math.max(2, 0.4 * pxPerM), 0, Math.PI * 2); ctx.fill();
+              }
+              return;
+            }
             { const tNow = performance.now(); if (!veh._hlAt || tNow - veh._hlAt > 1000 || Math.hypot(vx - (veh._hlX ?? vx), vy - (veh._hlY ?? vy)) > 6) { veh._hlAt = tNow; veh._hlX = vx; veh._hlY = vy; veh._hlBlock = inAnyBuilding(vx, vy); } if (veh._hlBlock) return; } // v341 car hidden under a building = no orphan cone (cached 1s, perf)
             { const [hvx, hvy] = toScreen(vx, vy); const hm = 4 * pxPerM; if (hvx < -hm || hvx > w + hm || hvy < -hm || hvy > h + hm) return; } // v341 car itself on screen
             const dx = Math.cos(ang), dy = Math.sin(ang);
@@ -11022,6 +11199,16 @@ export const StreetBoard: React.FC = () => {
           const label = `${hour >= 6 && hour < 19 ? '☀' : '🌙'} ${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`;
           if (label !== timeRef.current.shown) { timeRef.current.shown = label; clockRef.current.textContent = label; }
         }
+      }
+      // v507 PLANE TOP LAYER (his order, again): a flying plane/heli
+      // draws LAST over every world layer -- people, cars, traffic,
+      // mobile homes, night tint, headlight cones, lamp glow.
+      // Nothing on the ground ever draws over it. (Shadow stays on
+      // the ground from the vehicle pass.)
+      for (const a506 of airTop506) {
+        ctx.save(); ctx.translate(a506.sx, a506.sy); ctx.rotate(-a506.angle);
+        ctx.drawImage(a506.img, -a506.len / 2, -a506.len / 2, a506.len, a506.len);
+        ctx.restore();
       }
       // L1 weapon wheel overlay: all 8 weapons, stick picks,
       // release L1 to equip. Dim = not picked up yet.
@@ -11451,7 +11638,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.505
+        OpenStreetMap · BUILD v2026.12.26.508
       </div>
     </div>
   );
