@@ -395,6 +395,8 @@ export const StreetBoard: React.FC = () => {
   const busStateRef = useRef(new Map<string, { pos: number; dir: number; dwell: number }>());
   const lastFrameRef = useRef(0);
   const lampCacheRef = useRef<{ key: string; lamps: Array<{ x: number; y: number; dx: number; dy: number }> } | null>(null); // v309 street lights
+  const fallenLampsRef = useRef(new Map<string, { x: number; y: number; dx: number; dy: number; fx: number; fy: number; at: number }>()); // v512 knocked-down street lights: fallen+dark for 1 minute, then standing back as was
+  const propPosCacheRef = useRef(new Map<string, { x: number; y: number } | null>()); // v512 street-prop sweep: validated sidewalk spots, cached per corner
   const bakeRef = useRef<{ canvas: HTMLCanvasElement; cx: number; cy: number; pxPerM: number; roads: number; terrain: number; buildings: number; imgs: number; funParks: number; trailers: number; labels: number; at?: number } | null>(null);
   const pedCacheRef = useRef<any>(null); // v339 cached road-sample grid + walk points
   const hubAtRef = useRef(0); // v339 minimap throttle
@@ -725,6 +727,57 @@ export const StreetBoard: React.FC = () => {
     const hh = Math.sin(Math.round(x / 2) * 12.9898 + Math.round(y / 2) * 78.233) * 43758.5453;
     return (hh - Math.floor(hh)) < 0.5;
   };
+  // v512 STREET SWEEP (his order 2026-12-29, street light pole
+  // in the middle of the street/intersection: "Do a street
+  // sweep also"): every street prop -- street lights, stop
+  // signs, traffic lights, bus stops (no hydrants/benches in
+  // game) -- must sit on sidewalk/curb corner, NEVER in
+  // asphalt, intersection, crosswalk, driveway or lot entrance.
+  // A prop offset from its own road could still land in a
+  // crossing/diagonal/parallel road, so clearance is checked
+  // against EVERY road segment, plus lot/driveway entrances and
+  // houses. Move back to a farther candidate, never shrink;
+  // no valid spot = no prop there.
+  const propClear512 = (x: number, y: number, minRoad = 11.4) => {
+    for (const line of roadsRef.current) {
+      for (let i = 0; i + 1 < line.length; i++) {
+        const ax = line[i][0], ay = line[i][1], bx = line[i + 1][0], by = line[i + 1][1];
+        if (x < Math.min(ax, bx) - minRoad || x > Math.max(ax, bx) + minRoad || y < Math.min(ay, by) - minRoad || y > Math.max(ay, by) + minRoad) continue;
+        const dx = bx - ax, dy = by - ay; const len2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len2));
+        if (Math.hypot(x - (ax + dx * t), y - (ay + dy * t)) < minRoad) return false; // in asphalt (ends 10m) / intersection / crosswalk
+      }
+    }
+    for (const sp of parkSpotsRef.current) {
+      if (Math.hypot(sp.ex - x, sp.ey - y) < 5.5) return false; // driveway / lot entrance
+      if (Math.hypot(sp.x - x, sp.y - y) < 4.5) return false; // in a driveway/lot stall
+    }
+    for (const r of houseRectsRef.current) if (Math.abs(x - r.x) < r.half + 1.2 && Math.abs(y - r.y) < r.half + 1.2) return false;
+    return true;
+  };
+  // validated corner spot for a junction arm prop, cached:
+  // candidates are [alongArm, rightOfApproach] meters; first
+  // clear one wins (move back, never shrink), none = no prop.
+  const propCorner512 = (jn: { x: number; y: number }, arm: { dx: number; dy: number }, kind: string, cands: Array<[number, number]>) => {
+    const key = kind + '|' + Math.round(jn.x) + ',' + Math.round(jn.y) + '|' + arm.dx.toFixed(2) + ',' + arm.dy.toFixed(2);
+    const hit = propPosCacheRef.current.get(key);
+    if (hit !== undefined) return hit;
+    const rx = -arm.dy, ry = arm.dx; // right side of approaching traffic
+    let out: { x: number; y: number } | null = null;
+    for (const [along, right] of cands) {
+      const x = jn.x + arm.dx * along + rx * right, y = jn.y + arm.dy * along + ry * right;
+      if (propClear512(x, y, 11.3)) { out = { x, y }; break; }
+    }
+    if (propPosCacheRef.current.size > 4000) propPosCacheRef.current.clear();
+    propPosCacheRef.current.set(key, out);
+    return out;
+  };
+  const stopSignPos512 = (jn: { x: number; y: number }, arm: { dx: number; dy: number }) =>
+    propCorner512(jn, arm, 'stop', [[19.5, 11.8], [21.5, 12.8], [24, 13.8], [19.5, 14.5], [26, 15]]);
+  const trafficLightPos512 = (jn: { x: number; y: number }, arm: { dx: number; dy: number }) =>
+    // far-right corner across the junction, pole on the sidewalk
+    // corner (was over the road at the junction edge)
+    propCorner512(jn, arm, 'tl', [[-13, 11.8], [-15, 12.8], [-17, 13.8], [-13, 14.5], [-19, 15]]);
   const applyCrashDamage = (v: any, dmg: number) => { if (!v || v.explodedAt || v.onFire || dmg <= 0) return;
     // v506 at least 10 crash hits before fire (his order): one hit
     // can never take more than a tenth of full health, however hard
@@ -2887,7 +2940,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.511', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.512', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -3542,6 +3595,7 @@ export const StreetBoard: React.FC = () => {
             subwayLinesRef.current = subwayLinesRef.current.map(shLine);
             labelsRef.current = labelsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
             placedLabelsRef.current = placedLabelsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY })); // v509 live street names shift too
+            { const fl512 = new Map<string, any>(); for (const f of fallenLampsRef.current.values()) { f.x -= shiftX; f.y -= shiftY; fl512.set(Math.round(f.x) + ',' + Math.round(f.y), f); } fallenLampsRef.current = fl512; } // v512 fallen lights shift with the world
             roundaboutsRef.current = roundaboutsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
             buildingsRef.current = buildingsRef.current.map((b) => ({ ...b, polygon: shLine(b.polygon) }));
             terrainRef.current = terrainRef.current.map((t) => ({ ...t, polygon: shLine(t.polygon) }));
@@ -4787,6 +4841,42 @@ export const StreetBoard: React.FC = () => {
             }
           }
         }
+        // v512 stop sign spots near camera (sweep-validated
+        // sidewalk corners), shared by the solid collision below
+        // and the sign draw later -- same spot both places.
+        const stopSigns512: Array<{ x: number; y: number }> = [];
+        if (!undergroundRef.current && intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current) {
+          for (const jn of intersectionsRef.current.list) {
+            if (Math.abs(jn.x - cx) > w / pxPerM / 2 + 90 || Math.abs(jn.y - cy) > h / pxPerM / 2 + 90) continue;
+            if (!isStopJunction(jn.x, jn.y, jn.arms.length)) continue;
+            for (const arm of jn.arms) { const sp = stopSignPos512(jn, arm); if (sp) stopSigns512.push(sp); }
+          }
+        }
+        // v512 GPS LINE LAYER (his correction 2026-12-29: "The gps
+        // line is not supposed to be over everything it's supposed
+        // to be under every thing over the ground lines but under
+        // the street names"): the LINE only is painted here --
+        // over the asphalt + lane/crosswalk lines above, under the
+        // street names below, and under buildings/cars/people/
+        // plane/night/headlights drawn after. The GPS PILL, pin
+        // and edge arrow stay HUD over everything (v511, drawn
+        // late). Route is the one computed last frame by the late
+        // GPS block (re-route/arrival logic lives there); first
+        // frame falls back to a straight hero->destination line.
+        if (!undergroundRef.current && gpsRef.current.active) {
+          const gpsL = gpsRef.current;
+          const heroL = heroRef.current;
+          const routeL: Array<[number, number]> = gpsL.route.length > 1 ? gpsL.route : [[heroL.x, heroL.y], [gpsL.x, gpsL.y]];
+          const drawRouteL = (style: string, width: number, dash: number[], off: number) => {
+            ctx.beginPath();
+            routeL.forEach(([rx, ry], i) => { const [sx, sy] = toScreen(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+            ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+            ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+          };
+          drawRouteL('rgba(8,28,66,0.88)', Math.max(9, 2.1 * pxPerM), [], 0);
+          drawRouteL('#1e9bff', Math.max(5.5, 1.25 * pxPerM), [], 0);
+          drawRouteL('rgba(255,255,255,0.95)', Math.max(2.4, 0.5 * pxPerM), [16, 14], -(performance.now() / 28) % 30); // moving dashes toward the building
+        }
         // v509 STREET NAMES OVER THE LINES (his order): painted
         // live here -- over the lane lines and crosswalks drawn
         // above, under the lamps/vehicles/people drawn after --
@@ -4838,11 +4928,14 @@ export const StreetBoard: React.FC = () => {
                 const px0 = ax + (bx - ax) * tt, py0 = ay + (by - ay) * tt;
                 const side = idx % 2 ? 1 : -1; idx++; nextAt += 24;
                 const nx = -uy * side, ny = ux * side;
-                const lx = px0 + nx * 13.2, ly = py0 + ny * 13.2;
+                // v512 sweep: clear of EVERY road (crossing/diagonal
+                // streets included), entrances and houses; move
+                // back to 15.8m if 13.2m lands in asphalt, else skip
+                let lx = px0 + nx * 13.2, ly = py0 + ny * 13.2;
+                if (!propClear512(lx, ly)) { lx = px0 + nx * 15.8; ly = py0 + ny * 15.8; if (!propClear512(lx, ly)) continue; }
                 if (Math.abs(lx - cx) > viewR2 || Math.abs(ly - cy) > viewR2) continue;
                 if (lamps.some((q) => Math.hypot(q.x - lx, q.y - ly) < 20)) continue;
                 if (jns.some((j) => Math.hypot(j.x - lx, j.y - ly) < 19)) continue;
-                if (houseRectsRef.current.some((r) => Math.abs(lx - r.x) < r.half + 1.5 && Math.abs(ly - r.y) < r.half + 1.5)) continue;
                 lamps.push({ x: lx, y: ly, dx: -nx, dy: -ny });
               }
               acc += segLen;
@@ -4851,11 +4944,97 @@ export const StreetBoard: React.FC = () => {
           lampCacheRef.current = { key, lamps };
           return lamps;
         })();
+        // v512 STREET LIGHT KNOCKDOWN (his order 2026-12-29:
+        // "vehicles run into street lights knocks them down and
+        // they go out. They disappear after 1 minute and appear
+        // back stand up the way it was"): a vehicle (player or
+        // NPC) hitting a lamp at speed knocks it flat in the
+        // direction of travel -- fallen pole on the ground, head
+        // dark, no night glow. It does NOT block driving like a
+        // wall: small slow + light crash damage, drive through.
+        // Brushing it slow does nothing. After exactly 60s the
+        // fallen pole disappears and the standing lamp is back
+        // exactly as it was (the lamp list never changes; it is
+        // only suppressed while fallen), lit again at night.
+        const nowLamp512 = performance.now();
+        for (const [k512, f512] of fallenLampsRef.current) if (nowLamp512 - f512.at >= 60000) fallenLampsRef.current.delete(k512); // 1 minute: back standing
+        const fallenNear512 = (lx: number, ly: number) => { for (const f of fallenLampsRef.current.values()) if (Math.hypot(f.x - lx, f.y - ly) < 1.6) return true; return false; };
+        if (!undergroundRef.current && streetLamps.length) {
+          const movers512: any[] = [...allVehicles(), ...(copCarsRef.current as any[]),
+            ...(wantedUnitsRef.current as any[]).filter((u: any) => u.type !== 'heli' && !(u.type || '').startsWith('boat') && u.type !== 'coast' && u.type !== 'navy')];
+          if (fireTruckRef.current) movers512.push(fireTruckRef.current);
+          if (ambulanceRef.current) movers512.push(ambulanceRef.current);
+          for (const v of movers512) {
+            if (!v || (v.alt || 0) > 2 || v.explodedAt) continue;
+            const k512 = vehKindOf(v);
+            if (k512.includes('boat') || k512.includes('helicopter') || k512.includes('plane') || k512 === 'jet' || k512 === 'glider' || k512 === 'biplane' || k512 === 'pontoon' || k512 === 'sailboat' || k512 === 'tugboat' || k512 === 'cargoship' || k512 === 'yacht' || k512 === 'bicycle' || k512 === 'touringbicycle') continue;
+            const vx512 = (typeof v.speed === 'number' && v.speed !== 0) ? Math.cos(v.angle || 0) * v.speed : (v._vx || 0);
+            const vy512 = (typeof v.speed === 'number' && v.speed !== 0) ? Math.sin(v.angle || 0) * v.speed : (v._vy || 0);
+            const spd512 = Math.hypot(vx512, vy512);
+            if (spd512 < 4) continue; // brushing/parking against it: no knockdown spam
+            const body512 = vehBody(v); const ext512 = Math.max(0, body512.half - body512.r);
+            const c512 = Math.cos(v.angle || 0), s512 = Math.sin(v.angle || 0);
+            for (const lamp of streetLamps) {
+              if (Math.abs(lamp.x - v.x) > 14 || Math.abs(lamp.y - v.y) > 14) continue;
+              if (fallenNear512(lamp.x, lamp.y)) continue;
+              // distance from lamp base to the vehicle body capsule
+              const relX = lamp.x - v.x, relY = lamp.y - v.y;
+              const along = Math.max(-ext512, Math.min(ext512, relX * c512 + relY * s512));
+              const d512 = Math.hypot(lamp.x - (v.x + c512 * along), lamp.y - (v.y + s512 * along));
+              if (d512 >= body512.r + 0.35) continue;
+              fallenLampsRef.current.set(Math.round(lamp.x) + ',' + Math.round(lamp.y),
+                { x: lamp.x, y: lamp.y, dx: lamp.dx, dy: lamp.dy, fx: vx512 / spd512, fy: vy512 / spd512, at: nowLamp512 });
+              if (typeof v.speed === 'number') v.speed *= 0.82; // knocks it down and passes, small slow
+              applyCrashDamage(v, crashBase(spd512) * 0.45); // light damage, 10-hit cap still applies
+              break; // one lamp per vehicle per frame
+            }
+          }
+          // v512 STOP SIGNS SOLID (his clarification): unlike
+          // street lights, a stop sign does NOT fall or move --
+          // vehicles running into it are blocked/stopped by the
+          // pole. Collision is the pole only (0.35m), no invisible
+          // wall bigger than the sign: push the body back out of
+          // the pole, kill its speed, light crash damage at speed.
+          if (stopSigns512.length) {
+            for (const v of movers512) {
+              if (!v || (v.alt || 0) > 2 || v.explodedAt) continue;
+              const k512 = vehKindOf(v);
+              if (k512.includes('boat') || k512.includes('helicopter') || k512.includes('plane') || k512 === 'jet' || k512 === 'glider' || k512 === 'biplane' || k512 === 'pontoon' || k512 === 'sailboat' || k512 === 'tugboat' || k512 === 'cargoship' || k512 === 'yacht') continue;
+              const vx512 = (typeof v.speed === 'number' && v.speed !== 0) ? Math.cos(v.angle || 0) * v.speed : (v._vx || 0);
+              const vy512 = (typeof v.speed === 'number' && v.speed !== 0) ? Math.sin(v.angle || 0) * v.speed : (v._vy || 0);
+              const spd512 = Math.hypot(vx512, vy512);
+              const body512 = vehBody(v); const ext512 = Math.max(0, body512.half - body512.r);
+              const c512 = Math.cos(v.angle || 0), s512 = Math.sin(v.angle || 0);
+              for (const sg of stopSigns512) {
+                if (Math.abs(sg.x - v.x) > 14 || Math.abs(sg.y - v.y) > 14) continue;
+                const relX = sg.x - v.x, relY = sg.y - v.y;
+                const along = Math.max(-ext512, Math.min(ext512, relX * c512 + relY * s512));
+                const nearX = v.x + c512 * along, nearY = v.y + s512 * along;
+                const d512 = Math.hypot(sg.x - nearX, sg.y - nearY);
+                const minD512 = body512.r + 0.35; // pole only
+                if (d512 >= minD512) continue;
+                // push body back out along pole->body direction
+                let px512 = nearX - sg.x, py512 = nearY - sg.y; const pl512 = Math.hypot(px512, py512);
+                if (pl512 < 0.01) { px512 = -vx512; py512 = -vy512; const l2 = Math.hypot(px512, py512) || 1; px512 /= l2; py512 /= l2; }
+                else { px512 /= pl512; py512 /= pl512; }
+                const push512 = minD512 - d512 + 0.03;
+                v.x += px512 * push512; v.y += py512 * push512;
+                if (spd512 > 0.5) {
+                  if (typeof v.speed === 'number') v.speed = 0; // stopped by the sign
+                  v._vx = 0; v._vy = 0; v._holdUntil = nowLamp512 + 300;
+                  if (spd512 > 4) applyCrashDamage(v, crashBase(spd512) * 0.6);
+                }
+                break;
+              }
+            }
+          }
+        }
         // lamp posts (visible day + night; glow comes after the tint)
         if (!undergroundRef.current) {
           const poleH = Math.max(24, Math.min(58, 3.4 * pxPerM));
           const armLen = Math.max(14, Math.min(44, 2.7 * pxPerM));
           for (const lamp of streetLamps) {
+            if (fallenNear512(lamp.x, lamp.y)) continue; // v512 knocked down: no standing pole
             const [sx, sy] = toScreen(lamp.x, lamp.y);
             if (sx < -90 || sy < -110 || sx > w + 90 || sy > h + 60) continue;
             const adx = lamp.dx, ady = -lamp.dy; // arm dir, screen space
@@ -4883,6 +5062,51 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#f7e7ba';
             ctx.beginPath(); ctx.ellipse(hl * 0.12, 2.6, hl * 0.34, 2.4, 0, 0, Math.PI * 2); ctx.fill();
             ctx.restore();
+          }
+        }
+        // v512 fallen street lights: pole flat on the ground in
+        // the fall direction (450ms topple), head dark/out, base
+        // stump left. Drawn on the ground layer, cars pass over.
+        if (!undergroundRef.current && fallenLampsRef.current.size) {
+          const poleH512 = Math.max(24, Math.min(58, 3.4 * pxPerM));
+          for (const f of fallenLampsRef.current.values()) {
+            const [sx, sy] = toScreen(f.x, f.y);
+            if (sx < -160 || sy < -160 || sx > w + 160 || sy > h + 160) continue;
+            const age512 = nowLamp512 - f.at;
+            const pr512 = Math.min(1, age512 / 450); const ease512 = pr512 * pr512 * (3 - 2 * pr512);
+            const fdx = f.fx, fdy = -f.fy; // fall dir, screen space
+            const groundL512 = 6.8 * pxPerM;
+            const tipX = sx + fdx * groundL512 * ease512;
+            const tipY = sy - poleH512 * (1 - ease512) + fdy * groundL512 * 0.82 * ease512;
+            // ground shadow along the fallen pole
+            ctx.strokeStyle = 'rgba(10,14,20,0.20)'; ctx.lineCap = 'round';
+            ctx.lineWidth = Math.max(4, 0.5 * pxPerM);
+            ctx.beginPath(); ctx.moveTo(sx + 4, sy + 4); ctx.lineTo(sx + fdx * groundL512 * ease512 + 4, sy + fdy * groundL512 * 0.82 * ease512 + 4); ctx.stroke();
+            // stump base
+            ctx.fillStyle = '#22272e';
+            ctx.beginPath(); ctx.ellipse(sx, sy, Math.max(3, 0.42 * pxPerM), Math.max(2, 0.24 * pxPerM), 0, 0, Math.PI * 2); ctx.fill();
+            // pole (standing->flat over the topple)
+            ctx.strokeStyle = '#39424c'; ctx.lineCap = 'round';
+            ctx.lineWidth = Math.max(3.5, Math.min(6, 0.38 * pxPerM));
+            ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(tipX, tipY); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(sx - 1.2, sy - 1); ctx.lineTo(tipX - 1.2, tipY - 1); ctx.stroke();
+            // head at the tip: dark housing, lens OUT (no pale lens, no glow)
+            ctx.save(); ctx.translate(tipX, tipY); ctx.rotate(Math.atan2(fdy, fdx));
+            const hl512 = Math.max(15, Math.min(26, 1.55 * pxPerM));
+            ctx.fillStyle = '#23282f';
+            ctx.beginPath(); ctx.roundRect(-hl512 / 2, -3.2, hl512, 6.4, 3); ctx.fill();
+            ctx.fillStyle = '#3a4048'; // dead lens
+            ctx.beginPath(); ctx.ellipse(hl512 * 0.12, 2.6, hl512 * 0.34, 2.4, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+            // brief sparks at the hit
+            if (age512 < 350) {
+              ctx.strokeStyle = 'rgba(255,205,80,0.95)'; ctx.lineWidth = 1.6;
+              for (let si = 0; si < 6; si++) {
+                const sa = si * 1.13 + (f.x % 1); const sl = 6 + ((si * 37) % 9);
+                ctx.beginPath(); ctx.moveTo(sx, sy - 4); ctx.lineTo(sx + Math.cos(sa) * sl, sy - 4 + Math.sin(sa) * sl * 0.7); ctx.stroke();
+              }
+            }
           }
         }
         // car on fire: fire truck comes from the fire station,
@@ -10612,6 +10836,12 @@ export const StreetBoard: React.FC = () => {
       const busStopImg = images.get('bus-stop');
       if (busStopImg && busStopImg.complete && !undergroundRef.current) {
         for (const g of busStopRef.current) {
+          { // v512 sweep: bus stop never in asphalt/intersection
+            const bk512 = 'bus|' + Math.round(g.x) + ',' + Math.round(g.y);
+            let bv512 = propPosCacheRef.current.get(bk512);
+            if (bv512 === undefined) { bv512 = propClear512(g.x, g.y, 10.6) ? { x: g.x, y: g.y } : null; propPosCacheRef.current.set(bk512, bv512); }
+            if (!bv512) continue;
+          }
           const size = Math.max(24 * pxPerM, 34);
           const [sx, sy] = toScreen(g.x, g.y);
           if (sx < -size || sy < -size || sx > w + size || sy > h + size) continue;
@@ -11260,8 +11490,9 @@ export const StreetBoard: React.FC = () => {
               // 10m, sidewalk to 17m) -- never in the street, never
               // blocking traffic. Red octagon facing the drivers
               // coming in on this arm, pole under it.
-              const rx5 = -arm.dy, ry5 = arm.dx; // right side of approaching traffic
-              const sgX = jn.x + arm.dx * 19.5 + rx5 * 11.8, sgY = jn.y + arm.dy * 19.5 + ry5 * 11.8;
+              const sgPos512 = stopSignPos512(jn, arm); // v512 sweep-validated sidewalk corner, solid pole
+              if (!sgPos512) continue; // no valid spot: no sign in the street
+              const sgX = sgPos512.x, sgY = sgPos512.y;
               const [ssx, ssy] = toScreen(sgX, sgY);
               if (ssx < -70 || ssy < -110 || ssx > w + 70 || ssy > h + 40) continue;
               const signR = Math.max(13, Math.min(24, 3.1 * pxPerM));
@@ -11286,7 +11517,9 @@ export const StreetBoard: React.FC = () => {
             // over the road at the edge of the junction, facing back out
             // over the right lane for traffic coming in on this arm,
             // so the four lights never pile up in the middle
-            const ltX = jn.x + arm.dx * 11 - arm.dy * 5; const ltY = jn.y + arm.dy * 11 + arm.dx * 5;
+            const ltPos512 = trafficLightPos512(jn, arm); // v512 sweep: pole on far sidewalk corner, never in asphalt/intersection
+            if (!ltPos512) continue;
+            const ltX = ltPos512.x, ltY = ltPos512.y;
             const [sx, sy] = toScreen(ltX, ltY);
             const size = Math.max(12 * pxPerM, 22);
             ctx.save(); ctx.translate(sx, sy);
@@ -11443,6 +11676,7 @@ export const StreetBoard: React.FC = () => {
             const poleH = Math.max(24, Math.min(58, 3.4 * pxPerM));
             const armLen = Math.max(14, Math.min(44, 2.7 * pxPerM));
             for (const lamp of streetLamps) {
+              if (fallenNear512(lamp.x, lamp.y)) continue; // v512 knocked down = light out, no glow/cone/halo
               const gx = lamp.x + lamp.dx * 2.7, gy = lamp.y + lamp.dy * 2.7;
               const [sx, sy] = toScreen(gx, gy);
               const glowR = 12 * pxPerM;
@@ -11585,15 +11819,16 @@ export const StreetBoard: React.FC = () => {
         ctx.drawImage(a506.img, -a506.len / 2, -a506.len / 2, a506.len, a506.len);
         ctx.restore();
       }
-      // v511 GPS OVER EVERYTHING (his order 2026-12-28: "That gps
-      // coordinate needs to be over everything"): GPS line, pin,
-      // edge arrow and pill are HUD, drawn here AFTER every world
-      // layer -- vehicles, people, buildings, night tint,
-      // headlights and the flying plane top layer. Was drawn right
-      // after the street lines, so every car in a lot painted over
-      // the pill. Only the weapon wheel / pause menu / DOM HUD
-      // (LIFE, wanted icons, vehicle name, prompts -- all DOM
-      // after the canvas) sit above it.
+      // v512 GPS PILL OVER EVERYTHING, LINE UNDER (his orders
+      // 2026-12-28/29): the pill (GPS coordinate + distance),
+      // destination pin and edge arrow are HUD, drawn here AFTER
+      // every world layer -- vehicles, people, buildings, night
+      // tint, headlights and the flying plane top layer, so no
+      // car ever paints over the pill. The GPS LINE itself is
+      // NOT here: it is painted early (v512 block above), over
+      // the ground/lane lines, under the street names and under
+      // everything else. Only the weapon wheel / pause menu /
+      // DOM HUD sit above the pill.
       // v492 GPS LINE in the game: routed along the real roads
       // from the player to the building icon he pressed on the
       // pause map. Re-routes as he moves, pin + distance at the
@@ -11609,15 +11844,7 @@ export const StreetBoard: React.FC = () => {
         } else {
           if (gps.roads !== roadsRef.current || Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 35 || (performance.now() - gps.routeAt > 4000 && Math.hypot(heroG.x - gps.fromX, heroG.y - gps.fromY) > 12)) computeGpsRoute();
           const route: Array<[number, number]> = gps.route.length > 1 ? gps.route : [[heroG.x, heroG.y], [gps.x, gps.y]];
-          const drawRoute = (style: string, width: number, dash: number[], off: number) => {
-            ctx.beginPath();
-            route.forEach(([rx, ry], i) => { const [sx, sy] = toScreen(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
-            ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-            ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
-          };
-          drawRoute('rgba(8,28,66,0.88)', Math.max(9, 2.1 * pxPerM), [], 0);
-          drawRoute('#1e9bff', Math.max(5.5, 1.25 * pxPerM), [], 0);
-          drawRoute('rgba(255,255,255,0.95)', Math.max(2.4, 0.5 * pxPerM), [16, 14], -(performance.now() / 28) % 30); // moving dashes toward the building
+          // v512: line already painted early, under street names/cars.
           // destination pin + label
           const [dxs, dys] = toScreen(gps.x, gps.y);
           const bob = Math.sin(performance.now() / 300) * 3;
@@ -12084,7 +12311,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.511
+        OpenStreetMap · BUILD v2026.12.26.512
       </div>
     </div>
   );
