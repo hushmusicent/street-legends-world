@@ -26,6 +26,7 @@ export interface WorldStreets { roads: number[][][]; labels: StreetLabel[]; roun
 // with each tile and translate a copy on reuse (copying also stops
 // the placed-building push-back in StreetBoard mutating the cache).
 const tileCache = new Map<string, { origin: LatLng; data: WorldStreets }>();
+const dollarCache524 = new Map<string, Array<{ lat: number; lng: number; name: string }>>(); // v524 overpass dollar cache
 const shiftWorld = (data: WorldStreets, dx: number, dy: number): WorldStreets => {
   const shiftAny = (v: any): any => {
     if (Array.isArray(v)) {
@@ -845,7 +846,7 @@ if (poiLayer) {
             for (let i = 0; i < poiLayer.length; i++) {
               const feature = poiLayer.feature(i);
               const name = String(feature.properties.name ?? '');
-              if (String(feature.properties.subclass ?? '') !== 'general' && !/dollar general|family dollar|dollar tree|dollar store|five below/i.test(name)) continue;
+              if (!['general', 'variety_store', 'discount', 'general_store'].includes(String(feature.properties.subclass ?? '')) && !/dollar general|family dollar|dollar tree|dollar store|five below|99 cents/i.test(name)) continue; // v524 variety_store = real dollar stores (was missed, none placed)
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
               if (geo.geometry.type !== 'Point') continue;
               const [lng, lat] = geo.geometry.coordinates as number[];
@@ -1084,6 +1085,31 @@ if (poiLayer) {
     }
     return inside;
   });
+  // v524 DOLLAR STORES ARE REAL: OpenFreeMap POI schema drops
+  // shop=variety_store entirely (zero dollar POIs in Toledo tiles,
+  // checked), so real dollar stores never placed. Look them up in
+  // OSM Overpass around the origin (cached per area, 7s cap, fail
+  // = no dollar stores this load, never blocks the world).
+  try {
+    const key524 = Math.round(origin.lat * 50) + ',' + Math.round(origin.lng * 50);
+    let list524: Array<{ lat: number; lng: number; name: string }> = dollarCache524.get(key524) || [];
+    if (!list524.length) {
+      const q524 = '[out:json][timeout:15];(node["shop"="variety_store"](around:3500,' + origin.lat + ',' + origin.lng + ');way["shop"="variety_store"](around:3500,' + origin.lat + ',' + origin.lng + '););out center 40;';
+      const res524 = await Promise.race([
+        fetch('https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(q524)),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
+      ]);
+      const j524 = await (res524 as Response).json();
+      list524 = (j524.elements || []).map((e: any) => ({ lat: e.lat ?? e.center?.lat, lng: e.lon ?? e.center?.lon, name: e.tags?.name || 'Dollar Store' })).filter((e: any) => Number.isFinite(e.lat) && Number.isFinite(e.lng));
+      dollarCache524.set(key524, list524);
+    }
+    for (const e of list524) {
+      const gx = (e.lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180);
+      const gy = (e.lat - origin.lat) * 110540;
+      if (dollarStores.some((g) => Math.hypot(g.x - gx, g.y - gy) < 60)) continue;
+      dollarStores.push({ x: gx, y: gy, name: e.name });
+    }
+  } catch { /* offline / overpass down: world still loads */ }
   const cleanRailways = railways.map((line) => line.filter(([x, y]) => !inPark(x, y))).filter((line) => line.length > 1);
   return { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks: finalFunParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways: cleanRailways, terrain, tilesOk };
 }

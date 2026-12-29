@@ -272,9 +272,70 @@ export const StreetBoard: React.FC = () => {
     { key: 'flake', name: 'FLAKE', cat: '1 OZ', price: 400, heal: 0, icon: '❄️', desc518: 'Defense x1.5 for 60s when used.', defSec: 60 },
     { key: 'brownsugar', name: 'BROWN SUGAR', cat: '1 OZ', price: 500, heal: 0, icon: '🟤', desc518: '+50% Luck for 60s when used.', luckSec: 60 },
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; desc518: string; armor?: number; invSec?: number; speedSec?: number; speedMul?: number; atkSec?: number; defSec?: number; luckSec?: number; healthSec?: number; energySec?: number }>;
+  // v524 DOLLAR STORE (next interior): cheap snacks + bandages,
+  // dollar-ish prices in game economy, sell half, eat/use □.
+  const DOLLAR_ITEMS = [
+    { key: 'chips', name: 'CHIPS', cat: 'SNACKS', price: 5, heal: 5, icon: '🥔' },
+    { key: 'candybar', name: 'CANDY BAR', cat: 'SNACKS', price: 5, heal: 6, icon: '🍫', speedSec: 3, speedMul: 1.2 },
+    { key: 'cookies', name: 'COOKIES', cat: 'SNACKS', price: 8, heal: 9, icon: '🍪' },
+    { key: 'noodles', name: 'INSTANT NOODLES', cat: 'FOOD', price: 10, heal: 14, icon: '🍜' },
+    { key: 'soup', name: 'CANNED SOUP', cat: 'FOOD', price: 12, heal: 16, icon: '🥫', armor: 3 },
+    { key: 'energydrink', name: 'ENERGY DRINK', cat: 'DRINKS', price: 15, heal: 8, icon: '⚡', speedSec: 6, speedMul: 1.4 },
+    { key: 'bandages', name: 'BANDAGES', cat: 'HEALTH', price: 15, heal: 25, icon: '🩹' },
+  ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; armor?: number; speedSec?: number; speedMul?: number }>;
+  // v524 DOLLAR CLOTHES: buy at dollar store, auto-equip on buy,
+  // re-equip in pause inventory CLOTHES / shop □. Outfit recolors
+  // hero sprite (hue) + hat/shoes drawn on him, indoors + out.
+  const CLOTHES_ITEMS = [
+    { key: 'tshirt', name: 'PLAIN TEE', slot524: 'top', price: 8, icon: '👕', hue: 320, color: '#ffffff' },
+    { key: 'jeans', name: 'PANTS', slot524: 'bottom', price: 12, icon: '👖', hue: 170, color: '#2e4a8e' },
+    { key: 'hat', name: 'CAP', slot524: 'hat', price: 6, icon: '🧢', hue: 0, color: '#d92b20' },
+    { key: 'socks', name: 'SOCKS', slot524: 'shoes', price: 5, icon: '🧦', hue: 0, color: '#ffffff' },
+    { key: 'underwear', name: 'UNDERWEAR', slot524: 'bottom', price: 5, icon: '🩲', hue: 260, color: '#ffffff' },
+  ] as Array<{ key: string; name: string; slot524: string; price: number; icon: string; hue: number; color: string }>;
+  const outfitHueObj524 = (o: any) => { const top = CLOTHES_ITEMS.find((c) => c.key === o?.top); const bot = CLOTHES_ITEMS.find((c) => c.key === o?.bottom); return (top?.hue || 0) + (bot ? Math.round(bot.hue / 3) : 0); };
+  const outfitHue524 = (pl: any) => { const o = pl.outfit || {}; const top = CLOTHES_ITEMS.find((c) => c.key === o.top); const bot = CLOTHES_ITEMS.find((c) => c.key === o.bottom); return (top?.hue || 0) + (bot ? Math.round(bot.hue / 3) : 0); };
+  const drawOutfit524 = (ctx: any, pl: any, cx: number, cy: number, size: number) => {
+    const o = pl.outfit || {};
+    if (o.hat) { const c = CLOTHES_ITEMS.find((x) => x.key === o.hat); ctx.fillStyle = c?.color || '#d92b20'; ctx.beginPath(); ctx.ellipse(cx, cy - size * 0.36, size * 0.20, size * 0.10, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - size * 0.20, cy - size * 0.37, size * 0.46, size * 0.05); }
+    if (o.shoes) { ctx.fillStyle = '#ffffff'; ctx.strokeStyle = '#d92b20'; ctx.lineWidth = Math.max(1.5, size * 0.02); for (const dx of [-0.13, 0.13]) { ctx.beginPath(); ctx.ellipse(cx + dx * size, cy + size * 0.42, size * 0.11, size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
+  };
+  // v524 TRY-ON PREVIEW (reusable for mall later): player big,
+  // 8 directions rotating + walk cycle, wearing selected item
+  // over current outfit, BEFORE buying. Buy/equip after seeing.
+  const drawTryOn524 = (ctx: any, images: Map<string, HTMLImageElement>, outfit: any, item: any, x: number, y: number, w: number, h: number, now: number, money: number) => {
+    const grad = ctx.createLinearGradient(x, y, x, y + h); grad.addColorStop(0, '#2a1c52'); grad.addColorStop(1, '#0a1c52');
+    ctx.fillStyle = grad; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
+    ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3; ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('TRY-ON', x + w / 2, y + 28);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 17px sans-serif'; ctx.fillText(item.icon + ' ' + item.name + '  $' + item.price, x + w / 2, y + 56);
+    // podium
+    ctx.fillStyle = 'rgba(255,210,60,0.25)'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h - 92, w * 0.34, 22, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
+    const dirs = ['down', 'downleft', 'left', 'upleft', 'up', 'upright', 'right', 'downright'];
+    const dir = dirs[Math.floor(now / 650) % 8]; // rotate through all 8 directions
+    const frame = Math.floor(now / 150) % 4; // walk cycle
+    const img = images.get('hero-' + dir + '-' + frame) ?? images.get('hero-hush');
+    const size = Math.min(w * 1.75, (h - 190) * 1.75); // sprite content is small in its cell: draw big
+    if (img && img.complete) {
+      const hue = outfitHueObj524(outfit);
+      if (hue) ctx.filter = 'hue-rotate(' + hue + 'deg) saturate(1.35)';
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, x + w / 2 - size / 2, y + 40, size, size);
+      ctx.imageSmoothingEnabled = true; ctx.filter = 'none';
+      drawOutfit524(ctx, { outfit }, x + w / 2, y + 40 + size / 2, size);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(dir.toUpperCase() + ' · turning + walking', x + w / 2, y + h - 62);
+    ctx.fillStyle = money >= item.price ? '#9fe8c8' : '#ff8a80'; ctx.font = 'bold 15px sans-serif';
+    ctx.fillText(money >= item.price ? '△ BUY + WEAR IT' : 'NEED $' + item.price + ' · you have $' + money, x + w / 2, y + h - 36);
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('preview only — not bought yet', x + w / 2, y + h - 14);
+  };
   const foodFxText515 = (f: { armor?: number; invSec?: number; speedSec?: number; speedMul?: number; atkSec?: number; defSec?: number; luckSec?: number; desc518?: string }) =>
     f.desc518 ? f.desc518 : f.invSec ? '🛡 invincible ' + f.invSec + 's' : f.armor ? 'armor +' + f.armor + ' (max 50)' : f.speedSec ? '⚡ run +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's' : '';
-  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, foods: {} as Record<string, number>, meds: {} as Record<string, number>, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0, bleedShotAt: 0, nextDripAt: 0, invUntil: 0, speedUntil: 0, speedMul: 1, atkUntil: 0, defUntil: 0, luckUntil: 0, healthUntil: 0, energyUntil: 0, stamina: 100, stamWaitUntil: 0, exhausted: false, level: 1, xp: 0, levelUpUntil: 0, fogUntil: 0, psychUntil: 0, shakeUntil: 0, blueUntil: 0, bwUntil: 0 }); // v519 attributes + stamina // v518 Street Legends drug buffs // v515 meat invincibility / sweets run boost timers
+  const playerRef = useRef({ hp: 100, armor: 0, money: 500, food: 0, foods: {} as Record<string, number>, clothes: {} as Record<string, number>, outfit: {} as Record<string, string>, meds: {} as Record<string, number>, healthPacks: 0, hitAt: 0, deadUntil: 0, protectUntil: 0, bleedShotAt: 0, nextDripAt: 0, invUntil: 0, speedUntil: 0, speedMul: 1, atkUntil: 0, defUntil: 0, luckUntil: 0, healthUntil: 0, energyUntil: 0, stamina: 100, stamWaitUntil: 0, exhausted: false, level: 1, xp: 0, levelUpUntil: 0, fogUntil: 0, psychUntil: 0, shakeUntil: 0, blueUntil: 0, bwUntil: 0 }); // v519 attributes + stamina // v518 Street Legends drug buffs // v515 meat invincibility / sweets run boost timers
   // v519 ATTRIBUTES (his approved 5): base 100 each.
   // Health 100 (Grass 150/60s), Energy 100 (Pills 150 +
   // run x1.5/60s), Attack 10 (Rock Candy 15), Defense 10
@@ -1247,7 +1308,7 @@ export const StreetBoard: React.FC = () => {
             [pharmacies, 40, 15, 13, 18.5], // v518 pharmacy: was trapped in the v515 comment, never cleared/swept; real content rect
             [carLots, 50], [malls, 50], [motels, 38],
             [hotels, 38], [bars, 38], [clubs, 38], [airports, 84], [schools, 50],
-            [colleges, 84], [stadiums, 50], [libraries, 50], [dollarStores, 36], [banks, 38],
+            [colleges, 84], [stadiums, 50], [libraries, 50], [dollarStores, 36, 13, 11, 18.5], [banks, 38], // v524 dollar real content rect
             [casinos, 48], [churches, 44], [theaters, 48], [zoos, 68], [autoShops, 48],
             [postOffices, 48], [courthouses, 56], [farms, 68], [warehouses, 56],
             [lighthouses, 44], [hockeys, 56], [funParks, 80], [ballparks, 64],
@@ -1255,6 +1316,7 @@ export const StreetBoard: React.FC = () => {
           ];
           for (const g of groceries) { (g as any).rx515 = g.x; (g as any).ry515 = g.y; } // v515 real grocery spot, before any push/snap
           for (const g of pharmacies) { (g as any).rx518 = g.x; (g as any).ry518 = g.y; } // v518 real pharmacy spot
+          for (const g of dollarStores) { (g as any).rx524 = g.x; (g as any).ry524 = g.y; } // v524 real dollar spot
           const clearAll = () => { for (const [l, sz, hw, hh, tg] of placed) clearOfStreets(l, sz, roads, hw, hh, tg); };
           await tick513(); clearAll(); await tick513(); // v513 // no building on top of another building: push placed sprites apart until lots don't overlap
           for (const list of [gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, schools, colleges, libraries, dollarStores, banks]) {
@@ -1476,13 +1538,56 @@ export const StreetBoard: React.FC = () => {
             }
             if (best518 && (best518.w >= 18.5 || best518.w > (curW?.d ?? 0))) { g.x = best518.x; g.y = best518.y; }
           }
+
+          // v524 DOLLAR RESCUE (same as grocery/pharmacy): a dollar
+          // store the sweep would erase / pushed far off its real
+          // spot searches outward from the REAL spot for the closest
+          // clear position. Never shrunk, never erased if clear.
+          for (const g of dollarStores) {
+            const rx = (g as any).rx524 ?? g.x, ry = (g as any).ry524 ?? g.y;
+            const curW = worstFootprint(g, 36, roads, 13, 11);
+            if (curW && curW.d >= 18.5 && Math.hypot(g.x - rx, g.y - ry) <= 80) continue;
+            const segs524: number[][][] = [];
+            for (const line of roads) for (let i = 0; i < line.length - 1; i++) {
+              const [x1, y1] = line[i]; const [x2, y2] = line[i + 1];
+              if (rx < Math.min(x1, x2) - 220 || rx > Math.max(x1, x2) + 220) continue;
+              if (ry < Math.min(y1, y2) - 220 || ry > Math.max(y1, y2) + 220) continue;
+              segs524.push([line[i], line[i + 1]]);
+            }
+            const worstAt524 = (cx0: number, cy0: number) => {
+              let w = Infinity;
+              for (const [cx, cy] of footprintPts({ x: cx0, y: cy0, name: '' }, 36, 13, 11)) {
+                for (const seg of segs524) {
+                  const [x1, y1] = seg[0]; const [x2, y2] = seg[1];
+                  if (cx < Math.min(x1, x2) - 30 || cx > Math.max(x1, x2) + 30 || cy < Math.min(y1, y2) - 30 || cy > Math.max(y1, y2) + 30) continue;
+                  const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;
+                  const tt = Math.max(0, Math.min(1, ((cx - x1) * dx + (cy - y1) * dy) / l2));
+                  const d = Math.hypot(cx - (x1 + dx * tt), cy - (y1 + dy * tt));
+                  if (d < w) { w = d; if (w < 18.5) return w; }
+                }
+              }
+              return w;
+            };
+            const cands524: Array<{ x: number; y: number; r: number }> = [];
+            for (let dx = -128; dx <= 128; dx += 4) for (let dy = -128; dy <= 128; dy += 4) cands524.push({ x: rx + dx, y: ry + dy, r: Math.hypot(dx, dy) });
+            cands524.sort((a, b) => a.r - b.r);
+            let best524: { x: number; y: number; w: number } | null = null;
+            for (const c of cands524) {
+              if (c.r > 128) continue;
+              if (entries.some((o) => o.g !== g && Math.hypot(o.g.x - c.x, o.g.y - c.y) < (o.size + 50) * 0.44)) continue;
+              const w = worstAt524(c.x, c.y);
+              if (w >= 18.5 && nearestRoadPt(c.x, c.y, railways).d >= 16) { best524 = { x: c.x, y: c.y, w }; break; }
+              if (c.r <= 80 && (!best524 || w > best524.w)) best524 = { x: c.x, y: c.y, w };
+            }
+            if (best524 && (best524.w >= 18.5 || best524.w > (curW?.d ?? 0))) { g.x = best524.x; g.y = best524.y; }
+          }
           for (const [l, sz, hw, hh] of placed) {
             for (let i=l.length-1;i>=0;i--) { const g=l[i];
               const worst = worstFootprint(g, sz, roads, hw, hh);
               // v515: a rescued grocery whose lot edge still grazes
               // the sidewalk (>=12m, building itself clear) stays --
               // erasing the whole grocery was the bug he flagged
-              const minD515 = (l === groceries || l === pharmacies) ? 12 : 18; // v518 rescued pharmacy graze stays too
+              const minD515 = (l === groceries || l === pharmacies || l === dollarStores) ? 12 : 18; // v518/v524 rescued pharmacy/dollar graze stays too
               if ((worst && worst.d < minD515) || nearestRoadPt(g.x, g.y, railways).d < 16) l.splice(i,1); } }
           roadsRef.current = roads; labelsRef.current = labels; roundaboutsRef.current = roundabouts; buildingsRef.current = buildings; gasRef.current = gasStations; whackRef.current = whackDonalds; burgerRef.current = burgerQueens; tacoRef.current = tacoHells; dizzyRef.current = dizzys; pizzaRef.current = pizzaFaces; cfkRef.current = cfks; dinerRef.current = diners; gasEatRef.current = gasEats; policeRef.current = policeStations; prisonRef.current = prisons; hospitalRef.current = hospitals; fireRef.current = fireStations; groceryRef.current = groceries; pharmacyRef.current = pharmacies; carLotRef.current = carLots; mallRef.current = malls; motelRef.current = motels; hotelRef.current = hotels; barRef.current = bars; clubRef.current = clubs; airportRef.current = airports; schoolRef.current = schools; collegeRef.current = colleges; stadiumRef.current = stadiums; soccerRef.current = soccers; arenaRef.current = arenas; hockeyRef.current = hockeys; ballparkRef.current = ballparks; funParkRef.current = funParks; libraryRef.current = libraries; dollarRef.current = dollarStores; bankRef.current = banks; casinoRef.current = casinos; railroadRef.current = railroads; subwayRef.current = subways; trailerRef.current = trailerParks; busRef.current = busStations; busStopRef.current = busStops; marinaRef.current = marinas; militaryRef.current = militaryBases; churchRef.current = churches; theaterRef.current = theaters; zooRef.current = zoos; autoRef.current = autoShops; postRef.current = postOffices; courtRef.current = courthouses; farmRef.current = farms; wareRef.current = warehouses; lightRef.current = lighthouses; subwayLinesRef.current = subwayLines; railwaysRef.current = railways; terrainRef.current = terrain; })
           .catch(() => undefined)
@@ -1966,7 +2071,8 @@ export const StreetBoard: React.FC = () => {
               ...weaponRows.map((r) => ({ sec: 'GUNS', icon: '', slot: r.slot, name: r.name, right: (r.ammo ? r.ammo + '   ' : '') + (wp.slot === r.slot ? '● EQUIPPED' : '△ equip'), act: 'equip' })),
               { sec: 'FOOD', icon: '✚', slot: -1, name: 'HEALTH PACK', right: 'x' + fmtN(pl.healthPacks) + '  ·  △ use +50', act: 'health' },
               { sec: 'FOOD', icon: '🍔', slot: -1, name: 'FOOD', right: 'x' + fmtN(pl.food) + '  ·  △ eat +25', act: 'food' },
-              ...GROCERY_FOODS.filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
+              ...[...GROCERY_FOODS, ...DOLLAR_ITEMS].filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
+              ...CLOTHES_ITEMS.filter((f) => ((pl as any).clothes?.[f.key] || 0) > 0).map((f) => ({ sec: 'CLOTHES', icon: f.icon, slot: -1, name: f.name, right: ((pl as any).outfit?.[f.slot524] === f.key ? 'WORN · ' : '') + '△ wear', act: 'cloth:' + f.key })),
               ...PHARMACY_ITEMS.filter((f) => ((pl as any).meds?.[f.key] || 0) > 0).map((f) => ({ sec: 'DRUGS', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN((pl as any).meds[f.key]) + '  ·  △ use · ' + foodFxText515(f), act: 'med:' + f.key })),
               { sec: 'MISC', icon: '💵', slot: -1, name: 'CASH', right: '$' + fmtN(pl.money), act: 'misc' },
               { sec: 'MISC', icon: '🛡', slot: -1, name: 'BODY ARMOR', right: Math.round(pl.armor) + ' / 100', act: 'misc' },
@@ -2040,14 +2146,15 @@ export const StreetBoard: React.FC = () => {
               else pz.msg = 'NO HEALTH PACKS';
             };
             const useFood = (act?: string) => {
-              if (act && act.startsWith('med:')) { // v518 pharmacy medicine, usable at full life for its effect
+              if (act && act.startsWith('cloth:')) { const f = CLOTHES_ITEMS.find((x) => x.key === act.slice(6)); if (f) { (pl as any).outfit = (pl as any).outfit || {}; (pl as any).outfit[f.slot524] = (pl as any).outfit[f.slot524] === f.key ? '' : f.key; } }
+              else if (act && act.startsWith('med:')) { // v518 pharmacy medicine, usable at full life for its effect
                 const f = PHARMACY_ITEMS.find((x) => x.key === act.slice(4));
                 if (f && ((pl as any).meds?.[f.key] || 0) > 0) { (pl as any).meds[f.key]--; const fx = eatGroceryFood515(f as any); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
                 else pz.msg = 'NO ' + (f ? f.name : 'MEDICINE');
                 return;
               }
               if (act && act.startsWith('gfood:')) { // v515 grocery food eats even at full life -- the effect is the point
-                const f = GROCERY_FOODS.find((x) => x.key === act.slice(6));
+                const f = [...GROCERY_FOODS, ...DOLLAR_ITEMS].find((x) => x.key === act.slice(6));
                 if (f && (pl.foods[f.key] || 0) > 0) { pl.foods[f.key]--; const fx = eatGroceryFood515(f); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
                 else pz.msg = 'NO ' + (f ? f.name : 'FOOD');
                 return;
@@ -2736,13 +2843,23 @@ export const StreetBoard: React.FC = () => {
           if (promptRef.current) promptRef.current.style.display = 'none';
           const isGrocery = ind.type === 'grocery';
           const isPharmacy = ind.type === 'pharmacy'; // v518 next interior, distinct drugstore
-          const isLong = isGrocery || isPharmacy;
+          const isDollar = ind.type === 'dollar'; // v524 next interior, distinct dollar store
+          const isLong = isGrocery || isPharmacy; // v524 dollar is SMALL: whole cramped interior fits one screen, no camera follow
           // v514: grocery is LONG like a real grocery store --
           // wide front, long aisles running deep, camera follows.
           // v518 pharmacy long-ish drugstore, camera follows too.
-          const RW = isGrocery ? 30 : isPharmacy ? 24 : 16, RH = isGrocery ? 16 : isPharmacy ? 14 : 12; // room size in tiles
+          const RW = isGrocery ? 30 : isPharmacy ? 24 : isDollar ? 18 : 16, RH = isGrocery ? 16 : isPharmacy ? 14 : isDollar ? 11 : 12; // room size in tiles
           const doorX = RW / 2;
-          const solids: Array<[number, number, number, number]> = isPharmacy ? [
+          const solids: Array<[number, number, number, number]> = isDollar ? [
+            [5.4, 1.95, 7.2, 0.85], // seasonal wall, back center
+            [0.9, 1.95, 3.2, 0.9], [13.9, 1.95, 3.2, 0.9], // back cleaning / paper shelves
+            [2.8, 4.2, 0.9, 4.6], [5.4, 4.2, 0.9, 4.6], [11.7, 4.2, 0.9, 4.6], [14.3, 4.2, 0.9, 4.6], // NARROW cramped aisles, low shelves
+            [0.85, 4.0, 0.75, 4.9], // household pegboard wall, left
+            [16.4, 4.0, 0.75, 4.9], // toys wall, right
+            [4.55, 6.1, 0.7, 0.7], [10.15, 7.3, 0.8, 0.7], [13.35, 5.5, 0.65, 0.65], [7.6, 5.2, 0.7, 0.65], // boxes stacked IN the aisles
+            [1.0, 8.15, 2.0, 0.6], [15.0, 8.15, 2.0, 0.6], // front bargain bins
+            [1.2, 9.15, 2.7, 0.8], [4.3, 9.15, 2.7, 0.8], [11.0, 9.15, 2.7, 0.8], [14.1, 9.15, 2.7, 0.8], // checkout front, door gap center
+          ] : isPharmacy ? [
             [7.2, 3.05, 9.6, 1.05], // prescription counter, back center (pharmacist behind)
             [1.0, 1.95, 3.4, 0.95], [19.6, 1.95, 3.4, 0.95], // medicine bottle shelves behind counter line
             [4.2, 4.8, 1.0, 5.2], [7.7, 4.8, 1.0, 5.2], [15.3, 4.8, 1.0, 5.2], [18.8, 4.8, 1.0, 5.2], // medicine/vitamin/first-aid/beauty aisles
@@ -2873,7 +2990,20 @@ export const StreetBoard: React.FC = () => {
             owned: () => 'x' + fmtN((plS as any).meds?.[f.key] || 0), canBuy: () => true, canSell: () => ((plS as any).meds?.[f.key] || 0) > 0,
             doBuy: () => { (plS as any).meds = (plS as any).meds || {}; (plS as any).meds[f.key] = ((plS as any).meds[f.key] || 0) + 1; }, doSell: () => { (plS as any).meds[f.key]--; },
           }));
-          const shopItems: any[] = ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'gas' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD') : shopItemsAll; // v518 pharmacy sells medicine only, no guns
+          const dollarItems: any[] = DOLLAR_ITEMS.map((f, i) => ({
+            slot: -50 - i, name: f.name, cat: f.cat, desc: 'eat/use: +' + f.heal + ' life' + (foodFxText515(f) ? ' · ' + foodFxText515(f) : '') + ' (□)', icon: f.icon, heal: f.heal, key: f.key, food515: f,
+            buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
+            owned: () => 'x' + fmtN(plS.foods[f.key] || 0), canBuy: () => true, canSell: () => (plS.foods[f.key] || 0) > 0,
+            doBuy: () => { plS.foods[f.key] = (plS.foods[f.key] || 0) + 1; }, doSell: () => { plS.foods[f.key]--; },
+          }));
+          const clothesItems: any[] = CLOTHES_ITEMS.map((f, i) => ({
+            slot: -60 - i, name: f.name, cat: 'CLOTHES', desc: 'wear it (□) · auto-wears on buy', icon: f.icon, key: f.key, cloth524: f,
+            buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
+            owned: () => 'x' + fmtN((plS as any).clothes?.[f.key] || 0) + ((plS as any).outfit?.[f.slot524] === f.key ? ' WORN' : ''), canBuy: () => true, canSell: () => ((plS as any).clothes?.[f.key] || 0) > 0,
+            doBuy: () => { (plS as any).clothes = (plS as any).clothes || {}; (plS as any).clothes[f.key] = ((plS as any).clothes[f.key] || 0) + 1; (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = f.key; },
+            doSell: () => { (plS as any).clothes[f.key]--; if ((plS as any).clothes[f.key] <= 0 && (plS as any).outfit?.[f.slot524] === f.key) (plS as any).outfit[f.slot524] = ''; },
+          }));
+          const shopItems: any[] = ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'gas' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD') : shopItemsAll; // v518 pharmacy sells medicine only, no guns
           // hide the DOM pills that would cover the window (stats
           // are in the window); joystick + PS diamond stay for touch
           if (ind.shopHudHidden !== ind.shopOpen) {
@@ -2893,7 +3023,7 @@ export const StreetBoard: React.FC = () => {
             if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(plS.armor) + '/100' + (plS.healthPacks || plS.food ? ' · ✚x' + fmtN(plS.healthPacks) + ' 🍔x' + fmtN(plS.food) : '');
           }
           if (fxHudRef.current) { const fxTxt = fxPills519(plS, performance.now()); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(plS, performance.now());
-          const nearCounter = isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
+          const nearCounter = isDollar ? (ind.y > 6.4 && ind.y < 9.05 && Math.abs(ind.x - doorX) > 1.8) : isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
           const triEdge = crossNow && !ind.crossWas;
           // v514: real Circle closes, real Square eats/uses
           // (was reading internal R2/L2, and indoor clears R2 --
@@ -2907,7 +3037,7 @@ export const StreetBoard: React.FC = () => {
           ind.shopXWas = pads.some((pad) => pad?.buttons[0]?.pressed);
           if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
-            shopSay(ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
+            shopSay(ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes' : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
           } else if (ind.shopOpen) {
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             if (up && !ind.shopUpWas) ind.shopSel = (ind.shopSel + shopItems.length - 1) % shopItems.length;
@@ -2916,7 +3046,8 @@ export const StreetBoard: React.FC = () => {
             if (right && !ind.shopRightWas) ind.shopTab = 1;
             ind.shopUpWas = up; ind.shopDownWas = down; ind.shopLeftWas = left; ind.shopRightWas = right;
             const it = shopItems[ind.shopSel];
-            if (sqEdge && (ind.type === 'grocery' || ind.type === 'pharmacy')) { // v515/v518 eats/uses at full life too, effect applies
+            if (sqEdge && it.cloth524) { const f = it.cloth524; if (((plS as any).clothes?.[f.key] || 0) > 0) { (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = (plS as any).outfit[f.slot524] === f.key ? '' : f.key; shopSay(((plS as any).outfit[f.slot524] ? 'WEARING ' : 'TOOK OFF ') + f.name); } else shopSay('NO ' + f.name + ' — BUY IT FIRST'); }
+            else if (sqEdge && (ind.type === 'grocery' || ind.type === 'pharmacy' || ind.type === 'dollar')) { // v515/v518 eats/uses at full life too, effect applies
               const bag518 = ind.type === 'pharmacy' ? ((plS as any).meds = (plS as any).meds || {}) : plS.foods;
               if ((bag518[it.key] || 0) > 0) { bag518[it.key]--; const fx = eatGroceryFood515(it.food515); shopSay((ind.type === 'pharmacy' ? 'USED ' : 'ATE ') + it.name + ' +' + it.heal + ' · ' + fx + ' · LIFE ' + Math.round(plS.hp)); }
               else shopSay('NO ' + it.name + ' — BUY IT FIRST');
@@ -2970,7 +3101,7 @@ export const StreetBoard: React.FC = () => {
             return;
           }
           // customer browsing the aisles (loop of waypoints)
-          const custWps: Array<[number, number]> = isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
+          const custWps: Array<[number, number]> = isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
           let custAngle = -Math.PI / 2, custMoving = false;
           if (now > ind.custWait) {
             const [tx, ty] = custWps[ind.custWp % custWps.length];
@@ -2985,8 +3116,8 @@ export const StreetBoard: React.FC = () => {
           }
           // v514 second grocery customer at the dairy wall / checkout
           let cust2Angle = Math.PI, cust2Moving = false;
-          if (isLong && now > ind.cust2Wait) {
-            const wps2: Array<[number, number]> = isPharmacy ? [[21.2, 5.4], [21.2, 9.6], [17.55, 9.6], [17.55, 5.4]] : [[26.7, 5.4], [26.7, 11.6], [22.55, 11.6], [22.55, 5.4]];
+          if ((isLong || isDollar) && now > ind.cust2Wait) {
+            const wps2: Array<[number, number]> = isDollar ? [[15.65, 4.7], [15.65, 8.3], [13.35, 8.3], [13.35, 4.7]] : isPharmacy ? [[21.2, 5.4], [21.2, 9.6], [17.55, 9.6], [17.55, 5.4]] : [[26.7, 5.4], [26.7, 11.6], [22.55, 11.6], [22.55, 5.4]];
             const [tx2, ty2] = wps2[ind.cust2Wp % wps2.length];
             const dx2 = tx2 - ind.cust2X, dy2 = ty2 - ind.cust2Y, dd2 = Math.hypot(dx2, dy2);
             if (dd2 < 0.12) { ind.cust2Wp++; ind.cust2Wait = now + 1700; }
@@ -2994,8 +3125,8 @@ export const StreetBoard: React.FC = () => {
           }
           // v514 third grocery shopper, center aisles, basket
           let cust3Angle = -Math.PI / 2, cust3Moving = false;
-          if (isLong && now > ind.cust3Wait) {
-            const wps3: Array<[number, number]> = isPharmacy ? [[9.7, 9.6], [14.05, 9.6], [14.05, 5.4], [9.7, 5.4]] : [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
+          if ((isLong || isDollar) && now > ind.cust3Wait) {
+            const wps3: Array<[number, number]> = isDollar ? [[9.3, 8.3], [9.3, 4.7], [10.7, 4.7], [10.7, 8.3]] : isPharmacy ? [[9.7, 9.6], [14.05, 9.6], [14.05, 5.4], [9.7, 5.4]] : [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
             const [tx3, ty3] = wps3[ind.cust3Wp % wps3.length];
             const dx3 = tx3 - ind.cust3X, dy3 = ty3 - ind.cust3Y, dd3 = Math.hypot(dx3, dy3);
             if (dd3 < 0.12) { ind.cust3Wp++; ind.cust3Wait = now + 2100; } // stops at the shelf, picks things up
@@ -3013,43 +3144,141 @@ export const StreetBoard: React.FC = () => {
           const oy = isLong ? -camY * T : Math.max(92, Math.min((h - RH * T) / 2 - T * 0.7, h * 0.145));
           const X = (tx: number) => ox + tx * T, Y = (ty: number) => oy + ty * T;
           const cX = isGrocery ? 10.2 : isPharmacy ? 7.2 : 4.6, cW = isLong ? 9.6 : 6.8; // counter x/width
-          const palettes: Record<string, { wall: string; wall2: string; floorA: string; floorB: string; shelf: string; goods: string[]; sign: string }> = {
-            grocery: { wall: '#e8dcc0', wall2: '#cbb98e', floorA: '#e6ddc8', floorB: '#7fae8e', shelf: '#7a4e24', goods: ['#d94f30', '#f2b134', '#58a05c', '#3e7cb1', '#e8e3d5', '#c94f7c', '#7ac74f', '#f2762e'], sign: '#2e6b34' },
-            pharmacy: { wall: '#dcebe8', wall2: '#a9c8c2', floorA: '#eef2ee', floorB: '#8fc1bb', shelf: '#e8ecec', goods: ['#ffffff', '#3e9db1', '#d94f30', '#7ac7c4', '#f2d16b', '#b8d8e8'], sign: '#1d7a6f' },
-            dollar: { wall: '#f0e2b6', wall2: '#d9bd7a', floorA: '#e9dfc9', floorB: '#c9a44a', shelf: '#8a8f96', goods: ['#f2c230', '#d94f30', '#3e7cb1', '#58a05c', '#e8e3d5', '#c94f7c'], sign: '#b8860b' },
-            gas: { wall: '#f2e3c8', wall2: '#d8b98a', floorA: '#eee4d0', floorB: '#c94f3d', shelf: '#8a8f96', goods: ['#d94f30', '#f2b134', '#3e7cb1', '#58a05c', '#e8e3d5', '#c94f7c', '#f2762e'], sign: '#c22e24' },
-            mall: { wall: '#e6d8ea', wall2: '#bfa8cc', floorA: '#eee6f2', floorB: '#a98fc0', shelf: '#5a4a6b', goods: ['#c94f7c', '#3e7cb1', '#f2b134', '#58a05c', '#e8e3d5', '#7a4e9e', '#d94f30'], sign: '#6b3e8e' },
+          // v526: pharmacy/gas schemes swapped. v525: EVERY store its own floor, walls, shelf colors
+          // and lighting mood -- no checkerboard/red-carpet repeat.
+          const palettes: Record<string, { wall: string; wall2: string; trim: string; shelf: string; shelfTop: string; goods: string[]; sign: string; light: string; vig: number }> = {
+            grocery: { wall: '#f3ead2', wall2: '#2e6b34', trim: '#2e6b34', shelf: '#7d8b74', shelfTop: '#e8e0c8', goods: ['#d94f30', '#f2b134', '#58a05c', '#3e7cb1', '#e8e3d5', '#c94f7c', '#7ac74f', '#f2762e'], sign: '#2e6b34', light: 'rgba(255,238,190,0.13)', vig: 0.20 },
+            pharmacy: { wall: '#e8d9bd', wall2: '#c94f1d', trim: '#3a2c20', shelf: '#454b52', shelfTop: '#f2762e', goods: ['#d94f30', '#f2b134', '#3e7cb1', '#58a05c', '#e8e3d5', '#c94f7c', '#f2762e'], sign: '#c22e24', light: 'rgba(255,190,110,0.12)', vig: 0.42 }, // v526 swapped with gas
+            dollar: { wall: '#e9e4d8', wall2: '#f2c230', trim: '#0a7a3d', shelf: '#f2c230', shelfTop: '#0a7a3d', goods: ['#f2c230', '#d92b20', '#3e7cb1', '#58a05c', '#ffffff', '#c94f7c', '#f2762e'], sign: '#0a7a3d', light: 'rgba(235,255,190,0.10)', vig: 0.38 },
+            gas: { wall: '#f4f8f7', wall2: '#12a594', trim: '#0d7a6f', shelf: '#eef2f2', shelfTop: '#12a594', goods: ['#ffffff', '#3e9db1', '#d94f30', '#7ac7c4', '#f2d16b', '#b8d8e8'], sign: '#1d7a6f', light: 'rgba(205,240,255,0.15)', vig: 0.14 }, // v526 swapped with pharmacy
+            mall: { wall: '#eadff2', wall2: '#6b3e8e', trim: '#c9a441', shelf: '#5a4a6b', shelfTop: '#c9a441', goods: ['#c94f7c', '#3e7cb1', '#f2b134', '#58a05c', '#e8e3d5', '#7a4e9e', '#d94f30'], sign: '#6b3e8e', light: 'rgba(255,205,240,0.13)', vig: 0.24 },
           };
           const pal = palettes[ind.type] ?? palettes.grocery;
           const rnd = (n: number) => { const v = Math.sin((ind.seed + 1) * 127.1 + n * 311.7) * 43758.5453; return v - Math.floor(v); };
           ctx.fillStyle = '#06060c'; ctx.fillRect(0, 0, w, h); // black void around the room
-          // floor: checker tiles + border
-          for (let fy = 0; fy < RH; fy++) for (let fx = 0; fx < RW; fx++) {
-            ctx.fillStyle = (fx + fy) % 2 ? pal.floorA : pal.floorB;
-            ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+          // ---- v525 FLOOR, different in every store ----
+          ctx.save(); ctx.beginPath(); ctx.rect(X(0), Y(0), RW * T, RH * T); ctx.clip();
+          if (ind.type === 'dollar') {
+            // cheap off-white/grey speckled VCT squares, worn
+            for (let fy = 0; fy < RH * 2; fy++) for (let fx = 0; fx < RW * 2; fx++) {
+              const v = rnd(fx * 31 + fy * 57);
+              ctx.fillStyle = v < 0.12 ? '#cfc9b8' : v < 0.5 ? '#e3ded0' : '#d8d2c2';
+              ctx.fillRect(X(fx / 2), Y(fy / 2), T / 2 + 1, T / 2 + 1);
+              ctx.fillStyle = 'rgba(90,85,70,0.55)';
+              for (let k = 0; k < 5; k++) ctx.fillRect(X(fx / 2 + rnd(fx * 91 + fy * 13 + k) * 0.44), Y(fy / 2 + rnd(fy * 71 + fx * 17 + k) * 0.44), Math.max(1.5, T * 0.035), Math.max(1.5, T * 0.035));
+            }
+            ctx.fillStyle = 'rgba(80,75,60,0.35)';
+            for (let fx = 0; fx <= RW * 2; fx++) ctx.fillRect(X(fx / 2), Y(0), 1, RH * T);
+            for (let fy = 0; fy <= RH * 2; fy++) ctx.fillRect(X(0), Y(fy / 2), RW * T, 1);
+            // scuffs, stains, a cracked tile or two
+            ctx.strokeStyle = 'rgba(60,55,45,0.45)'; ctx.lineWidth = Math.max(2, T * 0.05);
+            for (let i = 0; i < 14; i++) { ctx.beginPath(); ctx.arc(X(1.5 + rnd(i * 7) * (RW - 3)), Y(2.6 + rnd(i * 11) * (RH - 3.4)), T * (0.25 + rnd(i * 3) * 0.4), rnd(i) * 3, rnd(i) * 3 + 1.6); ctx.stroke(); }
+            ctx.fillStyle = 'rgba(150,130,80,0.20)';
+            for (let i = 0; i < 8; i++) { ctx.beginPath(); ctx.ellipse(X(1 + rnd(i * 19) * (RW - 2)), Y(2.4 + rnd(i * 23) * (RH - 3)), T * 0.55, T * 0.3, rnd(i) * 3, 0, Math.PI * 2); ctx.fill(); }
+            ctx.strokeStyle = 'rgba(70,65,55,0.7)'; ctx.lineWidth = 1.5;
+            for (const [cx5, cy5] of [[3.5, 6], [12.5, 8.5], [7, 3.5]]) { ctx.beginPath(); ctx.moveTo(X(cx5), Y(cy5)); ctx.lineTo(X(cx5 + 0.3), Y(cy5 + 0.22)); ctx.lineTo(X(cx5 + 0.5), Y(cy5 + 0.18)); ctx.stroke(); }
+          } else if (ind.type === 'gas') { // v526 gas gets pharmacy planks
+            // clean cool-white / blue-grey vinyl planks, staggered
+            for (let fy = 0; fy < RH * 2; fy++) {
+              const off = (fy % 2) * 1.5;
+              for (let fx = -1; fx < RW / 3 + 1; fx++) {
+                const v = rnd(fx * 41 + fy * 67);
+                ctx.fillStyle = v < 0.33 ? '#e8efef' : v < 0.66 ? '#dfe9ea' : '#eef3f1';
+                ctx.fillRect(X(fx * 3 + off), Y(fy / 2), 3 * T + 1, T / 2 + 1);
+              }
+            }
+            ctx.fillStyle = 'rgba(90,130,135,0.35)';
+            for (let fy = 0; fy <= RH * 2; fy++) ctx.fillRect(X(0), Y(fy / 2), RW * T, 1);
+            for (let fy = 0; fy < RH * 2; fy++) for (let fx = -1; fx < RW / 3 + 1; fx++) ctx.fillRect(X(fx * 3 + (fy % 2) * 1.5), Y(fy / 2), 1, T / 2);
+            // teal wayfinding stripe to the prescription counter
+            ctx.fillStyle = 'rgba(18,165,148,0.85)'; ctx.fillRect(X(doorX - 0.14), Y(4.15), 0.28 * T, (RH - 5.43) * T);
+            ctx.fillStyle = 'rgba(18,165,148,0.35)'; ctx.fillRect(X(doorX - 0.95), Y(4.15), 0.08 * T, (RH - 5.43) * T); ctx.fillRect(X(doorX + 0.87), Y(4.15), 0.08 * T, (RH - 5.43) * T);
+          } else if (ind.type === 'pharmacy') { // v526 pharmacy gets gas quarry
+            // dark brown/charcoal quarry tile, mottled, orange accents
+            for (let fy = 0; fy < RH; fy++) for (let fx = 0; fx < RW; fx++) {
+              const v = rnd(fx * 37 + fy * 53);
+              ctx.fillStyle = v < 0.08 ? '#8a4a26' : v < 0.45 ? '#4c4038' : v < 0.75 ? '#57493e' : '#423830';
+              ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+              ctx.fillStyle = 'rgba(255,220,180,0.10)';
+              for (let k = 0; k < 4; k++) ctx.fillRect(X(fx + rnd(fx * 83 + fy * 29 + k) * 0.9), Y(fy + rnd(fy * 43 + fx * 61 + k) * 0.9), Math.max(2, T * 0.06), Math.max(2, T * 0.06));
+            }
+            ctx.fillStyle = 'rgba(20,15,10,0.6)';
+            for (let fx = 0; fx <= RW; fx++) ctx.fillRect(X(fx), Y(0), 2, RH * T);
+            for (let fy = 0; fy <= RH; fy++) ctx.fillRect(X(0), Y(fy), RW * T, 2);
+            // worn lighter path door -> counter
+            ctx.fillStyle = 'rgba(230,205,170,0.13)'; ctx.fillRect(X(doorX - 1.1), Y(4.15), 2.2 * T, (RH - 5.43) * T);
+          } else if (ind.type === 'mall') {
+            // polished diagonal marble, lavender/white, gold inlay
+            ctx.fillStyle = '#efe9f4'; ctx.fillRect(X(0), Y(0), RW * T, RH * T);
+            for (let d = -RH; d < RW + RH; d++) {
+              ctx.fillStyle = d % 2 ? 'rgba(190,165,215,0.55)' : 'rgba(255,255,255,0.5)';
+              ctx.beginPath(); ctx.moveTo(X(d), Y(0)); ctx.lineTo(X(d + 1), Y(0)); ctx.lineTo(X(d + 1 - RH), Y(RH)); ctx.lineTo(X(d - RH), Y(RH)); ctx.closePath(); ctx.fill();
+            }
+            ctx.strokeStyle = 'rgba(201,164,65,0.8)'; ctx.lineWidth = Math.max(2, T * 0.05);
+            for (let d = -RH; d < RW + RH; d += 4) { ctx.beginPath(); ctx.moveTo(X(d), Y(0)); ctx.lineTo(X(d - RH), Y(RH)); ctx.stroke(); }
+            // mall-only purple carpet runner
+            ctx.fillStyle = '#5e357e'; ctx.fillRect(X(doorX - 0.95), Y(4.15), 1.9 * T, (RH - 5.43) * T);
+            ctx.fillStyle = '#6f4396'; ctx.fillRect(X(doorX - 0.78), Y(4.15), 1.56 * T, (RH - 5.43) * T);
+            ctx.fillStyle = '#c9a441'; ctx.fillRect(X(doorX - 0.95), Y(4.15), 0.09 * T, (RH - 5.43) * T); ctx.fillRect(X(doorX + 0.86), Y(4.15), 0.09 * T, (RH - 5.43) * T);
+          } else {
+            // grocery: big warm-cream polished tiles, green diamonds
+            for (let fy = 0; fy < RH / 2; fy++) for (let fx = 0; fx < RW / 2; fx++) {
+              const v = rnd(fx * 43 + fy * 59);
+              ctx.fillStyle = v < 0.4 ? '#f0e7d0' : v < 0.75 ? '#e9dec4' : '#f4ecd9';
+              ctx.fillRect(X(fx * 2), Y(fy * 2), 2 * T + 1, 2 * T + 1);
+            }
+            ctx.fillStyle = 'rgba(140,120,85,0.4)';
+            for (let fx = 0; fx <= RW; fx += 2) ctx.fillRect(X(fx), Y(0), 1.5, RH * T);
+            for (let fy = 0; fy <= RH; fy += 2) ctx.fillRect(X(0), Y(fy), RW * T, 1.5);
+            ctx.fillStyle = '#3e7a4a';
+            for (let fy = 2; fy < RH; fy += 4) for (let fx = 2; fx < RW; fx += 4) {
+              ctx.beginPath(); ctx.moveTo(X(fx), Y(fy - 0.32)); ctx.lineTo(X(fx + 0.32), Y(fy)); ctx.lineTo(X(fx), Y(fy + 0.32)); ctx.lineTo(X(fx - 0.32), Y(fy)); ctx.closePath(); ctx.fill();
+            }
+            // pale sage center lane, no carpet
+            ctx.fillStyle = 'rgba(120,165,125,0.30)'; ctx.fillRect(X(doorX - 1.15), Y(4.15), 2.3 * T, (RH - 5.43) * T);
+            ctx.fillStyle = 'rgba(46,107,52,0.8)'; ctx.fillRect(X(doorX - 1.15), Y(4.15), 0.09 * T, (RH - 5.43) * T); ctx.fillRect(X(doorX + 1.06), Y(4.15), 0.09 * T, (RH - 5.43) * T);
           }
-          ctx.fillStyle = 'rgba(0,0,0,0.18)';
-          for (let fx = 0; fx <= RW; fx++) ctx.fillRect(X(fx), Y(0), 1, RH * T);
-          for (let fy = 0; fy <= RH; fy++) ctx.fillRect(X(0), Y(fy), RW * T, 1);
-          // red carpet aisle to the counter + door mat
-          ctx.fillStyle = '#9e2b25'; ctx.fillRect(X(doorX - 0.95), Y(4.15), 1.9 * T, (RH - 5.43) * T);
-          ctx.fillStyle = '#b83a30'; ctx.fillRect(X(doorX - 0.8), Y(4.15), 1.6 * T, (RH - 5.43) * T);
-          ctx.fillStyle = '#d9a441'; ctx.fillRect(X(doorX - 0.95), Y(4.15), 0.09 * T, (RH - 5.43) * T); ctx.fillRect(X(doorX + 0.86), Y(4.15), 0.09 * T, (RH - 5.43) * T);
-          ctx.fillStyle = '#5a4632'; ctx.fillRect(X(doorX - 1.0), Y(RH - 1.22), 2.0 * T, 0.62 * T);
-          ctx.fillStyle = '#e8dcc0'; ctx.font = `bold ${Math.max(8, T * 0.34)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.restore();
+          // door mat, colored per store
+          ctx.fillStyle = ind.type === 'dollar' ? '#3c3a34' : ind.type === 'pharmacy' ? '#241c14' : ind.type === 'gas' ? '#0d7a6f' : ind.type === 'mall' ? '#4a2a66' : '#2e6b34';
+          ctx.fillRect(X(doorX - 1.0), Y(RH - 1.22), 2.0 * T, 0.62 * T);
+          ctx.fillStyle = '#ffffff'; ctx.font = `bold ${Math.max(8, T * 0.34)}px sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('WELCOME', X(doorX), Y(RH - 0.91));
-          // north wall: wallpaper stripes, wainscot, trim
+          // ---- v525 north wall, different in every store ----
           ctx.fillStyle = pal.wall; ctx.fillRect(X(0), Y(0), RW * T, 2.05 * T);
-          ctx.fillStyle = pal.wall2;
-          for (let fx = 0; fx < RW * 2; fx++) if (fx % 2 === 0) ctx.fillRect(X(fx / 2), Y(0), T / 4, 1.45 * T);
-          ctx.fillStyle = '#6e4f2a'; ctx.fillRect(X(0), Y(1.45), RW * T, 0.6 * T); // wood wainscot
-          ctx.fillStyle = '#54391d'; ctx.fillRect(X(0), Y(1.45), RW * T, 0.09 * T); ctx.fillRect(X(0), Y(1.96), RW * T, 0.09 * T);
+          if (ind.type === 'dollar') {
+            // painted cinderblock + yellow band up top
+            ctx.fillStyle = pal.wall2; ctx.fillRect(X(0), Y(0), RW * T, 0.34 * T);
+            ctx.fillStyle = 'rgba(120,115,100,0.4)';
+            for (let fy = 0; fy < 5; fy++) ctx.fillRect(X(0), Y(0.42 + fy * 0.34), RW * T, 1.5);
+            for (let fy = 0; fy < 5; fy++) for (let fx = 0; fx < RW; fx++) ctx.fillRect(X(fx + (fy % 2) * 0.5), Y(0.42 + fy * 0.34), 1.5, 0.34 * T);
+            ctx.fillStyle = 'rgba(90,85,70,0.35)'; ctx.fillRect(X(0), Y(1.82), RW * T, 0.23 * T); // scuffed base
+          } else if (ind.type === 'gas') { // v526 gas gets pharmacy wall
+            ctx.fillStyle = pal.wall2; ctx.fillRect(X(0), Y(1.28), RW * T, 0.30 * T); // teal band
+            ctx.fillStyle = 'rgba(18,165,148,0.35)';
+            for (let fx = 0.6; fx < RW; fx += 1.6) { ctx.fillRect(X(fx), Y(0.55), 0.10 * T, 0.42 * T); ctx.fillRect(X(fx - 0.16), Y(0.71), 0.42 * T, 0.10 * T); } // faint crosses
+            ctx.fillStyle = '#d7e6e2'; ctx.fillRect(X(0), Y(1.72), RW * T, 0.33 * T);
+          } else if (ind.type === 'pharmacy') { // v526 pharmacy gets gas wall
+            ctx.fillStyle = '#f2762e'; ctx.fillRect(X(0), Y(0.95), RW * T, 0.22 * T); // orange stripe
+            ctx.fillStyle = '#c22e24'; ctx.fillRect(X(0), Y(1.17), RW * T, 0.10 * T);
+            ctx.fillStyle = '#4a3a2a'; ctx.fillRect(X(0), Y(1.68), RW * T, 0.37 * T); // dark base
+          } else if (ind.type === 'mall') {
+            for (let fx = 0; fx < RW; fx += 2) { ctx.fillStyle = fx % 4 ? 'rgba(255,255,255,0.35)' : 'rgba(170,140,205,0.35)'; ctx.fillRect(X(fx), Y(0), 2 * T, 1.6 * T); }
+            ctx.fillStyle = pal.trim; ctx.fillRect(X(0), Y(1.6), RW * T, 0.10 * T);
+            ctx.fillStyle = '#4a2a66'; ctx.fillRect(X(0), Y(1.7), RW * T, 0.35 * T);
+          } else {
+            ctx.fillStyle = pal.wall2; ctx.fillRect(X(0), Y(0), RW * T, 0.30 * T); // grocery green band up top
+            ctx.fillStyle = 'rgba(255,255,255,0.5)';
+            for (let fx = 0.5; fx < RW; fx += 1.4) { ctx.beginPath(); ctx.arc(X(fx), Y(0.15), T * 0.07, 0, Math.PI * 2); ctx.fill(); }
+            ctx.fillStyle = '#8a6238'; ctx.fillRect(X(0), Y(1.62), RW * T, 0.43 * T); // wood base, grocery only
+            ctx.fillStyle = '#6e4f2a'; ctx.fillRect(X(0), Y(1.62), RW * T, 0.09 * T);
+          }
           ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(X(0), Y(2.05), RW * T, 0.14 * T); // wall shadow on floor
-          // side walls (cutaway strips)
+          // side walls (cutaway strips), store colors
           ctx.fillStyle = pal.wall2; ctx.fillRect(X(0), Y(0), 0.55 * T, RH * T); ctx.fillRect(X(RW - 0.55), Y(0), 0.55 * T, RH * T);
-          ctx.fillStyle = '#6e4f2a'; ctx.fillRect(X(0), Y(0), 0.14 * T, RH * T); ctx.fillRect(X(RW - 0.14), Y(0), 0.14 * T, RH * T);
+          ctx.fillStyle = pal.trim; ctx.fillRect(X(0), Y(0), 0.14 * T, RH * T); ctx.fillRect(X(RW - 0.14), Y(0), 0.14 * T, RH * T);
           // windows on the north wall with daylight
-          for (const wx of (isGrocery ? [2.1, 7.6, 20.9, 26.4] : isPharmacy ? [2.1, 19.9] : [2.1, 12.7])) {
+          for (const wx of (isGrocery ? [2.1, 7.6, 20.9, 26.4] : isPharmacy ? [2.1, 19.9] : isDollar ? [1.6, 14.9] : [2.1, 12.7])) {
             ctx.fillStyle = '#bfe3f2'; ctx.fillRect(X(wx), Y(0.32), 1.5 * T, 1.0 * T);
             ctx.fillStyle = '#eaf7ff'; ctx.fillRect(X(wx), Y(0.32), 1.5 * T, 0.34 * T);
             ctx.strokeStyle = '#6e4f2a'; ctx.lineWidth = Math.max(2, T * 0.09);
@@ -3082,8 +3311,7 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(X(sx) + T * 0.09, Y(sy + sh) - T * 0.06, sw * T, T * 0.16);
             ctx.fillStyle = fridge ? '#cfe0e4' : pal.shelf;
             ctx.fillRect(X(sx), Y(sy - 0.34), sw * T, (sh + 0.34) * T); // body
-            ctx.fillStyle = fridge ? '#eaf4f6' : '#96682f';
-            if (ind.type === 'pharmacy' || ind.type === 'dollar' || ind.type === 'mall') ctx.fillStyle = fridge ? '#eaf4f6' : pal.shelf;
+            ctx.fillStyle = fridge ? '#eaf4f6' : pal.shelfTop; // v525 shelf color per store
             ctx.fillRect(X(sx), Y(sy - 0.34), sw * T, 0.34 * T); // top surface
             ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(X(sx), Y(sy - 0.34), sw * T, 0.07 * T);
             ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(X(sx), Y(sy + sh - 0.14), sw * T, 0.14 * T); // kick plate
@@ -3108,6 +3336,7 @@ export const StreetBoard: React.FC = () => {
           // back fridges / back shelves (behind keeper line)
           if (isGrocery) { drawShelf(1.0, 1.95, 3.4, 0.95, 11, true); drawShelf(25.6, 1.95, 3.4, 0.95, 23, true); }
           else if (isPharmacy) { drawShelf(1.0, 1.95, 3.4, 0.95, 11, false); drawShelf(19.6, 1.95, 3.4, 0.95, 23, false); }
+          else if (isDollar) { drawShelf(0.9, 1.95, 3.2, 0.9, 11, false); drawShelf(13.9, 1.95, 3.2, 0.9, 23, false); }
           else { drawShelf(1.0, 1.95, 2.7, 0.95, 11, false); drawShelf(12.3, 1.95, 2.7, 0.95, 23, false); }
           // shopkeeper behind the counter (business sheet, facing down)
           const keeperSheet = images.get(ind.seed % 2 ? 'business2-sheet' : 'business1-sheet');
@@ -3121,11 +3350,12 @@ export const StreetBoard: React.FC = () => {
             const frame = moving ? Math.floor(now / 150) % 4 : 0;
             ctx.drawImage(img, frame * 128, row * 128, 128, 128, X(ax) - size / 2, Y(ay) - size / 2, size, size);
           };
-          drawActor(keeperSheet, doorX, 2.60, -Math.PI / 2, false);
+          if (!isDollar) drawActor(keeperSheet, doorX, 2.60, -Math.PI / 2, false); // v524 dollar cashiers at front checkouts, no back counter
+          if (!isDollar) {
           // counter: wood front, top slab, register, bags
           ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(cX) + T * 0.09, Y(4.04), cW * T, T * 0.16);
-          ctx.fillStyle = '#7a4e24'; ctx.fillRect(X(cX), Y(3.05), cW * T, 1.05 * T);
-          ctx.fillStyle = '#96682f'; ctx.fillRect(X(cX), Y(3.05), cW * T, 0.30 * T); // counter top
+          ctx.fillStyle = ind.type === 'pharmacy' ? '#33383f' : ind.type === 'gas' ? '#eef6f5' : ind.type === 'mall' ? '#4a2a66' : '#7a4e24'; ctx.fillRect(X(cX), Y(3.05), cW * T, 1.05 * T);
+          ctx.fillStyle = ind.type === 'pharmacy' ? '#f2762e' : ind.type === 'gas' ? '#12a594' : ind.type === 'mall' ? '#c9a441' : '#96682f'; ctx.fillRect(X(cX), Y(3.05), cW * T, 0.30 * T); // counter top
           ctx.fillStyle = '#b98a4a'; ctx.fillRect(X(cX), Y(3.05), cW * T, 0.08 * T);
           ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 2;
           for (let i = 0; i <= Math.floor(cW / 1.05); i++) { ctx.beginPath(); ctx.moveTo(X(cX + 0.25 + i * 1.05), Y(3.48)); ctx.lineTo(X(cX + 0.25 + i * 1.05), Y(3.98)); ctx.stroke(); }
@@ -3142,6 +3372,7 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = '#58a05c'; ctx.beginPath(); ctx.arc(X(cX + 0.8), Y(2.78), T * 0.13, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#d94f30'; ctx.beginPath(); ctx.arc(X(cX + 1.55), Y(3.16), T * 0.12, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = '#f2b134'; ctx.beginPath(); ctx.arc(X(cX + 1.85), Y(3.18), T * 0.12, 0, Math.PI * 2); ctx.fill();
+          }
           if (isGrocery) {
             // v514 GROCERY ONLY: produce bins, vertical aisles,
             // dairy/freezer wall, checkout lanes. Section signs
@@ -3165,8 +3396,8 @@ export const StreetBoard: React.FC = () => {
             // vertical aisle gondolas: cereal/cans both sides, end caps
             for(const ax of [5.2,8.7,20.3,23.8]){
               ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(ax+0.06),Y(11.93),1.0*T,0.16*T);
-              ctx.fillStyle='#8a8f96';ctx.fillRect(X(ax),Y(4.8),1.0*T,7.2*T);
-              ctx.fillStyle='#c8ccd2';ctx.fillRect(X(ax),Y(4.8),1.0*T,0.3*T);
+              ctx.fillStyle='#7d8b74';ctx.fillRect(X(ax),Y(4.8),1.0*T,7.2*T);
+              ctx.fillStyle='#e8e0c8';ctx.fillRect(X(ax),Y(4.8),1.0*T,0.3*T);
               for(let r3=0;r3<13;r3++){ctx.fillStyle='rgba(0,0,0,0.3)';ctx.fillRect(X(ax+0.05),Y(5.3+r3*0.5),0.9*T,0.05*T);
                 for(let i=0;i<2;i++){ctx.fillStyle=pal.goods[Math.floor(rnd(ax*10+r3*7+i*3)*pal.goods.length)];ctx.fillRect(X(ax+0.12+i*0.42),Y(5.03+r3*0.5),0.32*T,0.27*T);ctx.fillStyle='rgba(255,255,255,0.6)';ctx.fillRect(X(ax+0.12+i*0.42),Y(5.03+r3*0.5),0.32*T,0.06*T);}}
               ctx.fillStyle='#d92b20';ctx.fillRect(X(ax),Y(11.73),1.0*T,0.27*T);ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(8,T*0.24)}px sans-serif`;ctx.fillText('SALE',X(ax+0.5),Y(11.88));
@@ -3217,23 +3448,23 @@ export const StreetBoard: React.FC = () => {
             // beauty wall left, cooler drinks right, checkout front,
             // waiting chairs. Generic section signs, no store name.
             const sectionSign=(cx:number,cy:number,txt:string,bg:string)=>{ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(X(cx-1.05),Y(cy-0.24),2.1*T,0.48*T,0.12*T);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(9,T*0.30)}px sans-serif`;ctx.textAlign='center';ctx.fillText(txt,X(cx),Y(cy)+1);};
-            // prescription counter: white/teal front, glass, pill bottles
-            ctx.fillStyle='#eef6f5';ctx.fillRect(X(cX),Y(3.05),cW*T,1.05*T);
-            ctx.fillStyle='#12a594';ctx.fillRect(X(cX),Y(3.05),cW*T,0.22*T);
+            // prescription counter: charcoal/orange front (v526 gas scheme), glass, pill bottles
+            ctx.fillStyle='#33383f';ctx.fillRect(X(cX),Y(3.05),cW*T,1.05*T);
+            ctx.fillStyle='#f2762e';ctx.fillRect(X(cX),Y(3.05),cW*T,0.22*T);
             ctx.fillStyle='rgba(190,230,245,0.5)';ctx.fillRect(X(cX+0.25),Y(3.42),(cW-0.5)*T,0.55*T);
             for(let i=0;i<14;i++){const bx=cX+0.55+i*0.64;ctx.fillStyle=['#f2762e','#ffffff','#3e9db1','#f2d16b'][i%4];ctx.fillRect(X(bx),Y(3.55),0.30*T,0.36*T);ctx.fillStyle='#ffffff';ctx.fillRect(X(bx+0.05),Y(3.47),0.20*T,0.10*T);ctx.fillStyle='rgba(255,255,255,0.8)';ctx.fillRect(X(bx),Y(3.66),0.30*T,0.10*T);}
-            ctx.strokeStyle='#7ab8b0';ctx.lineWidth=2;ctx.strokeRect(X(cX+0.25),Y(3.42),(cW-0.5)*T,0.55*T);ctx.strokeRect(X(cX),Y(3.05),cW*T,1.05*T);
-            sectionSign(doorX-3.4,2.72,'PRESCRIPTION','#0d7a6f');
+            ctx.strokeStyle='#8a4a26';ctx.lineWidth=2;ctx.strokeRect(X(cX+0.25),Y(3.42),(cW-0.5)*T,0.55*T);ctx.strokeRect(X(cX),Y(3.05),cW*T,1.05*T);
+            sectionSign(doorX-3.4,2.72,'PRESCRIPTION','#c94f1d');
             // green cross over the counter + pharmacist badge
             ctx.fillStyle='#12b76a';ctx.fillRect(X(doorX-1.34),Y(1.62),0.28*T,0.84*T);ctx.fillRect(X(doorX-1.62),Y(1.90),0.84*T,0.28*T);
             ctx.strokeStyle='#ffffff';ctx.lineWidth=2;ctx.strokeRect(X(doorX-1.34),Y(1.62),0.28*T,0.84*T);
             ctx.fillStyle='#e01b1b';ctx.fillRect(X(doorX+0.28),Y(2.42),0.10*T,0.30*T);ctx.fillRect(X(doorX+0.18),Y(2.52),0.30*T,0.10*T);
             // aisles: white gondolas, medicine boxes, section signs
-            const aisleNames:[number,string,string][]=[[4.2,'GRASS','#2e6b34'],[7.7,'PILLS','#0d7a6f'],[15.3,'ROCK CANDY','#c94f7c'],[18.8,'FLAKE','#3e7cb1']];
+            const aisleNames:[number,string,string][]=[[4.2,'GRASS','#2e6b34'],[7.7,'PILLS','#c94f1d'],[15.3,'ROCK CANDY','#c94f7c'],[18.8,'FLAKE','#3e7cb1']];
             for(const [ax,nm,bg] of aisleNames){
               ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(ax+0.06),Y(9.93),1.0*T,0.16*T);
-              ctx.fillStyle='#e8ecec';ctx.fillRect(X(ax),Y(4.8),1.0*T,5.2*T);
-              ctx.fillStyle='#12a594';ctx.fillRect(X(ax),Y(4.8),1.0*T,0.24*T);
+              ctx.fillStyle='#454b52';ctx.fillRect(X(ax),Y(4.8),1.0*T,5.2*T);
+              ctx.fillStyle='#f2762e';ctx.fillRect(X(ax),Y(4.8),1.0*T,0.24*T);
               for(let r3=0;r3<9;r3++){ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(X(ax+0.05),Y(5.42+r3*0.5),0.9*T,0.05*T);
                 for(let i=0;i<2;i++){ctx.fillStyle=pal.goods[Math.floor(rnd(ax*10+r3*7+i*3)*pal.goods.length)];ctx.fillRect(X(ax+0.12+i*0.42),Y(5.15+r3*0.5),0.32*T,0.27*T);ctx.fillStyle='#e01b1b';ctx.fillRect(X(ax+0.24+i*0.42),Y(5.20+r3*0.5),0.08*T,0.16*T);ctx.fillRect(X(ax+0.19+i*0.42),Y(5.25+r3*0.5),0.18*T,0.06*T);}}
               ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(ax),Y(4.8),1.0*T,5.2*T);
@@ -3261,7 +3492,7 @@ export const StreetBoard: React.FC = () => {
             // checkout lanes (front)
             for(const lx of [1.6,5.7,14.2,18.3]){
               ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(lx+0.05),Y(12.42),2.9*T,0.16*T);
-              ctx.fillStyle='#3e6b66';ctx.fillRect(X(lx),Y(11.65),3.1*T,0.85*T);
+              ctx.fillStyle='#4a3a2a';ctx.fillRect(X(lx),Y(11.65),3.1*T,0.85*T);
               ctx.fillStyle='#23262c';ctx.fillRect(X(lx+0.15),Y(11.82),1.55*T,0.5*T);
               ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=1.5;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(X(lx+0.35+i*0.3),Y(11.82));ctx.lineTo(X(lx+0.35+i*0.3),Y(12.32));ctx.stroke();}
               ctx.fillStyle='#ffffff';ctx.fillRect(X(lx+0.35),Y(11.92),0.3*T,0.3*T);ctx.fillStyle='#e01b1b';ctx.fillRect(X(lx+0.45),Y(11.96),0.10*T,0.22*T);ctx.fillRect(X(lx+0.39),Y(12.02),0.22*T,0.08*T);
@@ -3273,6 +3504,79 @@ export const StreetBoard: React.FC = () => {
               ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.strokeRect(X(lx),Y(11.65),3.1*T,0.85*T);}
             // baskets by the door
             for(const cx3 of [9.9,13.6]){ctx.strokeStyle='#c22e24';ctx.lineWidth=Math.max(2,T*0.06);ctx.strokeRect(X(cx3),Y(10.95),0.7*T,0.45*T);for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(X(cx3+i*0.23),Y(10.95));ctx.lineTo(X(cx3+i*0.23),Y(11.4));ctx.stroke();}}
+          } else if (isDollar) {
+            // v524 DOLLAR ONLY, SMALL like a real dollar store:
+            // cramped narrow aisles, LOW shelves packed tight,
+            // boxes stacked in the aisles, seasonal back wall,
+            // pegboard left, toys right, bargain bins + checkout
+            // front. Whole small interior fits one screen.
+            // Generic signs + $ tags, no store name/speech.
+            const sectionSign=(cx:number,cy:number,txt:string,bg:string)=>{ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(X(cx-0.95),Y(cy-0.22),1.9*T,0.44*T,0.11*T);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(9,T*0.28)}px sans-serif`;ctx.textAlign='center';ctx.fillText(txt,X(cx),Y(cy)+1);};
+            const priceTag=(tx:number,ty:number,txt:string)=>{ctx.fillStyle='#ffffff';ctx.beginPath();ctx.roundRect(X(tx-0.32),Y(ty-0.16),0.64*T,0.32*T,0.08*T);ctx.fill();ctx.strokeStyle='#d92b20';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#d92b20';ctx.font=`bold ${Math.max(9,T*0.26)}px sans-serif`;ctx.textAlign='center';ctx.fillText(txt,X(tx),Y(ty)+1);};
+            // seasonal back wall: garland, balloons, gift boxes
+            ctx.fillStyle='#0a7a3d';ctx.fillRect(X(5.4),Y(1.95),7.2*T,0.85*T);
+            ctx.fillStyle='#f2c230';ctx.fillRect(X(5.4),Y(1.95),7.2*T,0.16*T);
+            for(let i=0;i<11;i++){ctx.fillStyle=['#d92b20','#f2c230','#3e7cb1','#c94f7c','#ffffff'][i%5];ctx.beginPath();ctx.arc(X(5.75+i*0.62),Y(2.36+((i%2)*0.2)),T*0.16,0,Math.PI*2);ctx.fill();}
+            for(let i=0;i<6;i++){ctx.fillStyle=['#d92b20','#3e7cb1','#c94f7c'][i%3];ctx.fillRect(X(5.7+i*1.08),Y(2.56),0.55*T,0.22*T);ctx.fillStyle='#f2c230';ctx.fillRect(X(5.92+i*1.08),Y(2.56),0.11*T,0.22*T);}
+            ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(5.4),Y(1.95),7.2*T,0.85*T);
+            sectionSign(doorX,1.66,'SEASONAL','#0a7a3d'); priceTag(doorX+2.7,2.34,'$1');
+            // narrow aisles: LOW yellow gondolas packed tight
+            const aisleNames:[number,string,string,string][]=[[2.8,'SNACKS','#d92b20','$1'],[5.4,'HOUSE','#3e7cb1','$2'],[11.7,'CLOTHES','#c94f7c','$5'],[14.3,'CLEAN','#0a7a3d','$1']];
+            for(const [ax,nm,bg,tag] of aisleNames){
+              ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(ax+0.05),Y(8.73),0.9*T,0.14*T);
+              ctx.fillStyle='#f2c230';ctx.fillRect(X(ax),Y(4.2),0.9*T,4.6*T);
+              ctx.fillStyle='#0a7a3d';ctx.fillRect(X(ax),Y(4.2),0.9*T,0.2*T);
+              for(let r3=0;r3<10;r3++){ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(X(ax+0.04),Y(4.78+r3*0.4),0.82*T,0.04*T);
+                for(let i=0;i<2;i++){ctx.fillStyle=pal.goods[Math.floor(rnd(ax*10+r3*7+i*3)*pal.goods.length)];ctx.fillRect(X(ax+0.09+i*0.4),Y(4.5+r3*0.4),0.32*T,0.28*T);ctx.fillStyle='rgba(255,255,255,0.75)';ctx.fillRect(X(ax+0.09+i*0.4),Y(4.5+r3*0.4),0.32*T,0.06*T);}}
+              if(nm==='CLOTHES'){ctx.strokeStyle='#8a8f96';ctx.lineWidth=Math.max(2,T*0.05);ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(4.45));ctx.lineTo(X(ax+0.45),Y(8.5));ctx.stroke();for(let r3=0;r3<6;r3++){const sy=4.62+r3*0.64;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(sy));ctx.lineTo(X(ax+0.14),Y(sy+0.2));ctx.lineTo(X(ax+0.76),Y(sy+0.2));ctx.closePath();ctx.stroke();ctx.fillStyle=['#d92b20','#2e6bff','#1d9e4b','#f2c230','#c94f7c','#ffffff'][r3];ctx.fillRect(X(ax+0.18),Y(sy+0.18),0.54*T,0.42*T);ctx.fillRect(X(ax+0.06),Y(sy+0.2),0.14*T,0.24*T);ctx.fillRect(X(ax+0.7),Y(sy+0.2),0.14*T,0.24*T);}}
+              ctx.fillStyle='#d92b20';ctx.fillRect(X(ax),Y(8.53),0.9*T,0.27*T);ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(8,T*0.23)}px sans-serif`;ctx.fillText('DEAL',X(ax+0.45),Y(8.68));
+              ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(ax),Y(4.2),0.9*T,4.6*T);
+              sectionSign(ax+0.45,3.86,nm,bg); priceTag(ax+0.45,5.1,tag);}
+            // boxes stacked IN the aisles (cramped, solid)
+            for(const [bx,by,bw,bh] of [[4.55,6.1,0.7,0.7],[10.15,7.3,0.8,0.7],[13.35,5.5,0.65,0.65],[7.6,5.2,0.7,0.65]] as Array<[number,number,number,number]>){
+              ctx.fillStyle='rgba(0,0,0,0.3)';ctx.fillRect(X(bx+0.05),Y(by+bh),bw*T,0.12*T);
+              ctx.fillStyle='#b98a4a';ctx.fillRect(X(bx),Y(by),bw*T,bh*T);
+              ctx.fillStyle='#cfa15e';ctx.fillRect(X(bx),Y(by),bw*T,0.16*T);
+              ctx.strokeStyle='#7a5a2a';ctx.lineWidth=2;ctx.strokeRect(X(bx),Y(by),bw*T,bh*T);
+              ctx.beginPath();ctx.moveTo(X(bx+bw/2),Y(by));ctx.lineTo(X(bx+bw/2),Y(by+bh));ctx.moveTo(X(bx),Y(by+bh/2));ctx.lineTo(X(bx+bw),Y(by+bh/2));ctx.stroke();
+              ctx.fillStyle='#d92b20';ctx.font=`bold ${Math.max(8,T*0.22)}px sans-serif`;ctx.textAlign='center';ctx.fillText('$1',X(bx+bw/2),Y(by+bh/2)+1);}
+            // household pegboard wall (left)
+            ctx.fillStyle='#e8dcc0';ctx.fillRect(X(0.85),Y(4.0),0.75*T,4.9*T);
+            ctx.fillStyle='rgba(0,0,0,0.35)';
+            for(let r3=0;r3<14;r3++)for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(X(1.0+i*0.24),Y(4.25+r3*0.34),Math.max(1.5,T*0.025),0,Math.PI*2);ctx.fill();}
+            for(let r3=0;r3<6;r3++)for(let i=0;i<2;i++){ctx.fillStyle=['#d92b20','#3e7cb1','#58a05c','#f2762e'][(i+r3)%4];ctx.fillRect(X(0.94+i*0.36),Y(4.35+r3*0.76),0.27*T,0.52*T);ctx.fillStyle='#333';ctx.fillRect(X(1.03+i*0.36),Y(4.28+r3*0.76),0.08*T,0.10*T);}
+            ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(0.85),Y(4.0),0.75*T,4.9*T);
+            sectionSign(1.22,3.66,'HOUSE','#3e7cb1');
+            // toys wall (right)
+            ctx.fillStyle='#f6e3ec';ctx.fillRect(X(16.4),Y(4.0),0.75*T,4.9*T);
+            for(let r3=0;r3<7;r3++){ctx.fillStyle='rgba(0,0,0,0.22)';ctx.fillRect(X(16.45),Y(4.62+r3*0.68),0.65*T,0.05*T);
+              for(let i=0;i<2;i++){ctx.fillStyle=['#d92b20','#f2c230','#3e7cb1','#58a05c','#c94f7c'][(i+r3)%5];ctx.beginPath();ctx.arc(X(16.62+i*0.36),Y(4.42+r3*0.68),T*0.16,0,Math.PI*2);ctx.fill();ctx.fillStyle='rgba(255,255,255,0.6)';ctx.beginPath();ctx.arc(X(16.56+i*0.36),Y(4.36+r3*0.68),T*0.05,0,Math.PI*2);ctx.fill();}}
+            ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(16.4),Y(4.0),0.75*T,4.9*T);
+            sectionSign(16.78,3.66,'TOYS','#c94f7c'); priceTag(16.78,6.0,'$3');
+            // front bargain bins
+            for(const bx of [1.0,15.0]){
+              ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(bx+0.05),Y(8.68),1.9*T,0.12*T);
+              ctx.fillStyle='#0a7a3d';ctx.fillRect(X(bx),Y(8.15),2.0*T,0.6*T);
+              ctx.fillStyle='#f2c230';ctx.fillRect(X(bx),Y(8.15),2.0*T,0.14*T);
+              for(let i=0;i<7;i++){ctx.fillStyle=pal.goods[i%pal.goods.length];ctx.beginPath();ctx.arc(X(bx+0.28+i*0.25),Y(8.38+((i%2)*0.18)),T*0.13,0,Math.PI*2);ctx.fill();}
+              ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.lineWidth=2;ctx.strokeRect(X(bx),Y(8.15),2.0*T,0.6*T);
+              priceTag(bx+1.0,7.92,'$1');}
+            // checkout lanes (front)
+            for(const lx of [1.2,4.3,11.0,14.1]){
+              ctx.fillStyle='rgba(0,0,0,0.28)';ctx.fillRect(X(lx+0.05),Y(9.88),2.6*T,0.14*T);
+              ctx.fillStyle='#0a7a3d';ctx.fillRect(X(lx),Y(9.15),2.7*T,0.8*T);
+              ctx.fillStyle='#f2c230';ctx.fillRect(X(lx),Y(9.15),2.7*T,0.16*T);
+              ctx.fillStyle='#23262c';ctx.fillRect(X(lx+0.12),Y(9.38),1.35*T,0.4*T);
+              ctx.strokeStyle='rgba(255,255,255,0.35)';ctx.lineWidth=1.5;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(X(lx+0.3+i*0.27),Y(9.38));ctx.lineTo(X(lx+0.3+i*0.27),Y(9.78));ctx.stroke();}
+              ctx.fillStyle='#d92b20';ctx.fillRect(X(lx+0.3),Y(9.46),0.28*T,0.24*T);ctx.fillStyle='#f2c230';ctx.fillRect(X(lx+0.78),Y(9.46),0.28*T,0.24*T);
+              ctx.fillStyle='#2c2f36';ctx.fillRect(X(lx+1.68),Y(9.2),0.75*T,0.52*T);
+              ctx.fillStyle='#9fe8c8';ctx.fillRect(X(lx+1.78),Y(9.05),0.56*T,0.26*T);ctx.strokeStyle='#2c2f36';ctx.strokeRect(X(lx+1.78),Y(9.05),0.56*T,0.26*T);
+              ctx.fillStyle='#ffffff';ctx.fillRect(X(lx+2.18),Y(9.52),0.38*T,0.36*T);ctx.fillStyle='#d92b20';ctx.font=`bold ${Math.max(9,T*0.3)}px sans-serif`;ctx.fillText('$',X(lx+2.37),Y(9.72));
+              ctx.strokeStyle='#333';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(lx+2.3),Y(9.15));ctx.lineTo(X(lx+2.3),Y(8.7));ctx.stroke();
+              ctx.fillStyle='#37d353';ctx.beginPath();ctx.arc(X(lx+2.3),Y(8.63),T*0.13,0,Math.PI*2);ctx.fill();
+              ctx.strokeStyle='rgba(0,0,0,0.45)';ctx.strokeRect(X(lx),Y(9.15),2.7*T,0.8*T);}
+            // baskets by the door
+            for(const cx3 of [7.2,10.1]){ctx.strokeStyle='#0a7a3d';ctx.lineWidth=Math.max(2,T*0.06);ctx.strokeRect(X(cx3),Y(8.55),0.65*T,0.42*T);for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(X(cx3+i*0.22),Y(8.55));ctx.lineTo(X(cx3+i*0.22),Y(8.97));ctx.stroke();}}
           } else {
           // aisle shelves + wall shelves
           drawShelf(1.8, 5.3, 4.4, 0.95, 31); drawShelf(9.8, 5.3, 4.4, 0.95, 47);
@@ -3308,8 +3612,8 @@ export const StreetBoard: React.FC = () => {
             ctx.restore();
           };
           const actors = [
-            { y: ind.custY, draw: () => { if (isGrocery) drawCart(ind.custX, ind.custY, custAngle); if (isPharmacy) drawCart(ind.custX, ind.custY, custAngle, true); drawActor(images.get(custSheets[ind.seed % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving); } },
-            ...(isLong ? [{ y: ind.cust2Y, draw: () => { drawCart(ind.cust2X, ind.cust2Y, cust2Angle, true); drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), ind.cust2X, ind.cust2Y, cust2Angle, cust2Moving); } }, { y: ind.cust3Y, draw: () => { drawCart(ind.cust3X, ind.cust3Y, cust3Angle, isPharmacy); drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), ind.cust3X, ind.cust3Y, cust3Angle, cust3Moving); } }, { y: isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business2-sheet'), isPharmacy ? 3.2 : 7.2, isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }, { y: isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business1-sheet'), isPharmacy ? 19.8 : 22.7, isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }] : []),
+            { y: ind.custY, draw: () => { if (isGrocery) drawCart(ind.custX, ind.custY, custAngle); if (isPharmacy || isDollar) drawCart(ind.custX, ind.custY, custAngle, true); drawActor(images.get(custSheets[ind.seed % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving); } },
+            ...((isLong || isDollar) ? [{ y: ind.cust2Y, draw: () => { drawCart(ind.cust2X, ind.cust2Y, cust2Angle, true); drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), ind.cust2X, ind.cust2Y, cust2Angle, cust2Moving); } }, { y: ind.cust3Y, draw: () => { drawCart(ind.cust3X, ind.cust3Y, cust3Angle, isPharmacy || isDollar); drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), ind.cust3X, ind.cust3Y, cust3Angle, cust3Moving); } }, { y: isDollar ? 10.3 : isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business2-sheet'), isDollar ? 2.5 : isPharmacy ? 3.2 : 7.2, isDollar ? 10.3 : isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }, { y: isDollar ? 10.3 : isPharmacy ? 12.85 : 14.35, draw: () => drawActor(images.get('business1-sheet'), isDollar ? 15.4 : isPharmacy ? 19.8 : 22.7, isDollar ? 10.3 : isPharmacy ? 12.85 : 14.35, Math.PI / 2, false) }] : []),
             { y: ind.y, draw: () => {
               const s8 = Math.PI / 8; const a = ind.angle;
               const dir = a > -s8 && a <= s8 ? 'right' : a > s8 && a <= 3 * s8 ? 'upright' : a > 3 * s8 && a <= 5 * s8 ? 'up' : a > 5 * s8 && a <= 7 * s8 ? 'upleft' : a > 7 * s8 || a <= -7 * s8 ? 'left' : a > -7 * s8 && a <= -5 * s8 ? 'downleft' : a > -5 * s8 && a <= -3 * s8 ? 'down' : 'downright';
@@ -3318,7 +3622,7 @@ export const StreetBoard: React.FC = () => {
               const size = T * 1.72;
               ctx.fillStyle = 'rgba(0,0,0,0.35)';
               ctx.beginPath(); ctx.ellipse(X(ind.x), Y(ind.y) + size * 0.30, size * 0.27, size * 0.11, 0, 0, Math.PI * 2); ctx.fill();
-              if (img && img.complete) ctx.drawImage(img, X(ind.x) - size / 2, Y(ind.y) - size / 2, size, size);
+              if (img && img.complete) { const hue524 = outfitHue524(playerRef.current); if (hue524) ctx.filter = 'hue-rotate(' + hue524 + 'deg) saturate(1.35)'; ctx.drawImage(img, X(ind.x) - size / 2, Y(ind.y) - size / 2, size, size); ctx.filter = 'none'; drawOutfit524(ctx, playerRef.current, X(ind.x), Y(ind.y), size); }
             } },
           ].sort((a, b) => a.y - b.y);
           for (const ac of actors) ac.draw();
@@ -3326,11 +3630,11 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = pal.wall2;
           ctx.fillRect(X(0), Y(RH - 1.28), (doorX - 1.0) * T, 1.28 * T);
           ctx.fillRect(X(doorX + 1.0), Y(RH - 1.28), (RW - doorX - 1.0) * T, 1.28 * T);
-          ctx.fillStyle = '#6e4f2a';
+          ctx.fillStyle = pal.trim;
           ctx.fillRect(X(0), Y(RH - 1.28), (doorX - 1.0) * T, 0.16 * T); ctx.fillRect(X(doorX + 1.0), Y(RH - 1.28), (RW - doorX - 1.0) * T, 0.16 * T);
           ctx.fillRect(X(0), Y(RH - 0.16), RW * T, 0.16 * T);
           // windows in the south wall
-          for (const wx of (isGrocery ? [2.4, 7.4, 21.0, 26.0] : isPharmacy ? [2.4, 19.9] : [2.4, 11.9])) {
+          for (const wx of (isGrocery ? [2.4, 7.4, 21.0, 26.0] : isPharmacy ? [2.4, 19.9] : isDollar ? [1.8, 14.5] : [2.4, 11.9])) {
             ctx.fillStyle = '#bfe3f2'; ctx.fillRect(X(wx), Y(RH - 1.02), 1.7 * T, 0.66 * T);
             ctx.strokeStyle = '#6e4f2a'; ctx.lineWidth = Math.max(2, T * 0.08); ctx.strokeRect(X(wx), Y(RH - 1.02), 1.7 * T, 0.66 * T);
             ctx.beginPath(); ctx.moveTo(X(wx + 0.85), Y(RH - 1.02)); ctx.lineTo(X(wx + 0.85), Y(RH - 0.36)); ctx.stroke();
@@ -3341,9 +3645,11 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = '#6e4f2a'; ctx.fillRect(X(doorX - 1.1), Y(RH - 1.38), 0.14 * T, 1.38 * T); ctx.fillRect(X(doorX + 0.96), Y(RH - 1.38), 0.14 * T, 1.38 * T); ctx.fillRect(X(doorX - 1.1), Y(RH - 1.38), 2.2 * T, 0.14 * T);
           ctx.fillStyle = '#c22e24'; ctx.fillRect(X(doorX - 0.45), Y(RH - 1.70), 0.9 * T, 0.30 * T);
           ctx.fillStyle = '#fff'; ctx.font = `bold ${T * 0.22}px sans-serif`; ctx.fillText('EXIT', X(doorX), Y(RH - 1.54));
-          // warm light vignette
+          // v525 lighting mood per store: grocery bright warm,
+          // pharmacy dim amber, dollar harsh fluorescent,
+          // gas bright cool, mall soft pink/purple glow
           const vg = ctx.createRadialGradient(w / 2, h * 0.45, T * 3, w / 2, h * 0.45, T * 11);
-          vg.addColorStop(0, 'rgba(255,240,200,0.10)'); vg.addColorStop(1, 'rgba(0,0,0,0.34)');
+          vg.addColorStop(0, pal.light); vg.addColorStop(1, 'rgba(0,0,0,' + pal.vig + ')');
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           // prompt pill (canvas, so it shows in video too)
           const prompt = ind.shopOpen ? '' : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : '△ TALK TO CLERK') : ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''; // v274: talk to clerk = buy/sell window
@@ -3394,7 +3700,7 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
             ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/' + maxHp519(plS) + '   ARMOR ' + Math.round(plS.armor) + '/100', w / 2 + (ind.type === 'pharmacy' && ind.shopTab === 0 ? 62 : 0), py + 68);
             ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillText(ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
+            ctx.fillText(ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'cheap snacks · bandages · few cheap basics — □ eat/use/wear' : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
             // item rows with a picture of the item
             const drawShopIcon = (slotI: number, cxI: number, cyI: number, u: number) => {
               ctx.save(); ctx.translate(cxI, cyI); ctx.lineJoin = 'round';
@@ -3487,14 +3793,16 @@ export const StreetBoard: React.FC = () => {
             ctx.fillStyle = '#9fe8c8'; ctx.font = 'bold 14px sans-serif';
             ctx.fillText(now < ind.shopMsgUntil ? ind.shopMsg : '', w / 2, fy);
             ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 12.5px sans-serif';
-            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + (ind.type === 'grocery' ? ' · □ eat picked · ○ close' : ind.type === 'pharmacy' ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'gas' ? ' · □ use health · ○ close' : ' · □ use health/food · ○ close'), w / 2, fy + 24);
+            const selIt524 = shopItems[ind.shopSel];
+            if (selIt524?.cloth524) { const previewOutfit524 = { ...((plS as any).outfit || {}), [selIt524.cloth524.slot524]: selIt524.cloth524.key }; const tw524 = Math.min(330, Math.max(240, w - pw - 60)); const tx524 = px + pw + 18 + tw524 <= w - 8 ? px + pw + 18 : Math.max(8, px - tw524 - 18); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, tx524, py, tw524, ph, now, plS.money); }
+            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + (ind.type === 'grocery' ? ' · □ eat picked · ○ close' : ind.type === 'pharmacy' ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'dollar' ? ' · □ eat/use picked · ○ close' : ind.type === 'gas' ? ' · □ use health · ○ close' : ' · □ use health/food · ○ close'), w / 2, fy + 24);
           }
           // fade in from black on entry (FF room change)
           const fadeAge = now - ind.fadeAt;
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.523', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.526', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -3510,11 +3818,11 @@ export const StreetBoard: React.FC = () => {
             const ind = indoorRef.current;
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
-            ind.x = ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : 8; ind.y = ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
+            ind.x = ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : ind.type === 'dollar' ? 9 : 8; ind.y = ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : ind.type === 'dollar' ? 10.15 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
             ind.exitX = hero.x; ind.exitY = hero.y;
             ind.fadeAt = performance.now(); ind.talk = -1; ind.talkAt = 0; ind.shopOpen = false; ind.shopRects = []; // v273: no speech box; v274 shop window closed on entry
             ind.crossWas = true;
-            ind.custX = ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : 4; ind.custY = ind.type === 'pharmacy' ? 5.4 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = ind.type === 'pharmacy' ? 21.2 : 26.7; ind.cust2Y = ind.type === 'pharmacy' ? 5.4 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = ind.type === 'pharmacy' ? 9.7 : 12.2; ind.cust3Y = ind.type === 'pharmacy' ? 9.6 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
+            ind.custX = ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
             // v515 CORNER HEALTH (his order): SOME grocery stores
             // (about half) have a health pickup in the corner.
             // Deterministic by the store's real lat/lng, so the
@@ -7484,7 +7792,7 @@ export const StreetBoard: React.FC = () => {
           const jumpAge = performance.now() - inputRef.current.jumpAt; const jumpLift = jumpAge < 480 ? Math.sin((jumpAge / 480) * Math.PI) : 0; const bob = aimingCar && !ridingBike ? -size * 0.38 : -jumpLift * size * 0.35; // v504 jump lower (was 0.85, too high), still lifts clear with shadow under him
           ctx.fillStyle = `rgba(0,0,0,${(0.35 - jumpLift * 0.08).toFixed(3)})`; // shadow stays on the ground and shrinks as he jumps
           ctx.beginPath(); ctx.ellipse(hx, hy0 - (carRef.current.driving ? 0 : (heroRef.current.supportAlt || 0)) * pxPerM * 0.55 + size * 0.32, size * (0.3 - jumpLift * 0.06), size * (0.13 - jumpLift * 0.025), 0, 0, Math.PI * 2); ctx.fill();
-          ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size); // no crouch
+          { const hue524 = outfitHue524(playerRef.current); if (hue524) ctx.filter = 'hue-rotate(' + hue524 + 'deg) saturate(1.35)'; ctx.drawImage(heroImg, hx - size / 2, hy - size / 2 + bob, size, size); ctx.filter = 'none'; drawOutfit524(ctx, playerRef.current, hx, hy + bob, size); } // no crouch, v524 outfit
           if ((weaponRef.current.slot >= 1 || (weaponRef.current.slot === 0 && !!weaponRef.current.melee)) && !undergroundRef.current && (!drivingConvertible || aimingCar || heroDoorStep || ridingBike)) { // melee shows in the fist slot
             // gun in hand, pointed where he faces (pistol / machine gun)
             const pa = aimingCar ? inputRef.current.aimAngle : heroRef.current.angle;
@@ -9623,7 +9931,7 @@ export const StreetBoard: React.FC = () => {
             const pl517 = playerRef.current;
             const cheapestFood517 = () => {
               let best: any = pl517.food > 0 ? { key: '', name: 'FOOD', price: 10, generic: true } : null;
-              for (const f of GROCERY_FOODS) if ((pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
+              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS]) if ((pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
               return best;
             };
             const bumWalkOff517 = (q: any, coolMs: number) => {
@@ -10700,7 +11008,7 @@ export const StreetBoard: React.FC = () => {
             if (bt.open && bt.bum && !bt.bum.dead) {
               const pl517 = playerRef.current;
               let cheap: any = pl517.food > 0 ? { name: 'FOOD', price: 10 } : null;
-              for (const f of GROCERY_FOODS) if ((pl517.foods[f.key] || 0) > 0 && (!cheap || f.price < cheap.price)) cheap = f;
+              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS]) if ((pl517.foods[f.key] || 0) > 0 && (!cheap || f.price < cheap.price)) cheap = f;
               const bw = Math.min(340, w - 24), bh = 132, bx = (w - bw) / 2, by = h - bh - 150;
               ctx.fillStyle = 'rgba(8,10,18,0.92)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill();
               ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
@@ -13369,7 +13677,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.523
+        OpenStreetMap · BUILD v2026.12.26.526
       </div>
     </div>
   );
