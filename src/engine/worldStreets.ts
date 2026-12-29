@@ -257,6 +257,15 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
               const feature = nameLayer.feature(i);
               const name = String(feature.properties.name ?? '');
               if (!name) continue;
+              // v510 only REAL street names painted on roads (his
+              // "CITIWALK - LIGHT GREEN CONCOURSE" screenshot: an
+              // OSM pedestrian concourse name, not a street).
+              // transportation_name carries footways/paths too --
+              // keep road classes only, drop concourse/walkway/
+              // plaza-type names even if classed as a road.
+              const nameCls = String(feature.properties.class ?? '');
+              if (nameCls && !ROAD_CLASSES.has(nameCls)) continue;
+              if (/concourse|walkway|footway|pedestrian|plaza|promenade|boardwalk|esplanade|greenway|skyway|atrium/i.test(name)) continue;
               const geo = feature.toGeoJSON(tx, ty, TILE_Z);
               const lines =
                 geo.geometry.type === 'LineString'

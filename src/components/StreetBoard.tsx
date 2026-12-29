@@ -508,7 +508,7 @@ export const StreetBoard: React.FC = () => {
     };
     const start = nearestSeg(hero.x, hero.y);
     const end = nearestSeg(gps.x, gps.y);
-    if (!start || !end || !nodes.has(start.ka) || !nodes.has(end.ka)) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+    if (!start || !nodes.has(start.ka)) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; } // v510 destination past loaded roads: still route below, never nothing
     // Dijkstra from both ends of the start segment to both ends of
     // the end segment (binary heap; graph is the loaded road net)
     const distM = new Map<string, number>(); const prev = new Map<string, string>();
@@ -518,7 +518,7 @@ export const StreetBoard: React.FC = () => {
     const seed = (k: string, d: number) => { if (d < (distM.get(k) ?? Infinity)) { distM.set(k, d); pushH(d, k); } };
     seed(start.ka, Math.hypot(start.x - start.ax, start.y - start.ay));
     seed(start.kb, Math.hypot(start.x - start.bx, start.y - start.by));
-    const goals = new Set([end.ka, end.kb]);
+    const goals = new Set(end && nodes.has(end.ka) ? [end.ka, end.kb] : []); // v510 far destination may have no loaded road end
     let found = '';
     while (heap.length) {
       const cur = popH(); if (!cur) break;
@@ -530,13 +530,23 @@ export const StreetBoard: React.FC = () => {
         if (nd < (distM.get(nk) ?? Infinity)) { distM.set(nk, nd); prev.set(nk, k); pushH(nd, nk); }
       }
     }
-    if (!found) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+    if (!found) {
+      // v510 FAR DESTINATION (his GAS STATION 1.3km): route on
+      // roads as far as the loaded graph reaches toward it --
+      // the reachable node closest to the destination -- then
+      // straight on to the pin. Never show nothing.
+      let bestK = '', bestScore = Infinity;
+      for (const [k, d] of distM) { const n = nodes.get(k); if (!n) continue; const score = Math.hypot(n.x - gps.x, n.y - gps.y) + d * 0.05; if (score < bestScore) { bestScore = score; bestK = k; } }
+      if (!bestK) { gps.route = direct; gps.dist = Math.hypot(gps.x - hero.x, gps.y - hero.y); return; }
+      found = bestK;
+    }
     const keys: string[] = [];
     let ck: string | undefined = found;
     while (ck) { keys.unshift(ck); ck = prev.get(ck); }
     const pts: Array<[number, number]> = [[hero.x, hero.y], [start.x, start.y]];
     for (const k of keys) { const n = nodes.get(k); if (n) pts.push([n.x, n.y]); }
-    pts.push([end.x, end.y], [gps.x, gps.y]);
+    if (end && goals.size) pts.push([end.x, end.y]);
+    pts.push([gps.x, gps.y]);
     // drop near-duplicate points so the line stays clean
     const clean: Array<[number, number]> = [];
     for (const pt of pts) {
@@ -1200,6 +1210,36 @@ export const StreetBoard: React.FC = () => {
           });
       };
       loadRoads();
+      // v510 MAP FRAMING (his screenshot: selecting GAS STATION
+      // 1.3km away framed the midpoint between him and it, half
+      // the map sat past the loaded streets = blank beige "end
+      // of the map", YOU off the edge). Near type: frame YOU +
+      // closest few, aspect-aware so both really fit. Far type
+      // (>1km): YOU stays dead center, zoom out toward it, edge
+      // arrow + distance point the way -- never frame empty space.
+      const frameLegend510 = (pz: any, nearest: any, nearestList: any[]) => {
+        if (!nearest) { pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; return; }
+        const heroL = heroRef.current;
+        const inc = (nearestList || [nearest]).filter((e2: any, i2: number) => i2 === 0 || e2.d <= Math.max(700, nearest.d * 1.9));
+        let minX = heroL.x, maxX = heroL.x, minY = heroL.y, maxY = heroL.y;
+        for (const e2 of inc) { minX = Math.min(minX, e2.g.x); maxX = Math.max(maxX, e2.g.x); minY = Math.min(minY, e2.g.y); maxY = Math.max(maxY, e2.g.y); }
+        const mw510 = Math.max(200, window.innerWidth - 36);
+        const cols510 = mw510 > 330 ? 3 : 2;
+        const lgH510 = 32 + Math.ceil(21 / cols510) * 27 + 6;
+        const mh510 = Math.max(180, (window.innerHeight - 64) - 114 - 26 - lgH510);
+        const aspect510 = mw510 / mh510;
+        const needRange = Math.max((maxX - minX) * 1.4 + 320, ((maxY - minY) * 1.4 + 320) * aspect510);
+        if (nearest.d > 1000 || needRange > 2800) {
+          pz.mapPanX = 0; pz.mapPanY = 0;
+          pz.mapZoom = Math.max(0.5, Math.min(1, 1700 / (nearest.d * 2.0)));
+          return;
+        }
+        let panX = (minX + maxX) / 2 - heroL.x, panY = (minY + maxY) / 2 - heroL.y;
+        const panD = Math.hypot(panX, panY);
+        if (panD > 700) { panX *= 700 / panD; panY *= 700 / panD; }
+        pz.mapPanX = panX; pz.mapPanY = panY;
+        pz.mapZoom = Math.max(0.6, Math.min(3, 1700 / needRange));
+      };
       const keys = new Set<string>();
       const syncKeys = () => {
         const inTank = carRef.current.driving; // v495 arrows aim the vehicle target (tank/missile reticle + L1 shoot), WASD drives
@@ -1212,6 +1252,7 @@ export const StreetBoard: React.FC = () => {
       const cycleWeapon = (dir = 1) => { const wp = weaponRef.current; const order = [0, ...(wp.hasPistol && wp.pistolAmmo + wp.mag > 0 ? [1] : []), ...(wp.hasMG && wp.mgAmmo + wp.mgMag > 0 ? [2] : []), ...(wp.hasFlame && wp.flameFuel + wp.flameTank > 0 ? [3] : []), ...(wp.hasRocket && wp.rocketAmmo + wp.rocketMag > 0 ? [4] : []), ...(wp.hasShotgun && wp.shotgunAmmo + wp.shotgunMag > 0 ? [5] : []), ...(wp.hasGrenade && wp.grenadeAmmo + wp.grenadeMag > 0 ? [6] : []), ...(wp.hasCarBomb && (wp.carBombAmmo > 0 || wp.carBombArmed) ? [7] : [])]; wp.slot = order[(order.indexOf(wp.slot) + dir + order.length) % order.length] ?? 0; wp.reloading = false; }; // slot 0 = fist, or the melee that replaced it
       const keyDown = (e: KeyboardEvent) => {
         const k = e.key.toLowerCase(); keys.add(k); syncKeys();
+        if (pauseRef.current.open && pauseRef.current.tab === 1 && (k === '+' || k === '=' || k === '-' || k === '_')) { const pzK = pauseRef.current; pzK.mapZoom = Math.max(0.35, Math.min(6, pzK.mapZoom * ((k === '+' || k === '=') ? 1.25 : 1 / 1.25))); return; } // v510 keyboard +/- zooms pause map
         if (e.repeat) return;
         if (k === '0') weaponRef.current.slot = 0;
         if (k === '1' && weaponRef.current.hasPistol && weaponRef.current.pistolAmmo + weaponRef.current.mag > 0) weaponRef.current.slot = 1;
@@ -1569,7 +1610,7 @@ export const StreetBoard: React.FC = () => {
           const optNow = padBtn(9); // Options / Start
           if ((optNow && !pz.optWas) || inputRef.current.pauseKey) {
             pz.open = !pz.open;
-            if (pz.open) { pz.snap = null; pz.msg = ''; weaponRef.current.wheelOpen = false; saveStats(); }
+            if (pz.open) { pz.snap = null; pz.msg = ''; pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; weaponRef.current.wheelOpen = false; saveStats(); } // v510 opening pause: map centered on YOU, never left panned into blank
           }
           inputRef.current.pauseKey = false;
           pz.optWas = optNow;
@@ -1652,8 +1693,8 @@ export const StreetBoard: React.FC = () => {
             // Square = GPS line to the closest one, R2/L2 zoom,
             // L1/R1 switch tabs. Other tabs keep left/right tabs.
             const l1Btn = padBtn(4), r1Btn = padBtn(5);
-            if (l1Btn && !pz.l1Was) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
-            if (r1Btn && !pz.r1Was) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
+            if (l1Btn && !pz.l1Was) { pz.tab = (pz.tab + 5) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
+            if (r1Btn && !pz.r1Was) { pz.tab = (pz.tab + 1) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } } // v510 landing on MAP = centered on YOU
             pz.l1Was = l1Btn; pz.r1Was = r1Btn;
             if (pz.tab === 1) {
               const lgCols506 = (w - 36) > 330 ? 3 : 2;
@@ -1664,19 +1705,26 @@ export const StreetBoard: React.FC = () => {
               if (navRep506(right, pz.rightWas)) pz.legendSel = (pz.legendSel + 1) % lgCount506;
               if (navRep506(up, pz.upWas)) pz.legendSel = (pz.legendSel + lgCount506 - lgCols506) % lgCount506;
               if (navRep506(down, pz.downWas)) pz.legendSel = (pz.legendSel + lgCols506) % lgCount506;
+              // v510 MAP CONTROLS (his order, supersedes v509
+              // right-stick zoom): R2 = zoom in, L2 = zoom out
+              // (hold, smooth), RIGHT STICK moves the whole map
+              // up/down/left/right, proportional to the push.
+              // D-pad/left stick = legend cursor, Triangle
+              // select, Square GPS, L1/R1 tabs, Circle resume.
               const r2Btn = padBtn(7), l2Btn = padBtn(6);
-              if (r2Btn && !(pz as any).r2Was) pz.mapZoom = Math.min(6, pz.mapZoom * 1.35);
-              if (l2Btn && !(pz as any).l2Was) pz.mapZoom = Math.max(0.35, pz.mapZoom / 1.35);
+              const dt510 = Math.min(0.1, dt || 0.016);
+              if (r2Btn) pz.mapZoom = Math.min(6, pz.mapZoom * Math.exp(dt510 * 1.7));
+              if (l2Btn) pz.mapZoom = Math.max(0.35, pz.mapZoom * Math.exp(-dt510 * 1.7));
               (pz as any).r2Was = r2Btn; (pz as any).l2Was = l2Btn;
-              // v509 RIGHT STICK ZOOMS THE MAP (his order): push up
-              // = zoom in, pull down = zoom out, smooth by how far
-              // he pushes. Left stick/d-pad still move the legend
-              // cursor, Triangle selects, Square = GPS.
-              const rsy = inputRef.current.ry;
-              if (Math.abs(rsy) > 0.22) pz.mapZoom = Math.max(0.35, Math.min(6, pz.mapZoom * Math.exp(-rsy * Math.min(0.1, dt || 0.016) * 2.4)));
+              const rsx510 = inputRef.current.rx, rsy510 = inputRef.current.ry;
+              if (Math.hypot(rsx510, rsy510) > 0.05) {
+                const panSpeed510 = 950 / pz.mapZoom; // meters/sec at full push, slower zoomed in
+                pz.mapPanX = Math.max(-2600, Math.min(2600, pz.mapPanX + rsx510 * panSpeed510 * dt510));
+                pz.mapPanY = Math.max(-2600, Math.min(2600, pz.mapPanY - rsy510 * panSpeed510 * dt510));
+              }
             } else {
-              if (left && !pz.leftWas) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
-              if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
+              if (left && !pz.leftWas) { pz.tab = (pz.tab + 5) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
+              if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 6; pz.sel = 0; pz.msg = ''; if (pz.tab === 1) { pz.mapPanX = 0; pz.mapPanY = 0; } }
               if (up && !pz.upWas && rowCount > 0) pz.sel = (pz.sel + rowCount - 1) % rowCount;
               if (down && !pz.downWas && rowCount > 0) pz.sel = (pz.sel + 1) % rowCount;
             }
@@ -1711,18 +1759,13 @@ export const StreetBoard: React.FC = () => {
               if (pz.tab === 1) { // v506 Triangle/X selects the legend type under the cursor
                 const r506 = pz.rects.filter((r: any) => r.legend)[pz.legendSel];
                 if (r506) {
-                  if (r506.legend === 'YOU' || pz.mapFilter === r506.legend) { pz.mapFilter = ''; pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; pz.msg = ''; }
+                  if (r506.legend === 'YOU' || pz.mapFilter === r506.legend) { pz.mapFilter = ''; pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; pz.msg = ''; gpsRef.current.active = false; gpsRef.current.route = []; } // v510 press same type again = GPS off
                   else {
                     pz.mapFilter = r506.legend;
                     if (r506.nearest) {
-                      const heroL = heroRef.current;
-                      const inc = (r506.nearestList || [r506.nearest]).filter((e2: any, i2: number) => i2 === 0 || e2.d <= Math.max(700, r506.nearest.d * 1.9));
-                      let minX = heroL.x, maxX = heroL.x, minY = heroL.y, maxY = heroL.y;
-                      for (const e2 of inc) { minX = Math.min(minX, e2.g.x); maxX = Math.max(maxX, e2.g.x); minY = Math.min(minY, e2.g.y); maxY = Math.max(maxY, e2.g.y); }
-                      pz.mapPanX = (minX + maxX) / 2 - heroL.x; pz.mapPanY = (minY + maxY) / 2 - heroL.y;
-                      const needRange = Math.max((maxX - minX) * 1.45, (maxY - minY) * 1.2) + 320;
-                      pz.mapZoom = Math.max(0.35, Math.min(3, 1700 / needRange));
-                      pz.msg = r506.legend + ' · CLOSEST ' + (r506.nearest.d >= 1000 ? (r506.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r506.nearest.d) + 'm') + ' · □ = GPS';
+                      frameLegend510(pz, r506.nearest, r506.nearestList || [r506.nearest]); // v510 YOU stays visible, no blank framing
+                      setGps(r506.legend, r506.glyph || '▲', r506.color || '#1f8ac9', r506.nearest.g.x, r506.nearest.g.y); // v510 pressing the icon SHOWS the GPS line right on this map (was: type only, line hidden behind Square)
+                      pz.msg = 'GPS → ' + r506.legend + ' · ' + (r506.nearest.d >= 1000 ? (r506.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r506.nearest.d) + 'm') + ' · □ = GO';
                     } else { pz.mapPanX = 0; pz.mapPanY = 0; pz.msg = 'NO ' + r506.legend + ' LOADED NEARBY'; }
                   }
                 }
@@ -1771,15 +1814,15 @@ export const StreetBoard: React.FC = () => {
             pz.rects = [{ x: px + pw - 52, y: py + 8, w: 44, h: 44, close: true }];
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 24px sans-serif';
             ctx.fillText('✕', px + pw - 30, py + 30);
-            const tabs = ['INVENTORY', 'MAP', 'ACHIEVEMENT', 'ONLINE', 'FRIENDS'];
-            const tabW = (pw - 24) / 5, tabY = py + 56;
+            const tabs = ['INVENTORY', 'MAP', 'ACHIEVEMENT', 'ONLINE', 'FRIENDS', 'CONTROLS']; // v510 own CONTROLS tab (his order)
+            const tabW = (pw - 24) / 6, tabY = py + 56;
             tabs.forEach((t, i) => {
               const tx = px + 12 + i * tabW;
               pz.rects.push({ x: tx, y: tabY, w: tabW - 4, h: 42, tab: i });
               rr(tx, tabY, tabW - 4, 42, 9);
               ctx.fillStyle = pz.tab === i ? '#ffd23c' : 'rgba(255,255,255,0.10)'; ctx.fill();
               ctx.fillStyle = pz.tab === i ? '#14141a' : '#ffffff';
-              ctx.font = 'bold ' + Math.min(13, Math.max(8, tabW / 8.6)) + 'px sans-serif';
+              ctx.font = 'bold ' + Math.min(13, Math.max(7.5, tabW / 9.4)) + 'px sans-serif';
               ctx.fillText(t, tx + (tabW - 4) / 2, tabY + 21);
             });
             const cy0 = tabY + 58, cx0 = px + 18, cw = pw - 36;
@@ -1896,10 +1939,44 @@ export const StreetBoard: React.FC = () => {
               const range = 1700 / pz.mapZoom;
               const scale = mw / range;
               pz.mapScale = scale;
+              // v510 NO "END OF THE MAP": clamp the view inside the
+              // loaded streets. Panning (stick/drag) or framing a
+              // far legend type can never push half the map past
+              // the tiles into blank beige again. Bounds cached
+              // per loaded-world swap.
+              {
+                const b510 = (pz as any).bounds510;
+                if (!b510 || b510.roads !== roadsRef.current) {
+                  let mnX = 1e12, mxX = -1e12, mnY = 1e12, mxY = -1e12;
+                  for (const line of roadsRef.current) for (const [x, y] of line) { if (x < mnX) mnX = x; if (x > mxX) mxX = x; if (y < mnY) mnY = y; if (y > mxY) mxY = y; }
+                  (pz as any).bounds510 = roadsRef.current.length ? { roads: roadsRef.current, mnX, mxX, mnY, mxY } : null;
+                }
+                const bb510 = (pz as any).bounds510;
+                if (bb510) {
+                  const halfW510 = range / 2, halfH510 = (mh / scale) / 2;
+                  let cx510 = hero.x + pz.mapPanX, cy510 = hero.y + pz.mapPanY;
+                  cx510 = bb510.mxX - bb510.mnX > range ? Math.max(bb510.mnX + halfW510, Math.min(bb510.mxX - halfW510, cx510)) : (bb510.mnX + bb510.mxX) / 2;
+                  cy510 = bb510.mxY - bb510.mnY > mh / scale ? Math.max(bb510.mnY + halfH510, Math.min(bb510.mxY - halfH510, cy510)) : (bb510.mnY + bb510.mxY) / 2;
+                  pz.mapPanX = cx510 - hero.x; pz.mapPanY = cy510 - hero.y;
+                }
+              }
               const mapCx = hero.x + pz.mapPanX, mapCy = hero.y + pz.mapPanY;
               const toMap = (x: number, y: number): [number, number] => [mx + mw / 2 + (x - mapCx) * scale, my + mh / 2 - (y - mapCy) * scale];
-              rr(mx, my, mw, mh, 12); ctx.fillStyle = '#ddd3b8'; ctx.fill();
+              rr(mx, my, mw, mh, 12); ctx.fillStyle = '#d8dcbc'; ctx.fill(); // v510 land tint, not blank beige
               ctx.save(); rr(mx, my, mw, mh, 12); ctx.clip();
+              // v510 real ground on the map (water/parks/blocks) so
+              // it reads as a map everywhere, streets on top
+              {
+                const terrCols510: Record<string, string> = { water: '#7db8dd', river: '#7db8dd', lake: '#7db8dd', pond: '#8fc3e2', ocean: '#6aa9d6', park: '#a9c98b', grass: '#b7d29a', wood: '#93b878', forest: '#93b878', pitch: '#9cc47e', playground: '#a9c98b', cemetery: '#b3c49b', school: '#b7c99b', residential: '#e2ddc4', commercial: '#ddd2ba', industrial: '#d5cfc2', retail: '#e0d4bc', farmland: '#e6d9a8', sand: '#eee0b8', beach: '#eee0b8', wetland: '#b9cdb4', scrub: '#c2cfa4' };
+                const viewR510 = range * 0.75;
+                for (const t510 of terrainRef.current) {
+                  const col510 = terrCols510[t510.kind]; if (!col510) continue;
+                  if (!t510.polygon.some(([x, y]) => Math.abs(x - mapCx) < viewR510 && Math.abs(y - mapCy) < viewR510)) continue;
+                  ctx.beginPath();
+                  t510.polygon.forEach(([x, y], i) => { const [sx, sy] = toMap(x, y); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+                  ctx.closePath(); ctx.fillStyle = col510; ctx.fill();
+                }
+              }
               // v506 streets ON the map (his screenshot: blank map):
               // dark casing + white road + yellow centerline, thick
               // enough to read at every zoom on phone and TV.
@@ -1920,12 +1997,20 @@ export const StreetBoard: React.FC = () => {
               ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1.9, Math.min(6, scale * 8.5)); roadPath506();
               ctx.strokeStyle = 'rgba(232,170,30,0.9)'; ctx.lineWidth = Math.max(0.8, Math.min(2, scale * 2.2));
               ctx.setLineDash([7, 6]); roadPath506(); ctx.setLineDash([]);
-              // v492 GPS route on the pause map too, under the icons
-              if (gpsRef.current.active && gpsRef.current.route.length > 1) {
-                ctx.beginPath();
-                gpsRef.current.route.forEach(([rx, ry]: [number, number], i: number) => { const [sx, sy] = toMap(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
-                ctx.strokeStyle = 'rgba(10,30,70,0.85)'; ctx.lineWidth = 6; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.stroke();
-                ctx.strokeStyle = '#1e9bff'; ctx.lineWidth = 3.4; ctx.stroke();
+              // v510 GPS LINE ON THE PAUSE MAP (his order): thick
+              // blue, white moving dashes, over the streets --
+              // same line as in the game, never thin/hidden
+              if (gpsRef.current.active) {
+                const route510: Array<[number, number]> = gpsRef.current.route.length > 1 ? gpsRef.current.route : [[hero.x, hero.y], [gpsRef.current.x, gpsRef.current.y]];
+                const drawMapRoute510 = (style: string, width: number, dash: number[], off: number) => {
+                  ctx.beginPath();
+                  route510.forEach(([rx, ry], i) => { const [sx, sy] = toMap(rx, ry); if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); });
+                  ctx.strokeStyle = style; ctx.lineWidth = width; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+                  ctx.setLineDash(dash); ctx.lineDashOffset = off; ctx.stroke(); ctx.setLineDash([]); ctx.lineDashOffset = 0;
+                };
+                drawMapRoute510('rgba(8,28,66,0.92)', 9, [], 0);
+                drawMapRoute510('#1e9bff', 5.5, [], 0);
+                drawMapRoute510('rgba(255,255,255,0.96)', 2.4, [13, 11], -(performance.now() / 28) % 24);
               }
               const markerR = pz.mapZoom >= 2.2 ? 11 : 9;
               for (const mp of mapPlaces) {
@@ -1971,7 +2056,43 @@ export const StreetBoard: React.FC = () => {
               ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2.4; ctx.stroke();
               ctx.beginPath(); ctx.arc(pcx, pcy, 4, 0, Math.PI * 2); ctx.fillStyle = '#14141a'; ctx.fill();
               ctx.fillStyle = '#14141a'; ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-              ctx.fillText('YOU', pcx, pcy + 30);
+              if (pcx >= mx && pcx <= mx + mw && pcy >= my && pcy <= my + mh) ctx.fillText('YOU', pcx, pcy + 30);
+              // v510 edge arrows: closest of the selected type (and
+              // YOU, if he panned away) point from the map edge
+              // with distance instead of framing blank space
+              const edgeArrow510 = (wx: number, wy: number, glyph: string, color: string, label: string) => {
+                const [ex0, ey0] = toMap(wx, wy);
+                if (ex0 >= mx + 24 && ex0 <= mx + mw - 24 && ey0 >= my + 24 && ey0 <= my + mh - 24) return;
+                const ex = Math.max(mx + 26, Math.min(mx + mw - 26, ex0));
+                const ey = Math.max(my + 26, Math.min(my + mh - 26, ey0));
+                const ang = Math.atan2(ey0 - ey, ex0 - ex);
+                ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+                ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -11); ctx.lineTo(-8, 11); ctx.closePath();
+                ctx.fillStyle = color; ctx.fill(); ctx.strokeStyle = '#14141a'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.restore();
+                ctx.beginPath(); ctx.arc(ex, ey, 13, 0, Math.PI * 2); ctx.fillStyle = color; ctx.fill();
+                ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.textAlign = 'center'; ctx.fillStyle = '#14141a'; ctx.font = 'bold 12px sans-serif'; ctx.fillText(glyph, ex, ey + 0.5);
+                ctx.font = 'bold 11px sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3;
+                ctx.strokeText(label, ex, ey + 26); ctx.fillStyle = '#14141a'; ctx.fillText(label, ex, ey + 26);
+              };
+              if (filterEntry && filterNearest.length) edgeArrow510(filterNearest[0].g.x, filterNearest[0].g.y, filterEntry.glyph, filterEntry.color, filterNearest[0].d >= 1000 ? (filterNearest[0].d / 1000).toFixed(1) + 'km' : Math.round(filterNearest[0].d) + 'm');
+              edgeArrow510(hero.x, hero.y, '▲', '#ffd23c', 'YOU');
+              if (gpsRef.current.active) { // v510 destination pin + label + distance on the map
+                const [gpx, gpy] = toMap(gpsRef.current.x, gpsRef.current.y);
+                if (gpx >= mx - 30 && gpx <= mx + mw + 30 && gpy >= my - 40 && gpy <= my + mh + 30) {
+                  const bob510 = Math.sin(performance.now() / 300) * 2.5;
+                  ctx.beginPath(); ctx.arc(gpx, gpy, 14, 0, Math.PI * 2); ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3.4; ctx.stroke();
+                  ctx.beginPath(); ctx.moveTo(gpx, gpy - 4 + bob510); ctx.lineTo(gpx - 11, gpy - 28 + bob510); ctx.lineTo(gpx + 11, gpy - 28 + bob510); ctx.closePath();
+                  ctx.fillStyle = gpsRef.current.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.2; ctx.stroke();
+                  ctx.beginPath(); ctx.arc(gpx, gpy - 34 + bob510, 14, 0, Math.PI * 2); ctx.fillStyle = gpsRef.current.color; ctx.fill(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.stroke();
+                  ctx.textAlign = 'center'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px sans-serif'; ctx.fillText(gpsRef.current.glyph, gpx, gpy - 33 + bob510);
+                  const dG510 = Math.hypot(gpsRef.current.x - hero.x, gpsRef.current.y - hero.y);
+                  ctx.font = 'bold 12px sans-serif'; ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 3.5;
+                  const pin510 = gpsRef.current.label + ' · ' + (dG510 >= 1000 ? (dG510 / 1000).toFixed(1) + 'km' : Math.round(dG510) + 'm');
+                  ctx.strokeText(pin510, gpx, gpy + 26); ctx.fillStyle = '#14141a'; ctx.fillText(pin510, gpx, gpy + 26);
+                }
+              }
               ctx.font = 'bold 14px sans-serif'; ctx.textAlign = 'left';
               ctx.fillText('N ↑', mx + 12, my + 18);
               ctx.restore();
@@ -2059,7 +2180,7 @@ export const StreetBoard: React.FC = () => {
               const lines = ['Online play is not built yet.', '', 'When it lands, this is where you will:', '· See other real players in the world', '· Fight and race them in real time', '· Join friends where they are'];
               lines.forEach((ln, i) => ctx.fillText(ln, px + pw / 2, cy0 + 208 + i * 28));
               ctx.restore();
-            } else {
+            } else if (pz.tab === 4) {
               ctx.save(); ctx.translate(0, Math.max(0, (ph - 660) / 2)); // v504 center in full-screen menu
               ctx.textAlign = 'center';
               ctx.font = '64px sans-serif'; ctx.fillText('👥', px + pw / 2, cy0 + 70);
@@ -2071,12 +2192,111 @@ export const StreetBoard: React.FC = () => {
               const lines = ['Friends come with online play,', 'which is not connected yet.', '', 'Your friends list will live here —', 'empty until you add real people.'];
               lines.forEach((ln, i) => ctx.fillText(ln, px + pw / 2, cy0 + 208 + i * 28));
               ctx.restore();
+            } else {
+              // v510 CONTROLS TAB (his order): full controller
+              // diagram in the pause menu, controls off the game
+              // screen. GTA5 controls, no crouch, + map controls.
+              const availH510 = (py + ph - 70) - cy0;
+              const dw510 = Math.min(cw, 760);
+              const u510 = dw510 / 100; // diagram unit
+              const dx510 = px + pw / 2 - dw510 / 2;
+              const dy510 = cy0 + Math.max(6, Math.min(30, availH510 * 0.04));
+              ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 17px sans-serif';
+              ctx.fillText('CONTROLLER — GTA5, NO CROUCH', px + pw / 2, dy510 + 8);
+              const by510 = dy510 + 26; // body top
+              const btn510 = (x: number, y: number, w2: number, h2: number, label: string, fill = '#2a3040', ink = '#ffffff', r2 = 4) => {
+                rr(dx510 + x * u510, by510 + y * u510, w2 * u510, h2 * u510, r2 * u510 / 2);
+                ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+                ctx.fillStyle = ink; ctx.font = 'bold ' + Math.max(10, 3.6 * u510) + 'px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(label, dx510 + (x + w2 / 2) * u510, by510 + (y + h2 / 2) * u510 + 0.5);
+              };
+              const circ510 = (x: number, y: number, r2: number, label: string, fill: string, ink = '#ffffff') => {
+                ctx.beginPath(); ctx.arc(dx510 + x * u510, by510 + y * u510, r2 * u510, 0, Math.PI * 2);
+                ctx.fillStyle = fill; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.8; ctx.stroke();
+                ctx.fillStyle = ink; ctx.font = 'bold ' + Math.max(10, 3.8 * u510) + 'px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(label, dx510 + x * u510, by510 + y * u510 + 0.5);
+              };
+              // triggers / bumpers
+              btn510(8, 0, 16, 6, 'L2', '#3a4152'); btn510(76, 0, 16, 6, 'R2', '#3a4152');
+              btn510(8, 7, 16, 6, 'L1'); btn510(76, 7, 16, 6, 'R1');
+              // body + grips
+              rr(dx510 + 4 * u510, by510 + 12 * u510, 92 * u510, 34 * u510, 9 * u510);
+              ctx.fillStyle = '#1c212e'; ctx.fill(); ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2.4; ctx.stroke();
+              for (const gx510 of [7, 80]) { rr(dx510 + gx510 * u510, by510 + 36 * u510, 13 * u510, 24 * u510, 6 * u510); ctx.fillStyle = '#1c212e'; ctx.fill(); ctx.strokeStyle = 'rgba(255,210,60,0.7)'; ctx.lineWidth = 2; ctx.stroke(); }
+              // touchpad, share/options, PS
+              btn510(38, 15, 24, 13, '', '#252b3a');
+              ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold ' + Math.max(8, 2.6 * u510) + 'px sans-serif';
+              ctx.fillText('TOUCHPAD', dx510 + 50 * u510, by510 + 21.5 * u510);
+              circ510(34.5, 17.5, 2.6, '', '#2a3040'); circ510(65.5, 17.5, 2.6, '', '#2a3040');
+              ctx.fillStyle = '#ffffff'; ctx.font = 'bold ' + Math.max(8, 2.7 * u510) + 'px sans-serif';
+              ctx.fillText('SHARE', dx510 + 34.5 * u510, by510 + 24 * u510);
+              ctx.fillText('OPTIONS', dx510 + 65.5 * u510, by510 + 24 * u510);
+              ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillText('PAUSE', dx510 + 65.5 * u510, by510 + 27.6 * u510);
+              circ510(50, 36, 3.4, 'PS', '#11151f');
+              // d-pad
+              btn510(16.5, 19, 5, 13, ''); btn510(12.5, 23, 13, 5, '');
+              ctx.fillStyle = '#ffffff'; ctx.font = 'bold ' + Math.max(9, 3 * u510) + 'px sans-serif';
+              ctx.fillText('D-PAD', dx510 + 19 * u510, by510 + 35.5 * u510);
+              // face buttons
+              circ510(81, 20.5, 4.2, '△', '#1d7a4a'); circ510(89, 27.5, 4.2, '○', '#a52a2a');
+              circ510(73, 27.5, 4.2, '□', '#7a3a8a'); circ510(81, 34.5, 4.2, '✕', '#2456a8');
+              // sticks
+              for (const [sx510, lab510] of [[36, 'L3'], [64, 'R3']] as Array<[number, string]>) {
+                ctx.beginPath(); ctx.arc(dx510 + sx510 * u510, by510 + 42 * u510, 7.5 * u510, 0, Math.PI * 2);
+                ctx.fillStyle = '#11151f'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.beginPath(); ctx.arc(dx510 + sx510 * u510, by510 + 42 * u510, 4.6 * u510, 0, Math.PI * 2);
+                ctx.fillStyle = '#3a4152'; ctx.fill(); ctx.stroke();
+                ctx.fillStyle = '#ffd23c'; ctx.font = 'bold ' + Math.max(10, 3.4 * u510) + 'px sans-serif';
+                ctx.fillText(lab510, dx510 + sx510 * u510, by510 + 42 * u510 + 0.5);
+              }
+              ctx.fillStyle = '#ffffff'; ctx.font = 'bold ' + Math.max(8.5, 2.8 * u510) + 'px sans-serif';
+              ctx.fillText('LEFT STICK', dx510 + 36 * u510, by510 + 53.5 * u510);
+              ctx.fillText('RIGHT STICK', dx510 + 64 * u510, by510 + 53.5 * u510);
+              // label list, two columns, fills the rest of the tab
+              const rows510: Array<[string, string]> = [
+                ['LEFT STICK', 'Move / steer'],
+                ['L3 (click)', 'Run · horn'],
+                ['RIGHT STICK', 'Aim target · move map'],
+                ['R3 (click)', 'Camera zoom in/out'],
+                ['△ TRIANGLE', 'Enter / exit · select'],
+                ['□ SQUARE', 'Reload · GPS go'],
+                ['○ CIRCLE', 'Look back · resume'],
+                ['✕ X', 'Jump · handbrake'],
+                ['L1', 'Wheel · shoot in car'],
+                ['L2', 'Aim · brake/rev · map out'],
+                ['R1', 'Pause tab →'],
+                ['R2', 'Shoot · gas · map in'],
+                ['D-PAD', 'Legend cursor / menu'],
+                ['OPTIONS', 'Pause menu'],
+                ['MAP: △ on icon', 'GPS to closest'],
+                ['MAP: □', 'Go — line in game'],
+              ];
+              const listY510 = by510 + 58 * u510 + 8;
+              const listBot510 = py + ph - 74;
+              const colW510 = cw / 2;
+              const rowH510 = Math.max(24, Math.min(38, (listBot510 - listY510) / Math.ceil(rows510.length / 2)));
+              rows510.forEach(([k510, v510], i510) => {
+                const col510 = i510 % 2, row510 = Math.floor(i510 / 2);
+                const ex510 = cx0 + col510 * colW510, ey510 = listY510 + row510 * rowH510;
+                if (ey510 + rowH510 > listBot510 + 6) return;
+                rr(ex510 + 2, ey510 + 2, colW510 - 6, rowH510 - 4, 8);
+                ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
+                ctx.strokeStyle = 'rgba(255,210,60,0.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+                ctx.textAlign = 'left'; ctx.fillStyle = '#ffd23c';
+                let kPx510 = Math.min(14, rowH510 * 0.42); ctx.font = 'bold ' + kPx510 + 'px sans-serif';
+                while (kPx510 > 8.5 && ctx.measureText(k510).width > colW510 * 0.40) { kPx510 -= 0.5; ctx.font = 'bold ' + kPx510 + 'px sans-serif'; }
+                ctx.fillText(k510, ex510 + 10, ey510 + rowH510 / 2);
+                ctx.fillStyle = '#ffffff';
+                let vPx510 = Math.min(13.5, rowH510 * 0.40); ctx.font = 'bold ' + vPx510 + 'px sans-serif';
+                while (vPx510 > 8 && ctx.measureText(v510).width > colW510 * 0.56) { vPx510 -= 0.5; ctx.font = 'bold ' + vPx510 + 'px sans-serif'; }
+                ctx.fillText(v510, ex510 + colW510 * 0.44, ey510 + rowH510 / 2);
+              });
             }
             ctx.textAlign = 'center';
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
-            ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · L3 run · R3 zoom', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
-            ctx.fillText(pz.tab === 1 ? 'dpad legend · △ select · □ GPS · R-stick zoom · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
+            ctx.font = 'bold 13px sans-serif'; // v510 controls list moved to its own CONTROLS tab, off the footer
+            if (pz.tab === 1) { const foot510 = 'dpad legend · △ select · □ GPS · R2/L2 zoom · R-stick move map · ○ resume'; let footPx510 = 13; ctx.font = 'bold ' + footPx510 + 'px sans-serif'; while (footPx510 > 9 && ctx.measureText(foot510).width > pw - 16) { footPx510 -= 0.5; ctx.font = 'bold ' + footPx510 + 'px sans-serif'; } ctx.fillText(foot510, px + pw / 2, py + ph - 24); } else ctx.fillText('← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24); // v510 footer matches R2/L2 zoom + R-stick pan
             raf = requestAnimationFrame(draw);
             return;
           }
@@ -2667,7 +2887,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.509', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.510', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -2759,6 +2979,15 @@ export const StreetBoard: React.FC = () => {
           const storeNear = !car.driving ? findStore() : null;
           promptRef.current.style.display = near || car.driving || storeNear ? 'block' : 'none';
           promptRef.current.textContent = car.driving ? ((car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane' ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · PUSH + R2 UP') : (car.kind === 'policehelicopter' || car.kind === 'newshelicopter' || car.kind === 'medicalhelicopter' || car.kind === 'militaryhelicopter' || car.kind === 'tourhelicopter' || car.kind === 'cargohelicopter' || car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane') ? ((car.alt || 0) > (car.surfaceAlt || 0) + 0.6 ? 'R2 UP · L2 DOWN' : '△ OUT · R2 UP · L2 DOWN') : (car.kind === 'militarymotorcycle' || car.kind === 'policemotorcycle' || car.kind === 'cruisermotorcycle' || car.kind === 'trike' ||  car.kind === 'chopper' || car.kind === 'sportbike' || car.kind === 'dirtbike' || car.kind === 'scooter' || car.kind === 'moped' || car.kind === 'touringbicycle' || car.kind === 'bicycle' || car.kind === 'atv') ? '△ OFF · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT' : car.kind === 'rowboat' ? '△ OUT · R2 ROW · L2 BACK · L1 SHOOT' : car.kind === 'sailboat' ? '△ OUT · R2 SAIL · L2 BACK · L1 SHOOT' : (car.kind === 'fishingboat' || car.kind === 'speedboat' || car.kind === 'pontoon' || car.kind === 'yacht' || car.kind === 'tugboat' || car.kind === 'cargoship') ? '△ OUT · R2 GAS · L2 REV · L1 SHOOT' : car.kind === 'tank' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 CANNON' : car.kind === 'missilelauncher' ? '△ OUT · R2 GAS · L2 REV · RIGHT STICK TARGET · L1 MISSILE' : '△ OUT · R2 GAS · L2 BRAKE/REV · X HANDBRAKE · L1 SHOOT')) : storeNear ? `△ ENTER ${storeNear.label}` : nearV?.explodedAt ? 'WRECKED' : (nearV?.kind === 'cargovan' || nearV?.kind === 'passengervan' || nearV?.kind === 'minivan' || nearV?.kind === 'conversionvan') ? '△ = ENTER VAN' : nearV?.driver && !nearV.driver.dead && nearV.driver.act === 'driverSit' ? ((nearV.kind === 'militarymotorcycle' || nearV.kind === 'policemotorcycle' || nearV.kind === 'cruisermotorcycle' || nearV.kind === 'trike' ||  nearV.kind === 'chopper' || nearV.kind === 'sportbike' || nearV.kind === 'dirtbike' || nearV.kind === 'scooter' || nearV.kind === 'moped' || nearV.kind === 'touringbicycle' || nearV.kind === 'bicycle' || nearV.kind === 'atv') ? '△ PULL RIDER OFF' : '△ PULL DRIVER OUT' + (nearV?.passenger && nearV.passenger.act === 'passengerSit' ? ' · 2 PEOPLE' : '')) : nearV?.kind === 'policehelicopter' ? '△ ENTER POLICE HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'newshelicopter' ? '△ ENTER NEWS HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'medicalhelicopter' ? '△ ENTER MEDICAL HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'militaryhelicopter' ? '△ ENTER MILITARY HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'biplane' ? '△ ENTER BIPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'glider' ? '△ ENTER GLIDER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cropduster' ? '△ ENTER CROP DUSTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fighterjet' ? '△ ENTER FIGHTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoplane' ? '△ ENTER CARGO PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'jet' ? '△ ENTER JET' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'seaplane' ? '△ ENTER SEAPLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'smallplane' ? '△ ENTER SMALL PLANE' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargohelicopter' ? '△ ENTER CARGO HELICOPTER' + (nearV.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tourhelicopter' ? '△ ENTER TOUR HELICOPTER' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'cargoship' ? '△ ENTER CARGO SHIP' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'tugboat' ? '△ ENTER TUGBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'sailboat' ? '△ ENTER SAILBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'yacht' ? '△ ENTER YACHT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'pontoon' ? '△ ENTER PONTOON' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'speedboat' ? '△ ENTER SPEEDBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'fishingboat' ? '△ ENTER FISHING BOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'rowboat' ? '△ ENTER ROWBOAT' + (nearV?.occupants?.length ? ` · ${nearV.occupants.length} ${nearV.occupants.length === 1 ? 'PERSON' : 'PEOPLE'}` : '') : nearV?.kind === 'musclewagon' ? '△ ENTER MUSCLE WAGON' : nearV?.kind === 'sleepersedan' ? '△ ENTER SLEEPER SEDAN' : nearV?.kind === 'gasser' ? '△ ENTER GASSER' : nearV?.kind === 'prostreet' ? '△ ENTER PRO STREET' : nearV?.kind === 'streetmachine' ? '△ ENTER STREET MACHINE' : nearV?.kind === 'hemicoupe' ? '△ ENTER HEMI COUPE' : nearV?.kind === 'bigblockcoupe' ? '△ ENTER BIG BLOCK COUPE' : nearV?.kind === 'ponycar' ? '△ ENTER PONY CAR' : nearV?.kind === 'mudtruck' ? '△ ENTER MUD TRUCK' : nearV?.kind === 'bajatruck' ? '△ ENTER BAJA TRUCK' : nearV?.kind === 'monstertruck' ? '△ ENTER MONSTER TRUCK' : nearV?.kind === 'rockcrawler' ? '△ ENTER ROCK CRAWLER' : nearV?.kind === 'offroadtruck' ? '△ ENTER OFF-ROAD TRUCK' : nearV?.kind === 'dunebuggy' ? '△ ENTER DUNE BUGGY' : nearV?.kind === 'sidebyside' ? '△ ENTER SIDE-BY-SIDE' : nearV?.kind === 'atv' ? '△ RIDE ATV' : nearV?.kind === 'bicycle' ? '△ RIDE BICYCLE' : nearV?.kind === 'touringbicycle' ? '△ RIDE TOURING BICYCLE' : nearV?.kind === 'moped' ? '△ RIDE MOPED' : nearV?.kind === 'scooter' ? '△ RIDE SCOOTER' : nearV?.kind === 'dirtbike' ? '△ RIDE DIRT BIKE' : nearV?.kind === 'sportbike' ? '△ RIDE SPORT BIKE' : nearV?.kind === 'chopper' ? '△ RIDE CHOPPER' : nearV?.kind === 'trike' ? '△ RIDE TRIKE' : nearV?.kind === 'cruisermotorcycle' ? '△ RIDE CRUISER' : nearV?.kind === 'classicrallycar' ? '△ = ENTER CLASSIC RALLY CAR' : nearV?.kind === 'prewarroadster' ? '△ = ENTER PRE-WAR ROADSTER' : nearV?.kind === 'classicmuscleroadster' ? '△ = ENTER CLASSIC MUSCLE ROADSTER' : nearV?.kind === 'vintageconvertible' ? '△ = ENTER VINTAGE CONVERTIBLE' : nearV?.kind === 'vintagecoupe' ? '△ = ENTER VINTAGE COUPE' : nearV?.kind === 'classicracecar' ? '△ = ENTER CLASSIC RACE CAR' : nearV?.kind === 'classicgt' ? '△ = ENTER CLASSIC GT' : nearV?.kind === 'classicroadster' ? '△ = ENTER CLASSIC ROADSTER' : nearV?.kind === 'turbocoupe' ? '△ = ENTER TURBO COUPE' : nearV?.kind === 'widebodycar' ? '△ = ENTER WIDEBODY CAR' : nearV?.kind === 'stancecar' ? '△ = ENTER STANCE CAR' : nearV?.kind === 'rallycar' ? '△ = ENTER RALLY CAR' : nearV?.kind === 'dragcar' ? '△ = ENTER DRAG CAR' : nearV?.kind === 'driftcar' ? '△ = ENTER DRIFT CAR' : nearV?.kind === 'streetracer' ? '△ = ENTER STREET RACER' : nearV?.kind === 'utecoupe' ? '△ = ENTER UTE COUPE' : nearV?.kind === 'twodoorsedan' ? '△ = ENTER 2-DOOR SEDAN' : nearV?.kind === 'shootingbrake' ? '△ = ENTER SHOOTING BRAKE' : nearV?.kind === 'grandtourer' ? '△ = ENTER GRAND TOURER' : nearV?.kind === 'liftbackcoupe' ? '△ = ENTER LIFTBACK COUPE' : nearV?.kind === 'ttopcoupe' ? '△ = ENTER T-TOP COUPE' : nearV?.kind === 'fastbackcoupe' ? '△ = ENTER FASTBACK COUPE' : nearV?.kind === 'hardtopcoupe' ? '△ = ENTER HARDTOP COUPE' : nearV?.kind === 'coronervan' ? '△ = ENTER CORONER VAN' : nearV?.kind === 'hazmattruck' ? '△ = ENTER HAZMAT TRUCK' : nearV?.kind === 'firechiefsuv' ? '△ = ENTER FIRE CHIEF SUV' : nearV?.kind === 'policemotorcycle' ? '△ = ENTER POLICE MOTORCYCLE' : nearV?.kind === 'swattruck' ? '△ = ENTER SWAT TRUCK' : nearV?.kind === 'telehandler' ? '△ = ENTER TELEHANDLER' : nearV?.kind === 'backhoe' ? '△ = ENTER BACKHOE' : nearV?.kind === 'steamroller' ? '△ = ENTER STEAMROLLER' : nearV?.kind === 'wheelloader' ? '△ = ENTER WHEEL LOADER' : nearV?.kind === 'excavator' ? '△ = ENTER EXCAVATOR' : nearV?.kind === 'bulldozer' ? '△ = ENTER BULLDOZER' : nearV?.kind === 'cranetruck' ? '△ = ENTER CRANE TRUCK' : nearV?.kind === 'cementmixer' ? '△ = ENTER CEMENT MIXER' : nearV?.kind === 'militarymotorcycle' ? '△ = ENTER MILITARY MOTORCYCLE' : nearV?.kind === 'missilelauncher' ? '△ = ENTER MISSILE LAUNCHER' : nearV?.kind === 'militaryambulance' ? '△ = ENTER MILITARY AMBULANCE' : nearV?.kind === 'tank' ? '△ = ENTER TANK' : nearV?.kind === 'apc' ? '△ = ENTER APC' : nearV?.kind === 'militaryjeep' ? '△ = ENTER MILITARY JEEP' : nearV?.kind === 'humvee' ? '△ = ENTER HUMVEE' : nearV?.kind === 'militarytruck' ? '△ = ENTER MILITARY TRUCK' : nearV?.kind === 'newsvan' ? '△ = ENTER NEWS VAN' : nearV?.kind === 'foodtruck' ? '△ = ENTER FOOD TRUCK' : nearV?.kind === 'citybus' ? '△ = ENTER CITY BUS' : nearV?.kind === 'schoolbus' ? '△ = ENTER SCHOOL BUS' : nearV?.kind === 'deliverytruck' ? '△ = ENTER DELIVERY TRUCK' : nearV?.kind === 'mailtruck' ? '△ = ENTER MAIL TRUCK' : nearV?.kind === 'hotrod' ? '△ = ENTER HOT ROD' : nearV?.kind === 'classiccar' ? '△ = ENTER CLASSIC CAR' : nearV?.kind === 'lowrider' ? '△ = ENTER LOWRIDER' : nearV?.kind === 'supercar' ? '△ = ENTER SUPERCAR' : nearV?.kind === 'sportscar' ? '△ = ENTER SPORTS CAR' : nearV?.kind === 'musclecar' ? '△ = ENTER MUSCLE CAR' : nearV?.kind === 'coupe' ? '△ = ENTER COUPE' : nearV?.kind === 'convertible' ? '△ = ENTER CONVERTIBLE' : nearV?.kind === 'wagon' ? '△ = ENTER WAGON' : nearV?.kind === 'hatchback' ? '△ = ENTER HATCHBACK' : nearV?.kind === 'electricsedan' ? '△ = ENTER ELECTRIC SEDAN' : nearV?.kind === 'sportsedan' ? '△ = ENTER SPORT SEDAN' : nearV?.kind === 'luxurysedan' ? '△ = ENTER LUXURY SEDAN' : nearV?.kind === 'fullsizesedan' ? '△ = ENTER FULL-SIZE SEDAN' : nearV?.kind === 'compactsedan' ? '△ = ENTER COMPACT SEDAN' : nearV?.kind === 'taxi' ? '△ = ENTER TAXI' : nearV?.kind === 'threerowsuv' ? '△ = ENTER 3-ROW SUV' : nearV?.kind === 'electricsuv' ? '△ = ENTER ELECTRIC SUV' : nearV?.kind === 'crossover' ? '△ = ENTER CROSSOVER' : nearV?.kind === 'policesuv' ? '△ = ENTER POLICE SUV' : nearV?.kind === 'offroadsuv' ? '△ = ENTER OFF-ROAD SUV' : nearV?.kind === 'luxurysuv' ? '△ = ENTER LUXURY SUV' : (nearV?.kind === 'compactsuv' || nearV?.kind === 'midsizesuv' || nearV?.kind === 'fullsizesuv') ? '△ = ENTER SUV' : nearV?.kind === 'forklift' ? '△ = ENTER FORKLIFT' : nearV?.kind === 'golfcart' ? '△ = ENTER GOLF CART' : nearV?.kind === 'limousine' ? '△ = ENTER LIMOUSINE' : nearV?.kind === 'hearse' ? '△ = ENTER HEARSE' : nearV?.kind === 'armoredtruck' ? '△ = ENTER ARMORED TRUCK' : nearV?.kind === 'buckettruck' ? '△ = ENTER BUCKET TRUCK' : nearV?.kind === 'streetsweeper' ? '△ = ENTER STREET SWEEPER' : nearV?.kind === 'garbagetruck' ? '△ = ENTER GARBAGE TRUCK' : nearV?.kind === 'rv' ? '△ = ENTER RV' : nearV?.kind === 'icecream' ? '△ = ENTER ICE CREAM TRUCK' : nearV?.kind === 'semi' ? '△ = ENTER SEMI' : nearV?.kind === 'boxtruck' ? '△ = ENTER BOX TRUCK' : nearV?.kind === 'dumptruck' ? '△ = ENTER DUMP TRUCK' : nearV?.kind === 'towtruck' ? '△ = ENTER TOW TRUCK' : nearV?.kind === 'flatbed' ? '△ = ENTER FLATBED' : (nearV?.kind === 'pickup' || nearV?.kind === 'pickuplong' || nearV?.kind === 'pickupdually') ? '△ = ENTER PICKUP' : '△ = ENTER CAR';
+          // v510 CONTROLS OFF THE GAME SCREEN (his order): the
+          // persistent driving controls list pill is gone -- it
+          // lives in the pause CONTROLS tab now. Only the minimal
+          // contextual prompt stays: △ OUT / △ ENTER / WRECKED.
+          if (car.driving) {
+            const airborne510 = (car.alt || 0) > (car.surfaceAlt || 0) + 0.6;
+            promptRef.current.textContent = '△ OUT';
+            promptRef.current.style.display = airborne510 ? 'none' : 'block';
+          }
           if (sirenRef.current) { const lv = wantedRef.current.level; sirenRef.current.style.display = lv > 0 ? 'flex' : 'none'; [...sirenRef.current.children].forEach((el: any, i: number) => { el.style.opacity = i < lv ? '1' : '0.18'; el.style.filter = i < lv ? (Math.floor(performance.now() / 280) % 2 ? 'drop-shadow(0 0 6px rgba(255,40,40,0.95))' : 'drop-shadow(0 0 6px rgba(40,90,255,0.95))') : 'grayscale(1)'; }); }
           if (vehNameRef.current) { const vn = vehNameRef.current; const vnAge = car.driving && car.vehNameAt ? performance.now() - car.vehNameAt : 99999; if (car.driving && vnAge < 10000) { const st = vehicleNameStyle(car.kind); const nm = vehicleName(car.kind); if (vn.textContent !== nm) vn.textContent = nm; vn.style.display = 'block'; vn.style.opacity = String(vnAge < 300 ? vnAge / 300 : vnAge > 8500 ? Math.max(0, 1 - (vnAge - 8500) / 1500) : 1); vn.style.fontFamily = st.fontFamily; vn.style.color = st.color; vn.style.letterSpacing = st.letterSpacing; vn.style.fontSize = st.fontSize; vn.style.fontStyle = st.fontStyle || 'normal'; vn.style.fontWeight = st.fontWeight || '400'; vn.style.textTransform = st.textTransform || 'uppercase'; } else vn.style.display = 'none'; } // v466 name shows 10s then fades, does not stay
         }
@@ -3669,6 +3898,7 @@ export const StreetBoard: React.FC = () => {
           return { d: bestD, nx, ny };
         };
         for (const label of labelsRef.current) {
+          if (/concourse|walkway|footway|pedestrian|plaza|promenade|boardwalk|esplanade|greenway|skyway|atrium/i.test(label.name)) continue; // v510 non-street names never painted (CITIWALK concourse)
           const osx = drawW / 2 + (label.x - drawCx) * pxPerM;
           const osy = drawH / 2 - (label.y - drawCy) * pxPerM;
           if (osx < -260 || osy < -260 || osx > drawW + 260 || osy > drawH + 260) continue;
@@ -4838,9 +5068,13 @@ export const StreetBoard: React.FC = () => {
           // until another cop spots him. Patrol cars also spawn
           // farther out so they don't pop in on screen.
           const searching507 = wantedRef.current.level > 0 && !wantedRef.current.seenNow; // v509 lost him = no new cars spawn around him at all, not after a 4s grace
-          const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (!searching507 && cops.length < Math.max(3, wantCars)) {
+          // v510 WANTED CUT WAY DOWN (his order: too many cops
+          // chasing, freezing the game on computer/hotspot):
+          // ONE responder car at every level, 3 cop cars total
+          // in the world, ambient patrol does not join the chase.
+          const wantCars = 3; if (!searching507 && cops.length < wantCars && nowC - ((draw as any)._copSpawnAt510 || 0) > 1000) { (draw as any)._copSpawnAt510 = nowC;
             for (const line of roadsRef.current) {
-              if (cops.length >= Math.max(3, wantCars)) break;
+              if (cops.length >= wantCars) break;
               for (let seg = 0; seg + 1 < line.length; seg += 3) {
                 const [ax, ay] = line[seg];
                 const d = Math.hypot(ax - heroC.x, ay - heroC.y);
@@ -4882,9 +5116,15 @@ export const StreetBoard: React.FC = () => {
               // everybody else goes to the last-seen point and
               // searches the red circle. Shared sight only moves
               // the hot circle / last-seen (the radio call).
-              for (const u of lawPeople) u._seesHero = sight(u, 58);
-              for (const u of cops) u._seesHero = !u.stolen && !u.onFire && !u.explodedAt && !u.officerOut && sight(u, 72);
-              for (const u of units) u._seesHero = sight(u, u.type === 'heli' ? 100 : 72);
+              // v510 sight cones at 5Hz, not every frame for every
+              // officer/military body (building raycast each) --
+              // that was freezing wanted on his computer
+              if (nowC - ((draw as any)._sightAt510 || 0) > 180) {
+                (draw as any)._sightAt510 = nowC;
+                for (const u of lawPeople) u._seesHero = sight(u, 58);
+                for (const u of cops) u._seesHero = !u.stolen && !u.onFire && !u.explodedAt && !u.officerOut && sight(u, 72);
+                for (const u of units) u._seesHero = sight(u, u.type === 'heli' ? 100 : 72);
+              }
               const seenBy = lawPeople.some((u: any) => u._seesHero) || cops.some((u: any) => u._seesHero) || units.some((u: any) => u._seesHero); w.seenNow = seenBy; // v507 spotted = alerted again, spawning may resume
               if (!w.hotMaxR) { w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.hotX = w.lastX; w.hotY = w.lastY; }
               if (seenBy) { w.lastSeenAt = nowC; w.lastX = heroC.x; w.lastY = heroC.y; w.hotX = heroC.x; w.hotY = heroC.y; w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.outSince = 0; }
@@ -4912,9 +5152,16 @@ export const StreetBoard: React.FC = () => {
               const heroBoat = carRef.current.driving && ['rowboat','fishingboat','speedboat','pontoon','yacht','sailboat','tugboat','cargoship'].includes(carRef.current.kind);
               const onWater = heroBoat || rawInWater(heroC.x, heroC.y);
               // foot composition by sirens
-              const roles: string[] = lv >= 5 ? ['military','military','military','military','swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 4 ? ['swat','swat','cop','cop','cop','cop','cop','cop'] : lv === 3 ? ['swat','swat','cop','cop','cop','cop'] : lv === 2 ? ['cop','cop','cop','cop'] : ['cop','cop'];
+              // v510 exact foot counts (incl. officer out of the
+              // one responder car): L1 2, L2 2, L3 3, L4 3, L5 4.
+              // Was 2/4/6/8/12 + up to 6 car officers on top.
+              const roles: string[] = lv >= 5 ? ['military','military','swat','cop'] : lv === 4 ? ['swat','cop','cop'] : lv === 3 ? ['swat','cop','cop'] : ['cop','cop'];
               const footNow = (peopleRef.current as any[]).filter((q) => q.act === 'copChase' && !q.chaseTarget && !q.dead);
-              if (!onWater && w.seenNow && footNow.length < roles.length && nowC - w.spawnAt > 900) { // v507 no new foot cops popping up while searching/countdown
+              if (footNow.length > roles.length) { // v510 level dropped: extra chasers stand down, no pile-up
+                const extras510 = [...footNow].sort((a, b) => Math.hypot(b.x - heroC.x, b.y - heroC.y) - Math.hypot(a.x - heroC.x, a.y - heroC.y)).slice(0, footNow.length - roles.length);
+                for (const q510 of extras510) { if (q510.copCar) { q510.act = 'copReturn'; q510.actUntil = nowC + 30000; } else { const ix510 = (peopleRef.current as any[]).indexOf(q510); if (ix510 >= 0) (peopleRef.current as any[]).splice(ix510, 1); } }
+              }
+              if (!onWater && w.seenNow && footNow.length < roles.length && nowC - w.spawnAt > 1600) { // v507 no new foot cops popping up while searching/countdown; v510 slower trickle
                 w.spawnAt = nowC;
                 const role = roles.find((r) => footNow.filter((q) => (q.wantedRole || 'cop') === r).length < roles.filter((x) => x === r).length) || 'cop';
                 let spot: number[] | null = null;
@@ -4926,11 +5173,14 @@ export const StreetBoard: React.FC = () => {
               }
               // vehicle units by sirens (+ water units even on water)
               const wantUnits: Array<{ type: string; img: string; label: string; len: number; stop: number; speed: number }> = [];
-              if (lv >= 3 && !onWater) wantUnits.push({ type: 'swat', img: 'swattruck-black', label: 'SWAT', len: 12.3, stop: 15, speed: 17 });
+              // v510 vehicle units: L3 SWAT truck, L4 SWAT+heli,
+              // L5 humvee+tank+heli (military truck cut), water
+              // max 2 police boats (+Coast Guard L4, Navy L5)
+              if (lv >= 3 && lv <= 4 && !onWater) wantUnits.push({ type: 'swat', img: 'swattruck-black', label: 'SWAT', len: 12.3, stop: 15, speed: 17 });
               if (lv >= 4) wantUnits.push({ type: 'heli', img: lv >= 5 ? 'policehelicopter-darkblue' : 'policehelicopter-blue', label: lv >= 5 ? 'MILITARY HELI' : 'POLICE HELI', len: 14.1, stop: 19, speed: 30 });
-              if (lv >= 5 && !onWater) { wantUnits.push({ type: 'military', img: 'humvee-olive', label: 'MILITARY', len: 8.6, stop: 14, speed: 18 }); wantUnits.push({ type: 'military2', img: 'militarytruck-olive', label: 'MILITARY', len: 13.6, stop: 17, speed: 15 }); wantUnits.push({ type: 'tank', img: 'tank-olive', label: 'TANK', len: 13.6, stop: 18, speed: 13 }); }
+              if (lv >= 5 && !onWater) { wantUnits.push({ type: 'military', img: 'humvee-olive', label: 'MILITARY', len: 8.6, stop: 14, speed: 18 }); wantUnits.push({ type: 'tank', img: 'tank-olive', label: 'TANK', len: 13.6, stop: 18, speed: 13 }); }
               if (onWater) {
-                for (let bi = 0; bi < Math.min(lv, 3); bi++) wantUnits.push({ type: 'boat' + bi, img: 'speedboat-blue', label: 'POLICE BOAT', len: 9.4, stop: 12, speed: 21 });
+                for (let bi = 0; bi < Math.min(lv, 2); bi++) wantUnits.push({ type: 'boat' + bi, img: 'speedboat-blue', label: 'POLICE BOAT', len: 9.4, stop: 12, speed: 21 });
                 if (lv >= 4) wantUnits.push({ type: 'coast', img: 'speedboat-white', label: 'COAST GUARD', len: 9.4, stop: 13, speed: 22 });
                 if (lv >= 5) wantUnits.push({ type: 'navy', img: 'tugboat-blue', label: 'NAVY', len: 11.7, stop: 16, speed: 17 });
               }
@@ -4951,7 +5201,7 @@ export const StreetBoard: React.FC = () => {
                 const txu = seen ? heroC.x : toLast > u.stop + 8 ? w.lastX : w.hotX + Math.cos(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45, tyu = seen ? heroC.y : toLast > u.stop + 8 ? w.lastY : w.hotY + Math.sin(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45; // unseen: last-seen point first, then search the hot circle
                 const dxu = txu - u.x, dyu = tyu - u.y; const du = Math.hypot(dxu, dyu) || 1;
                 u.angle = Math.atan2(dyu, dxu);
-                const uBlocked = u.type !== 'heli' && (performance.now() < (u._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => { if (o === u || o.type === 'heli' || (o.alt || 0) > 2.5) return false; const ox = o.x - u.x, oy = o.y - u.y; const od = Math.hypot(ox, oy); return od < u.len * 0.72 + 4.5 && (ox * dxu + oy * dyu) / (du * (od || 1)) > 0.35; }));
+                const uBlocked = u.type !== 'heli' && (performance.now() < (u._holdUntil || 0) || (() => { for (const o of [...(copCarsRef.current as any[]), ...(wantedUnitsRef.current as any[])]) { if (o === u || o.type === 'heli') continue; const ox = o.x - u.x, oy = o.y - u.y; if (Math.abs(ox) > 18 || Math.abs(oy) > 18) continue; const od = Math.hypot(ox, oy); if (od < u.len * 0.72 + 4.5 && (ox * dxu + oy * dyu) / (du * (od || 1)) > 0.35) return true; } return false; })()); // v510 queue check: law vehicles only, no 500-vehicle scan per unit per frame
                 if (du > u.stop && !uBlocked) { const step = Math.min(du - u.stop, u.speed * dtC); if (u.type === 'heli') { u.x += dxu / du * step; u.y += dyu / du * step; } else steerVehMove(u, txu, tyu, step, (u.type.startsWith('boat') || u.type === 'coast' || u.type === 'navy') ? (x: number, y: number) => !rawInWater(x, y) : undefined); } // v499 ground/water units steer around houses, boats stay in water
                 const img = images.get(u.img);
                 if (img && img.complete && img.naturalWidth > 0) {
@@ -4979,7 +5229,7 @@ export const StreetBoard: React.FC = () => {
             const crime = crimeRef.current;
             const crimeLive = crime && crime.until > nowC && (crime.violator === 'player' ? playerRef.current.deadUntil <= nowC : crime.violator && !crime.violator.dead && (peopleRef.current as any[]).includes(crime.violator) && !(crime.violator.gang && (crime.violator.violatedUntil || 0) <= nowC)); // v341 peaceful gang: no cop-car dispatch
             if (crime && !crimeLive && !c.officerOut) crimeRef.current = null;
-            const respN = crimeLive && crime.violator === 'player' && wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 1;
+            const respN = 1; // v510 ONE responder car at every wanted level (was up to 6)
             const isResponder = crimeLive && !c.stolen && !c.onFire && !c.explodedAt && cops.filter((c2) => !c2.stolen && !c2.onFire && !c2.explodedAt).sort((a, b) => Math.hypot(a.x - crime.x, a.y - crime.y) - Math.hypot(b.x - crime.x, b.y - crime.y)).slice(0, respN).includes(c);
             c.responding = !!isResponder || !!c.officerOut;
             if (c.officerOut) {
@@ -5046,11 +5296,16 @@ export const StreetBoard: React.FC = () => {
               // v497 queue: never drive into/onto another vehicle --
               // stop behind it (responders line up instead of piling
               // into the same spot at an intersection)
-              const blockedAhead = performance.now() < (c._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => {
-                if (o === c || o.type === 'heli' || (o.alt || 0) > 2.5) return false;
-                const ox = o.x - c.x, oy = o.y - c.y; const od = Math.hypot(ox, oy);
-                return od < (isLawVeh(o) ? 13.5 : 8.6) && (ox * dx + oy * dy) / (d * (od || 1)) > 0.35; // v509 brake/queue earlier behind another police vehicle
-              });
+              const blockedAhead = performance.now() < (c._holdUntil || 0) || (() => { // v510 no spread/scan of every parked car per cop per frame
+                for (const o of [...(copCarsRef.current as any[]), ...(wantedUnitsRef.current as any[]), carRef.current]) {
+                  if (o === c || o.type === 'heli' || (o.alt || 0) > 2.5) continue;
+                  const ox = o.x - c.x, oy = o.y - c.y;
+                  if (Math.abs(ox) > 16 || Math.abs(oy) > 16) continue;
+                  const od = Math.hypot(ox, oy);
+                  if (od < (isLawVeh(o) ? 13.5 : 8.6) && (ox * dx + oy * dy) / (d * (od || 1)) > 0.35) return true; // v509 brake/queue earlier behind another police vehicle
+                }
+                return false;
+              })();
               if (!blockedAhead) { const step = Math.min(d, (c.chasingStolen ? 19 : 13) * dtC);
               steerVehMove(c, c.tx, c.ty, step); } // v499 cop cars steer around houses, never through
             }
@@ -8345,7 +8600,7 @@ export const StreetBoard: React.FC = () => {
             for (const q of people) {
               // v485 police + military SHOOT at wanted level 2+
               // (not level 1), on sight, bullet dots + animation.
-              const lawShooter = wantedRef.current.level >= 2 && !q.chaseTarget && (q.act === 'copChase' || q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149));
+              const lawShooter = wantedRef.current.level >= 2 && !q.chaseTarget && (q.act === 'copChase' || q.wantedRole); // v510 only the few designated chasers shoot -- ambient patrol/military don't all join
               if (q.dead || (!q.gang && !lawShooter)) continue;
               const gun = lawShooter ? ((q.wantedRole === 'military' || q.wantedRole === 'swat' || (q.kind >= 134 && q.kind <= 149)) ? 2 : 1) : (q.gun || (q.kind % 2 === 0 ? 1 : 2)); q.gun = gun;
               let tx2: number | null = null, ty2 = 0, targetPerson: Person | null = null, targetHero = false;
@@ -11479,6 +11734,9 @@ export const StreetBoard: React.FC = () => {
             hctx.beginPath();
             gpsRef.current.route.forEach(([rx, ry]: [number, number], i: number) => { const hx3 = S / 2 + (rx - cx) * scale; const hy3 = S / 2 - (ry - cy) * scale; if (i === 0) hctx.moveTo(hx3, hy3); else hctx.lineTo(hx3, hy3); });
             hctx.strokeStyle = '#1e9bff'; hctx.lineWidth = 5; hctx.lineJoin = 'round'; hctx.lineCap = 'round'; hctx.stroke();
+            hctx.beginPath(); // v510 white dashes on the minimap GPS line too
+            gpsRef.current.route.forEach(([rx, ry]: [number, number], i: number) => { const hx3 = S / 2 + (rx - cx) * scale; const hy3 = S / 2 - (ry - cy) * scale; if (i === 0) hctx.moveTo(hx3, hy3); else hctx.lineTo(hx3, hy3); });
+            hctx.strokeStyle = 'rgba(255,255,255,0.95)'; hctx.lineWidth = 2; hctx.setLineDash([7, 6]); hctx.stroke(); hctx.setLineDash([]);
             const gx3 = S / 2 + (gpsRef.current.x - cx) * scale, gy3 = S / 2 - (gpsRef.current.y - cy) * scale;
             hctx.beginPath(); hctx.arc(Math.max(10, Math.min(S - 10, gx3)), Math.max(10, Math.min(S - 10, gy3)), 9, 0, Math.PI * 2);
             hctx.fillStyle = gpsRef.current.color; hctx.fill(); hctx.strokeStyle = '#ffffff'; hctx.lineWidth = 3; hctx.stroke();
@@ -11532,24 +11790,17 @@ export const StreetBoard: React.FC = () => {
         for (const r of pzT.rects) {
           if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) {
             if (r.close) pzT.open = false;
-            else if (r.tab !== undefined) { pzT.tab = r.tab; pzT.sel = 0; pzT.msg = ''; }
+            else if (r.tab !== undefined) { pzT.tab = r.tab; pzT.sel = 0; pzT.msg = ''; if (pzT.tab === 1) { pzT.mapPanX = 0; pzT.mapPanY = 0; } } // v510 MAP tab = centered on YOU
             else if (r.mapZoom) pzT.mapZoom = Math.max(0.35, Math.min(6, pzT.mapZoom * (r.mapZoom > 0 ? 1.45 : 1 / 1.45))); // v489 + / - zoom
             else if (r.mapCenter) { pzT.mapPanX = 0; pzT.mapPanY = 0; } // v489 back to YOU
             else if (r.legend) { // v492 press legend type: show its closest buildings, framed with YOU
-              if (r.legend === 'YOU' || pzT.mapFilter === r.legend) { pzT.mapFilter = ''; pzT.mapPanX = 0; pzT.mapPanY = 0; pzT.mapZoom = 1; pzT.msg = ''; }
+              if (r.legend === 'YOU' || pzT.mapFilter === r.legend) { pzT.mapFilter = ''; pzT.mapPanX = 0; pzT.mapPanY = 0; pzT.mapZoom = 1; pzT.msg = ''; gpsRef.current.active = false; gpsRef.current.route = []; } // v510 press again = GPS off
               else {
                 pzT.mapFilter = r.legend;
                 if (r.nearest) {
-                  const heroL = heroRef.current;
-                  // frame YOU + the closest few of that type (the
-                  // next ones only if they are not way farther)
-                  const inc = (r.nearestList || [r.nearest]).filter((e2: any, i2: number) => i2 === 0 || e2.d <= Math.max(700, r.nearest.d * 1.9));
-                  let minX = heroL.x, maxX = heroL.x, minY = heroL.y, maxY = heroL.y;
-                  for (const e2 of inc) { minX = Math.min(minX, e2.g.x); maxX = Math.max(maxX, e2.g.x); minY = Math.min(minY, e2.g.y); maxY = Math.max(maxY, e2.g.y); }
-                  pzT.mapPanX = (minX + maxX) / 2 - heroL.x; pzT.mapPanY = (minY + maxY) / 2 - heroL.y;
-                  const needRange = Math.max((maxX - minX) * 1.45, (maxY - minY) * 1.2) + 320;
-                  pzT.mapZoom = Math.max(0.35, Math.min(3, 1700 / needRange));
-                  pzT.msg = r.legend + ' · CLOSEST ' + (r.nearest.d >= 1000 ? (r.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r.nearest.d) + 'm') + ' · TAP ITS ICON = GPS';
+                  frameLegend510(pzT, r.nearest, r.nearestList || [r.nearest]); // v510 YOU stays visible, no blank framing
+                  setGps(r.legend, r.glyph || '▲', r.color || '#1f8ac9', r.nearest.g.x, r.nearest.g.y); // v510 pressing the icon shows the GPS line on this map
+                  pzT.msg = 'GPS → ' + r.legend + ' · ' + (r.nearest.d >= 1000 ? (r.nearest.d / 1000).toFixed(1) + 'km' : Math.round(r.nearest.d) + 'm') + ' · TAP ICON = GO';
                 } else { pzT.mapPanX = 0; pzT.mapPanY = 0; pzT.msg = 'NO ' + r.legend + ' LOADED NEARBY'; }
               }
             }
@@ -11817,14 +12068,14 @@ export const StreetBoard: React.FC = () => {
       <div ref={clockRef} className="shop-hide fixed right-3 top-[150px] bg-black/70 text-white font-bold px-3 py-1 rounded-full border-2 border-white/40 pointer-events-none" aria-label="Time of day clock">☀ 10:00</div>
       <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="shop-hide fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ BACK TO PLAYER</button>
       <button
-        onClick={() => { const pz = pauseRef.current; pz.open = !pz.open; if (pz.open) { pz.snap = null; pz.msg = ''; weaponRef.current.wheelOpen = false; } }}
+        onClick={() => { const pz = pauseRef.current; pz.open = !pz.open; if (pz.open) { pz.snap = null; pz.msg = ''; pz.mapPanX = 0; pz.mapPanY = 0; pz.mapZoom = 1; weaponRef.current.wheelOpen = false; } }}
         className="shop-hide fixed left-1/2 -translate-x-1/2 top-2 bg-black/70 text-white font-bold px-4 py-2 rounded-full border-2 border-amber-300/70"
         aria-label="Pause menu: inventory, map, achievement, online, friends"
       >⏸ PAUSE</button>
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.509
+        OpenStreetMap · BUILD v2026.12.26.510
       </div>
     </div>
   );
