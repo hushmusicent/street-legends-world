@@ -121,6 +121,7 @@ export const StreetBoard: React.FC = () => {
   })());
   const roadsRef = useRef<number[][][]>([]);
   const labelsRef = useRef<StreetLabel[]>([]);
+  const placedLabelsRef = useRef<Array<{ x: number; y: number; angle: number; text: string }>>([]); // v509 street-name placements from the bake, repainted live over the lane lines
   const roundaboutsRef = useRef<Array<{x:number;y:number}>>([]);
   const buildingsRef = useRef<Building[]>([]);
   // v270: every house sprite as actually drawn (footprint houses,
@@ -699,6 +700,21 @@ export const StreetBoard: React.FC = () => {
         : k === 'policesedan' || k === 'policesuv' ? 175 : k.includes('boat') ? 170 : 140;
       if (!v.health || v.health <= 20) v.health = v.maxHealth; }
     return v.maxHealth; };
+  // v509 POLICE DON'T KILL/CRASH EACH OTHER (his order): law =
+  // officer / SWAT / military people and their vehicles. Friendly
+  // fire off between law; player-caused damage still counts (the
+  // player's own vehicle is never "law" while he drives it).
+  const isLawPerson = (q: any) => !!q && !q.gang && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149));
+  const isLawVeh = (v: any) => !!v && !(v === carRef.current && v.driving) && (((copCarsRef.current as any[]).includes(v) && !v.stolen) || (wantedUnitsRef.current as any[]).includes(v) || /^(police|swat|military)/.test(v.kind || '') || v.kind === 'humvee' || v.kind === 'apc');
+  // v509 STOP SIGNS (his order): an intersection is either
+  // stop-controlled or signalized, never both piled up. T junctions
+  // (3 arms) get stop signs; 4+ arm junctions split by a stable
+  // hash of the corner so the same corner is the same every visit.
+  const isStopJunction = (x: number, y: number, arms: number) => {
+    if (arms <= 3) return true;
+    const hh = Math.sin(Math.round(x / 2) * 12.9898 + Math.round(y / 2) * 78.233) * 43758.5453;
+    return (hh - Math.floor(hh)) < 0.5;
+  };
   const applyCrashDamage = (v: any, dmg: number) => { if (!v || v.explodedAt || v.onFire || dmg <= 0) return;
     // v506 at least 10 crash hits before fire (his order): one hit
     // can never take more than a tenth of full health, however hard
@@ -764,7 +780,7 @@ export const StreetBoard: React.FC = () => {
             b.x += nx * overlap * sB; b.y += ny * overlap * sB;
             // crash damage once per impact, by closing speed + strength
             const closing = -((b._vx - a._vx) * nx + (b._vy - a._vy) * ny);
-            if (pass === 0 && closing > 3.5 && nowR - (a._crashAt || 0) > 450 && nowR - (b._crashAt || 0) > 450) {
+            if (pass === 0 && closing > 3.5 && !(isLawVeh(a) && isLawVeh(b)) && nowR - (a._crashAt || 0) > 450 && nowR - (b._crashAt || 0) > 450) { // v509 police never crash-damage each other; separation above still keeps bodies apart
               a._crashAt = nowR; b._crashAt = nowR;
               const base = crashBase(closing);
               applyCrashDamage(a, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(b) / vehMaxHealth(a)))));
@@ -947,18 +963,50 @@ export const StreetBoard: React.FC = () => {
       let fetching = false;
       let loadPending507 = false; // v507 origin moved again mid-fetch: fetch again right after
       let loadTimer: ReturnType<typeof setTimeout> | null = null;
-      const loadRoads = () => {
+      let lastFetchCenter509: { lat: number; lng: number } | null = null;
+      const loadRoads = (center509?: { lat: number; lng: number }) => {
         if (fetching) { loadPending507 = true; return; }
         fetching = true;
         let gotRoads = false;
-        const fetchOrigin507 = { ...originRef.current }; // v507 tiles are for THIS origin only
+        const fetchOrigin507 = center509 ? { ...center509 } : { ...originRef.current }; // tiles decoded against THIS center; translated to the live origin on swap (v509)
+        lastFetchCenter509 = { ...fetchOrigin507 };
         if (loadRef.current && roadsRef.current.length === 0) {
           loadRef.current.style.display = 'block';
           loadRef.current.textContent = 'LOADING WORLD...';
         }
-        fetchWorldRoads(originRef.current)
-          .then(({ roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain, tilesOk }) => { if (Math.abs(originRef.current.lat - fetchOrigin507.lat) > 1e-9 || Math.abs(originRef.current.lng - fetchOrigin507.lng) > 1e-9) { loadPending507 = true; return; } // v507 stale tiles from the old origin: swapping them in put the streets ~900m away (gone under the plane) -- keep the shifted world, refetch for the new origin
-          gotRoads = roads.length > 0 && (tilesOk ?? 9) >= 9;
+        fetchWorldRoads(fetchOrigin507)
+          .then((resRaw509: Awaited<ReturnType<typeof fetchWorldRoads>>) => {
+          // v509 FLYING BLANK / THROWN BACK DOWNTOWN (his order):
+          // at plane speed the origin shifts every ~900m, faster
+          // than a tile fetch+process on his phone, so EVERY fetch
+          // landed "stale" and was thrown away (v507 discard) --
+          // the world stayed the shifted downtown tiles, streets
+          // ran out under the plane = blank map, and the next
+          // landed swap snapped the view back to old streets.
+          // Fix: never discard. Translate the fetched world from
+          // its fetch center into the CURRENT origin coordinates
+          // (same math as the tile cache) and swap it in, then
+          // refetch once for full coverage around the new origin.
+          const dx509 = (fetchOrigin507.lng - originRef.current.lng) * 111320 * Math.cos((originRef.current.lat * Math.PI) / 180);
+          const dy509 = (fetchOrigin507.lat - originRef.current.lat) * 110540;
+          if (Math.hypot(dx509, dy509) > 250) loadPending507 = true; // coverage center moved on: one more fetch catches up
+          const shiftAny509 = (v: any): any => {
+            if (Array.isArray(v)) {
+              if (v.length === 2 && typeof v[0] === 'number' && typeof v[1] === 'number') return [v[0] + dx509, v[1] + dy509];
+              return v.map(shiftAny509);
+            }
+            if (v && typeof v === 'object') {
+              const o: any = { ...v };
+              if (typeof o.x === 'number') o.x += dx509;
+              if (typeof o.y === 'number') o.y += dy509;
+              if (o.polygon) o.polygon = shiftAny509(o.polygon);
+              return o;
+            }
+            return v;
+          };
+          const res509 = ((Math.abs(dx509) > 0.01 || Math.abs(dy509) > 0.01) ? shiftAny509(resRaw509) : resRaw509) as typeof resRaw509;
+          const { roads, labels, roundabouts, buildings, gasStations, whackDonalds, burgerQueens, tacoHells, dizzys, pizzaFaces, cfks, diners, gasEats, policeStations, prisons, hospitals, fireStations, groceries, pharmacies, carLots, malls, motels, hotels, bars, clubs, airports, schools, colleges, stadiums, soccers, arenas, hockeys, ballparks, funParks, libraries, dollarStores, banks, casinos, railroads, subways, trailerParks, busStations, busStops, marinas, militaryBases, churches, theaters, zoos, autoShops, postOffices, courthouses, farms, warehouses, lighthouses, subwayLines, railways, terrain, tilesOk } = res509;
+          gotRoads = roads.length > 0 && (tilesOk ?? 9) >= 7; // v509 one missing edge tile must not block the whole swap forever (blank map); v493 partial guard still keeps the old world below 7
           // v493: a failed/partial tile reload must never blank the
           // loaded world -- keep drawing what is already there and
           // let the retry below fetch again.
@@ -1609,7 +1657,7 @@ export const StreetBoard: React.FC = () => {
             pz.l1Was = l1Btn; pz.r1Was = r1Btn;
             if (pz.tab === 1) {
               const lgCols506 = (w - 36) > 330 ? 3 : 2;
-              const lgCount506 = 20; // YOU + 19 types
+              const lgCount506 = 21; // YOU + 20 types (v509 GAS STATION added)
               // hold-to-repeat so a slow frame never eats a d-pad tap
               const navRep506 = (held: boolean, was: boolean) => held && (!was || performance.now() - ((pz as any).navAt || 0) > 260) ? ((pz as any).navAt = performance.now(), true) : false;
               if (navRep506(left, pz.leftWas)) pz.legendSel = (pz.legendSel + lgCount506 - 1) % lgCount506;
@@ -1620,6 +1668,12 @@ export const StreetBoard: React.FC = () => {
               if (r2Btn && !(pz as any).r2Was) pz.mapZoom = Math.min(6, pz.mapZoom * 1.35);
               if (l2Btn && !(pz as any).l2Was) pz.mapZoom = Math.max(0.35, pz.mapZoom / 1.35);
               (pz as any).r2Was = r2Btn; (pz as any).l2Was = l2Btn;
+              // v509 RIGHT STICK ZOOMS THE MAP (his order): push up
+              // = zoom in, pull down = zoom out, smooth by how far
+              // he pushes. Left stick/d-pad still move the legend
+              // cursor, Triangle selects, Square = GPS.
+              const rsy = inputRef.current.ry;
+              if (Math.abs(rsy) > 0.22) pz.mapZoom = Math.max(0.35, Math.min(6, pz.mapZoom * Math.exp(-rsy * Math.min(0.1, dt || 0.016) * 2.4)));
             } else {
               if (left && !pz.leftWas) { pz.tab = (pz.tab + 4) % 5; pz.sel = 0; pz.msg = ''; }
               if (right && !pz.rightWas) { pz.tab = (pz.tab + 1) % 5; pz.sel = 0; pz.msg = ''; }
@@ -1797,11 +1851,14 @@ export const StreetBoard: React.FC = () => {
               // v489 MAP: bigger, zoom in/out (+/- buttons, pinch,
               // wheel, up/down), drag to pan, ◎ recenters on YOU.
               // Markers for every placed location type + a legend
-              // that matches exactly what is drawn. No gas icon
-              // (removed v486, stays removed). No real-world names.
+              // that matches exactly what is drawn. v509 GAS
+              // STATION is on the legend/map only (his order); the
+              // red world/minimap gas icon stays removed (v486).
+              // No real-world names.
               const hero = heroRef.current;
               const mapPlaces: Array<{ list: any[]; color: string; glyph: string; ink: string; label: string }> = [
                 { list: groceryRef.current, color: '#1d9e4b', glyph: '🛒', ink: '#ffffff', label: 'STORE' },
+                { list: gasRef.current, color: '#e07b00', glyph: '⛽', ink: '#ffffff', label: 'GAS STATION' }, // v509 legend/map only, orange pump, no red world icon
                 { list: hospitalRef.current, color: '#ffffff', glyph: '✚', ink: '#d61f1f', label: 'HOSPITAL' },
                 { list: policeRef.current, color: '#2456d6', glyph: '★', ink: '#ffffff', label: 'POLICE' },
                 { list: fireRef.current, color: '#e63b1f', glyph: '🔥', ink: '#ffffff', label: 'FIRE' },
@@ -2019,7 +2076,7 @@ export const StreetBoard: React.FC = () => {
             if (pz.msg) { ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 15px sans-serif'; ctx.fillText(pz.msg, px + pw / 2, py + ph - 52); }
             ctx.fillStyle = 'rgba(255,255,255,0.65)'; ctx.font = 'bold 13px sans-serif';
             ctx.font = 'bold 11px sans-serif'; ctx.fillText('GTA5: X jump/handbrake · □ reload · ○ look back · △ enter', px + pw / 2, py + ph - 64); ctx.fillText('R2 shoot/gas · L2 aim/brake · L1 wheel / shoot in car · L3 run · R3 zoom', px + pw / 2, py + ph - 46); ctx.font = 'bold 13px sans-serif';
-            ctx.fillText(pz.tab === 1 ? 'dpad legend · △ select · □ GPS · R2/L2 zoom · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
+            ctx.fillText(pz.tab === 1 ? 'dpad legend · △ select · □ GPS · R-stick zoom · ○ resume' : '← → tab   ·   ↑ ↓ pick   ·   △ select   ·   ○ resume', px + pw / 2, py + ph - 24);
             raf = requestAnimationFrame(draw);
             return;
           }
@@ -2610,7 +2667,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.508', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.509', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -3204,6 +3261,16 @@ export const StreetBoard: React.FC = () => {
             if (hero.alt <= support + 0.02) { hero.alt = support; hero.vs = 0; }
           } else { hero.alt = support; hero.vs = 0; }
         }
+        // v509 PREFETCH AHEAD: once he is 420m from the origin
+        // (flying out of downtown), fetch tiles centered where he
+        // IS, before the 900m origin shift -- the new streets are
+        // already in when he gets there, no blank gap. Throttled
+        // to one fetch center per 500m of travel.
+        if (Math.hypot(hero.x, hero.y) > 420 && !fetching) {
+          const o509 = originRef.current;
+          const c509 = { lat: o509.lat + hero.y / 110540, lng: o509.lng + hero.x / (111320 * Math.cos((o509.lat * Math.PI) / 180)) };
+          if (!lastFetchCenter509 || Math.hypot((c509.lng - lastFetchCenter509.lng) * 111320 * Math.cos((o509.lat * Math.PI) / 180), (c509.lat - lastFetchCenter509.lat) * 110540) > 500) loadRoads(c509);
+        }
         if (Math.hypot(hero.x, hero.y) > 900) {
           const o = originRef.current;
           originRef.current = {
@@ -3224,6 +3291,12 @@ export const StreetBoard: React.FC = () => {
           for (const b of weaponRef.current.bullets) { b.x -= shiftX; b.y -= shiftY; } for (const sh of weaponRef.current.shots) { sh.x -= shiftX; sh.y -= shiftY; } for (const fl of weaponRef.current.flames) { fl.x -= shiftX; fl.y -= shiftY; fl.ox -= shiftX; fl.oy -= shiftY; } for (const sm of weaponRef.current.smokes) { sm.x -= shiftX; sm.y -= shiftY; } for (const rk of weaponRef.current.rockets) { rk.x -= shiftX; rk.y -= shiftY; } for (const bl of weaponRef.current.blasts) { bl.x -= shiftX; bl.y -= shiftY; } for (const gr of weaponRef.current.grenades) { gr.x -= shiftX; gr.y -= shiftY; } for (const dr of weaponRef.current.drops) { dr.x -= shiftX; dr.y -= shiftY; } for (const bl2 of weaponRef.current.blood) { bl2.x -= shiftX; bl2.y -= shiftY; } for (const bt of weaponRef.current.bloodTrail) { bt.x -= shiftX; bt.y -= shiftY; } weaponRef.current.tankTargetX -= shiftX; weaponRef.current.tankTargetY -= shiftY; for (const ms of weaponRef.current.missiles) { ms.sx -= shiftX; ms.sy -= shiftY; ms.tx -= shiftX; ms.ty -= shiftY; }
           if (fireTruckRef.current) { const f = fireTruckRef.current; f.x -= shiftX; f.y -= shiftY; f.homeX -= shiftX; f.homeY -= shiftY; }
           { const gps = gpsRef.current; if (gps.active) { gps.x -= shiftX; gps.y -= shiftY; gps.fromX -= shiftX; gps.fromY -= shiftY; gps.route = gps.route.map(([rx, ry]: [number, number]) => [rx - shiftX, ry - shiftY]); } } // v492 GPS shifts with the world
+          // v509 wanted/crime/units shift too -- unshifted, the hot
+          // circle and SWAT/heli/tank units stayed 900m back in the
+          // old origin and responders dragged the chase downtown
+          { const w509 = wantedRef.current; w509.lastX -= shiftX; w509.lastY -= shiftY; w509.hotX -= shiftX; w509.hotY -= shiftY; }
+          if (crimeRef.current) { crimeRef.current.x -= shiftX; crimeRef.current.y -= shiftY; }
+          for (const u of wantedUnitsRef.current as any[]) { u.x -= shiftX; u.y -= shiftY; }
           viewRef.current.cx = 0; viewRef.current.cy = 0;
           // v493 SEAMLESS ORIGIN SHIFT: the old code cleared every
           // road/building/place here and waited for the reload, so
@@ -3239,6 +3312,7 @@ export const StreetBoard: React.FC = () => {
             railwaysRef.current = railwaysRef.current.map(shLine);
             subwayLinesRef.current = subwayLinesRef.current.map(shLine);
             labelsRef.current = labelsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
+            placedLabelsRef.current = placedLabelsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY })); // v509 live street names shift too
             roundaboutsRef.current = roundaboutsRef.current.map((g) => ({ ...g, x: g.x - shiftX, y: g.y - shiftY }));
             buildingsRef.current = buildingsRef.current.map((b) => ({ ...b, polygon: shLine(b.polygon) }));
             terrainRef.current = terrainRef.current.map((t) => ({ ...t, polygon: shLine(t.polygon) }));
@@ -3567,6 +3641,7 @@ export const StreetBoard: React.FC = () => {
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         const drawnLabels: Array<{ x: number; y: number; name: string }> = [];
+        const placedLabels509: Array<{ x: number; y: number; angle: number; text: string }> = [];
         // road segments near the screen, for label centerline checks
         const labelSegs: Array<[number, number, number, number]> = [];
         {
@@ -3628,21 +3703,21 @@ export const StreetBoard: React.FC = () => {
               }
             }
             if (onHouse) continue;
-            placed = { sx, sy };
+            placed = { sx, sy, wx: candX, wy: candY } as any;
             break;
           }
           if (!placed) continue;
           drawnLabels.push({ x: placed.sx, y: placed.sy, name: label.name });
-          ctx.save();
-          ctx.translate(placed.sx, placed.sy);
-          ctx.rotate(angle);
-          ctx.lineWidth = 2.5;
-          ctx.strokeStyle = 'rgba(20,24,20,0.45)';
-          ctx.strokeText(text, 0, 0);
-          ctx.fillStyle = 'rgba(255,255,255,0.94)';
-          ctx.fillText(text, 0, 0);
-          ctx.restore();
+          // v509 STREET NAME OVER THE LINES (his order, Madison
+          // Ave screenshot): placement still happens here (snapped
+          // to the centerline, clear of houses), but the letters
+          // are NOT painted into the bake -- the live lane lines
+          // (v501) and crosswalks painted over them and cut the
+          // name up. The live pass after the crosswalks paints
+          // the name over the lines, still under cars/people.
+          placedLabels509.push({ x: (placed as any).wx, y: (placed as any).wy, angle, text });
         }
+        placedLabelsRef.current = placedLabels509;
         // ONE building per Open Map footprint, redesigned to look like the
         // real building (Google Earth reference look): real shape, real
         // height, facade windows, parapet roof, AC units. No layers.
@@ -4344,11 +4419,12 @@ export const StreetBoard: React.FC = () => {
         // batch while walking = the lag spikes). Camera-edge moves
         // reuse the old bake shifted, redrawing only the exposed
         // strip instead of the whole picture.
-        const dataStale = !!bake && (bake.imgs !== imgsReady ||
+        const roadsSwapped509 = !!bake && (bake as any).roadsId !== roadsRef.current;
+        const dataStale = !!bake && (bake.imgs !== imgsReady || roadsSwapped509 ||
           bake.roads !== roadsRef.current.length || bake.terrain !== terrainRef.current.length ||
           bake.buildings !== buildingsRef.current.length || bake.funParks !== funParkRef.current.length ||
           bake.trailers !== trailerRef.current.length || bake.labels !== labelsRef.current.length);
-        const softStale = dataStale && performance.now() - (bake?.at || 0) > 12000; // v339: full re-bake at most every 12s; edge moves shift-reuse meanwhile
+        const softStale = dataStale && performance.now() - (bake?.at || 0) > (roadsSwapped509 ? 1200 : 12000); // v339 batching; v509 a tile swap (flying into new streets) re-bakes in ~1s, not 12s of stale downtown in the middle
         const edgeOut = !!bake && (Math.abs(cx - bake.cx) * pxPerM >= BAKE_M - 60 || Math.abs(cy - bake.cy) * pxPerM >= BAKE_M - 60);
         const hardInvalid = !bake || bake.pxPerM !== pxPerM || (bake as any).scale !== renderScale;
         if (hardInvalid || softStale || edgeOut) {
@@ -4379,7 +4455,7 @@ export const StreetBoard: React.FC = () => {
               drawStatic();
             }
             ctx = mainCtx; drawCx = cx; drawCy = cy; drawW = w; drawH = h;
-            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length, at: canShift ? (bake?.at || performance.now()) : performance.now(), scale: renderScale } as any;
+            bakeRef.current = { canvas: bc, cx, cy, pxPerM, roadsId: roadsRef.current, roads: roadsRef.current.length, terrain: terrainRef.current.length, buildings: buildingsRef.current.length, imgs: imgsReady, funParks: funParkRef.current.length, trailers: trailerRef.current.length, labels: labelsRef.current.length, at: canShift ? (bake?.at || performance.now()) : performance.now(), scale: renderScale } as any;
           }
         }
         if (bakeRef.current) {
@@ -4539,8 +4615,31 @@ export const StreetBoard: React.FC = () => {
               const barW = Math.max(1.1 * pxPerM, 2.5);
               const barGap = Math.max(2 * pxPerM, 5);
               for (let sIdx = -1.5; sIdx <= 1.5; sIdx++) ctx.fillRect(sIdx * barGap - barW / 2, -roadW / 2, barW, roadW);
+              if (isStopJunction(jn.x, jn.y, jn.arms.length)) { // v509 white stop line across the approach (right) lane, just before the crosswalk
+                ctx.fillStyle = 'rgba(245,245,245,0.95)';
+                ctx.fillRect(Math.max(2.6 * pxPerM, 6), 0, Math.max(0.9 * pxPerM, 2.2), roadW / 2);
+              }
               ctx.restore();
             }
+          }
+        }
+        // v509 STREET NAMES OVER THE LINES (his order): painted
+        // live here -- over the lane lines and crosswalks drawn
+        // above, under the lamps/vehicles/people drawn after --
+        // so no yellow line or dash cuts through the letters.
+        if (!undergroundRef.current && placedLabelsRef.current.length) {
+          const lf509 = Math.max(11, tilePx * 0.11);
+          ctx.font = `bold ${lf509}px sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          for (const lb of placedLabelsRef.current) {
+            const [lsx, lsy] = toScreen(lb.x, lb.y);
+            if (lsx < -280 || lsy < -120 || lsx > w + 280 || lsy > h + 120) continue;
+            ctx.save(); ctx.translate(lsx, lsy); ctx.rotate(lb.angle);
+            ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(20,24,20,0.55)';
+            ctx.strokeText(lb.text, 0, 0);
+            ctx.fillStyle = 'rgba(255,255,255,0.96)';
+            ctx.fillText(lb.text, 0, 0);
+            ctx.restore();
           }
         }
         // v309 STREET LIGHTS: real lamp posts along the streets.
@@ -4738,7 +4837,7 @@ export const StreetBoard: React.FC = () => {
           // him -- the ones already here patrol/search the circle
           // until another cop spots him. Patrol cars also spawn
           // farther out so they don't pop in on screen.
-          const searching507 = wantedRef.current.level > 0 && !wantedRef.current.seenNow && nowC - wantedRef.current.lastSeenAt > 4000;
+          const searching507 = wantedRef.current.level > 0 && !wantedRef.current.seenNow; // v509 lost him = no new cars spawn around him at all, not after a 4s grace
           const wantCars = wantedRef.current.level > 0 ? [0,2,4,4,5,6][wantedRef.current.level] : 3; if (!searching507 && cops.length < Math.max(3, wantCars)) {
             for (const line of roadsRef.current) {
               if (cops.length >= Math.max(3, wantCars)) break;
@@ -4776,7 +4875,17 @@ export const StreetBoard: React.FC = () => {
                 return true;
               };
               const lawPeople = (peopleRef.current as any[]).filter((q) => !q.dead && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149)));
-              const seenBy = lawPeople.some((u: any) => sight(u, 58)) || cops.some((u: any) => sight(u, 72)) || units.some((u: any) => sight(u, u.type === 'heli' ? 100 : 72)); w.seenNow = seenBy; // v507 spotted = alerted again, spawning may resume
+              // v509 PER-COP SIGHT (his order: "they not supposed to
+              // come straight to me unless they see me"): each cop /
+              // car / unit records whether IT sees him in its own
+              // viewpoint cone. Only that one chases his live spot;
+              // everybody else goes to the last-seen point and
+              // searches the red circle. Shared sight only moves
+              // the hot circle / last-seen (the radio call).
+              for (const u of lawPeople) u._seesHero = sight(u, 58);
+              for (const u of cops) u._seesHero = !u.stolen && !u.onFire && !u.explodedAt && !u.officerOut && sight(u, 72);
+              for (const u of units) u._seesHero = sight(u, u.type === 'heli' ? 100 : 72);
+              const seenBy = lawPeople.some((u: any) => u._seesHero) || cops.some((u: any) => u._seesHero) || units.some((u: any) => u._seesHero); w.seenNow = seenBy; // v507 spotted = alerted again, spawning may resume
               if (!w.hotMaxR) { w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.hotX = w.lastX; w.hotY = w.lastY; }
               if (seenBy) { w.lastSeenAt = nowC; w.lastX = heroC.x; w.lastY = heroC.y; w.hotX = heroC.x; w.hotY = heroC.y; w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR; w.outSince = 0; }
               else if (Math.hypot(heroC.x - w.hotX, heroC.y - w.hotY) <= w.hotR) { w.outSince = 0; } // still in the hot zone: they keep searching it
@@ -4837,8 +4946,9 @@ export const StreetBoard: React.FC = () => {
                   u = { ...spec, x: spot[0], y: spot[1], angle: Math.atan2(heroC.y - spot[1], heroC.x - spot[0]) };
                   units.push(u);
                 }
-                const seen = nowC - w.lastSeenAt < 4000;
-                const txu = seen ? heroC.x : w.hotX + Math.cos(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45, tyu = seen ? heroC.y : w.hotY + Math.sin(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45; // search the hot circle
+                const seen = !!u._seesHero; // v509 only straight to him if THIS unit sees him
+                const toLast = Math.hypot(w.lastX - u.x, w.lastY - u.y);
+                const txu = seen ? heroC.x : toLast > u.stop + 8 ? w.lastX : w.hotX + Math.cos(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45, tyu = seen ? heroC.y : toLast > u.stop + 8 ? w.lastY : w.hotY + Math.sin(nowC / 9000 + u.type.length * 2.1) * w.hotR * 0.45; // unseen: last-seen point first, then search the hot circle
                 const dxu = txu - u.x, dyu = tyu - u.y; const du = Math.hypot(dxu, dyu) || 1;
                 u.angle = Math.atan2(dyu, dxu);
                 const uBlocked = u.type !== 'heli' && (performance.now() < (u._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => { if (o === u || o.type === 'heli' || (o.alt || 0) > 2.5) return false; const ox = o.x - u.x, oy = o.y - u.y; const od = Math.hypot(ox, oy); return od < u.len * 0.72 + 4.5 && (ox * dxu + oy * dyu) / (du * (od || 1)) > 0.35; }));
@@ -4876,9 +4986,16 @@ export const StreetBoard: React.FC = () => {
               // parked while officer is on foot; if he is gone/dead, resume
               if (c.officerOut.dead || !(peopleRef.current as any[]).includes(c.officerOut)) { c.officerOut = undefined; c.responding = false; }
             } else if (isResponder) {
-              const wSeen = wantedRef.current.level === 0 || nowC - wantedRef.current.lastSeenAt < 4000;
-              let vx = crime.violator === 'player' ? (wSeen ? heroC.x : wantedRef.current.lastX) : crime.violator.x;
-              let vy = crime.violator === 'player' ? (wSeen ? heroC.y : wantedRef.current.lastY) : crime.violator.y;
+              // v509 straight to him ONLY if this car sees him in
+              // its cone; otherwise the last-seen point. Each
+              // responder takes its own slot around the target so
+              // they queue around it instead of piling into
+              // each other (his order: no crashing each other).
+              const respList = cops.filter((c2) => !c2.stolen && !c2.onFire && !c2.explodedAt).sort((a, b) => Math.hypot(a.x - crime.x, a.y - crime.y) - Math.hypot(b.x - crime.x, b.y - crime.y)).slice(0, respN);
+              const slot = Math.max(0, respList.indexOf(c));
+              const slotA = slot * 2.4 + 0.7, slotR = slot === 0 ? 0 : 9 + slot * 2.5;
+              let vx = (crime.violator === 'player' ? (c._seesHero ? heroC.x : wantedRef.current.lastX) : crime.violator.x) + Math.cos(slotA) * slotR;
+              let vy = (crime.violator === 'player' ? (c._seesHero ? heroC.y : wantedRef.current.lastY) : crime.violator.y) + Math.sin(slotA) * slotR;
               // v507 UNSTICK: a responder that hasn't moved in 4s
               // (wedged on a house/car -- his screenshot) backs off
               // to a side detour point, then comes at the target
@@ -4888,7 +5005,7 @@ export const StreetBoard: React.FC = () => {
                 if (!c._progAt || Math.hypot(c.x - (c._progX ?? c.x), c.y - (c._progY ?? c.y)) > 2.5) { c._progAt = nowC; c._progX = c.x; c._progY = c.y; }
                 else if (nowC - c._progAt > 4000) { const da2 = Math.atan2(vy - c.y, vx - c.x) + (c.x + c.y > vx + vy ? 2.2 : -2.2); c.detourX = c.x + Math.cos(da2) * 26; c.detourY = c.y + Math.sin(da2) * 26; c.detourUntil = nowC + 3500; c._progAt = nowC; c._progX = c.x; c._progY = c.y; vx = c.detourX; vy = c.detourY; }
               }
-              crime.x = vx; crime.y = vy;
+              if (crime.violator === 'player') { crime.x = wantedRef.current.lastX; crime.y = wantedRef.current.lastY; } else { crime.x = crime.violator.x; crime.y = crime.violator.y; } // v509 crime spot = last seen, never his live position for unseen cops
               const vd = Math.hypot(vx - c.x, vy - c.y);
               const violatorDriving = crime.violator === 'player' ? carRef.current.driving && Math.abs(carRef.current.speed || 0) > 6 : crime.violator.act === 'drive';
               if (vd <= 12 && !violatorDriving && !(c.detourUntil && nowC < c.detourUntil)) {
@@ -4932,7 +5049,7 @@ export const StreetBoard: React.FC = () => {
               const blockedAhead = performance.now() < (c._holdUntil || 0) || [...(copCarsRef.current as any[]), ...allVehicles(), ...(wantedUnitsRef.current as any[])].some((o: any) => {
                 if (o === c || o.type === 'heli' || (o.alt || 0) > 2.5) return false;
                 const ox = o.x - c.x, oy = o.y - c.y; const od = Math.hypot(ox, oy);
-                return od < 8.6 && (ox * dx + oy * dy) / (d * (od || 1)) > 0.35;
+                return od < (isLawVeh(o) ? 13.5 : 8.6) && (ox * dx + oy * dy) / (d * (od || 1)) > 0.35; // v509 brake/queue earlier behind another police vehicle
               });
               if (!blockedAhead) { const step = Math.min(d, (c.chasingStolen ? 19 : 13) * dtC);
               steerVehMove(c, c.tx, c.ty, step); } // v499 cop cars steer around houses, never through
@@ -4941,10 +5058,10 @@ export const StreetBoard: React.FC = () => {
               c.explodedAt = nowC; c.fireAt = nowC;
               weaponRef.current.blasts.push({ x: c.x, y: c.y, at: nowC }); // fireball + debris over the wreck
               for (const q of peopleRef.current as any[]) {
-                if (Math.hypot(q.x - c.x, q.y - c.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowC; q.onFire = true; q.fireAt = nowC; }
+                if (!isLawPerson(q) && Math.hypot(q.x - c.x, q.y - c.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowC; q.onFire = true; q.fireAt = nowC; } // v509 a police car blowing up never kills police
               }
               for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) {
-                if (c2 !== c && Math.hypot(c2.x - c.x, c2.y - c.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowC; }
+                if (c2 !== c && !isLawVeh(c2) && Math.hypot(c2.x - c.x, c2.y - c.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowC; } // v509 no chain-fire into other police vehicles
               }
             }
             if (c.explodedAt && nowC - c.explodedAt > 120000) { c.onFire = false; c.explodedAt = 0; c.health = 100; c.outAt = nowC; } // burn-out done, restored
@@ -5515,11 +5632,24 @@ export const StreetBoard: React.FC = () => {
               const fx = Math.cos(v.angle), fy = Math.sin(v.angle);
               // red/yellow light at the junction ahead: stop at crosswalk
               if (node.nbrs.size >= 3 && distNode > 8 && distNode < 30) {
-                const myLight = Math.abs(v.tSegY || 0) > Math.abs(v.tSegX || 0) ? nsLightT : ewLightT;
-                if (myLight === 'red' || (myLight === 'yellow' && distNode > 15)) {
-                  targetSpeed = Math.min(targetSpeed, Math.max(0, (distNode - 10.5) * 0.85));
+                const jnT = intersectionsRef.current && intersectionsRef.current.roads === roadsRef.current ? intersectionsRef.current.list.find((j: any) => Math.hypot(j.x - node.x, j.y - node.y) < 7) : null;
+                if (isStopJunction(node.x, node.y, jnT ? jnT.arms.length : node.nbrs.size)) { // same corner classification as the drawn sign/light
+                  // v509 STOP SIGN: roll up to the stop line, full
+                  // stop about a second, then go. Once per approach
+                  // (stopNode), so traffic keeps flowing -- two cars
+                  // at a 4-way both stop, then both clear it.
+                  if (v.stopNode !== v.tCur) {
+                    targetSpeed = Math.min(targetSpeed, Math.max(0, (distNode - 10.5) * 0.85));
+                    if (distNode < 13.5 && v.speed < 0.35) { v.stopNode = v.tCur; v.stopWaitUntil = tNow + 950; }
+                  } else if (tNow < (v.stopWaitUntil || 0)) targetSpeed = 0;
+                } else {
+                  const myLight = Math.abs(v.tSegY || 0) > Math.abs(v.tSegX || 0) ? nsLightT : ewLightT;
+                  if (myLight === 'red' || (myLight === 'yellow' && distNode > 15)) {
+                    targetSpeed = Math.min(targetSpeed, Math.max(0, (distNode - 10.5) * 0.85));
+                  }
                 }
               }
+              if (v.stopNode && v.stopNode !== v.tCur && distNode > 40) v.stopNode = undefined; // v509 next visit to that corner stops again
               // obstacle ahead: other vehicles (traffic, parked, player, cops)
               for (const o of [...allVehicles(), ...(copCarsRef.current as any[])]) {
                 if (o === v || o.explodedAt) continue;
@@ -5800,8 +5930,8 @@ export const StreetBoard: React.FC = () => {
             if (v.onFire && !v.explodedAt && nowP - v.fireAt > 90000) {
               v.explodedAt = nowP; v.fireAt = nowP;
               weaponRef.current.blasts.push({ x: v.x, y: v.y, at: nowP });
-              for (const q of peopleRef.current as any[]) if (Math.hypot(q.x - v.x, q.y - v.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowP; q.onFire = true; q.fireAt = nowP; }
-              for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) if (c2 !== v && Math.hypot(c2.x - v.x, c2.y - v.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowP; }
+              for (const q of peopleRef.current as any[]) if (!(isLawVeh(v) && isLawPerson(q)) && Math.hypot(q.x - v.x, q.y - v.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowP; q.onFire = true; q.fireAt = nowP; } // v509 law vehicle blast spares law
+              for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) if (c2 !== v && !(isLawVeh(v) && isLawVeh(c2)) && Math.hypot(c2.x - v.x, c2.y - v.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowP; }
             }
             if (v.explodedAt && nowP - v.explodedAt > 120000) { v.onFire = false; v.explodedAt = 0; v.outAt = nowP; v.health = v.kind === 'policehelicopter' ? 72 : v.kind === 'newshelicopter' ? 63 : v.kind === 'medicalhelicopter' ? 68 : v.kind === 'militaryhelicopter' ? 96 : v.kind === 'tourhelicopter' ? 60 : v.kind === 'biplane' ? 50 : v.kind === 'glider' ? 45 : v.kind === 'cropduster' ? 51 : v.kind === 'fighterjet' ? 72 : v.kind === 'cargoplane' ? 90 : v.kind === 'jet' ? 66 : v.kind === 'seaplane' ? 57 : v.kind === 'smallplane' ? 54 : v.kind === 'cargohelicopter' ? 90 : v.kind === 'cargoship' ? 120 : v.kind === 'tugboat' ? 85 : v.kind === 'sailboat' ? 55 : v.kind === 'yacht' ? 70 : v.kind === 'pontoon' ? 50 : v.kind === 'speedboat' ? 42 : v.kind === 'fishingboat' ? 36 : v.kind === 'rowboat' ? 20 : v.kind === 'musclewagon' ? 48 : v.kind === 'sleepersedan' ? 46 : v.kind === 'gasser' ? 48 : v.kind === 'prostreet' ? 49 : v.kind === 'streetmachine' ? 47 : v.kind === 'hemicoupe' ? 48 : v.kind === 'bigblockcoupe' ? 48 : v.kind === 'ponycar' ? 43 : v.kind === 'mudtruck' ? 63 : v.kind === 'bajatruck' ? 53 : v.kind === 'monstertruck' ? 72 : v.kind === 'rockcrawler' ? 57 : v.kind === 'offroadtruck' ? 56 : v.kind === 'dunebuggy' ? 35 : v.kind === 'sidebyside' ? 38 : v.kind === 'atv' ? 34 : v.kind === 'bicycle' ? 15 : v.kind === 'touringbicycle' ? 17 : v.kind === 'moped' ? 20 : v.kind === 'scooter' ? 23 : v.kind === 'dirtbike' ? 27 : v.kind === 'sportbike' ? 28 : v.kind === 'chopper' ? 30 : v.kind === 'trike' ? 34 : v.kind === 'cruisermotorcycle' ? 32 : v.kind === 'classicrallycar' ? 42 : v.kind === 'prewarroadster' ? 43 : v.kind === 'classicmuscleroadster' ? 45 : v.kind === 'vintageconvertible' ? 44 : v.kind === 'vintagecoupe' ? 44 : v.kind === 'classicracecar' ? 41 : v.kind === 'classicgt' ? 42 : v.kind === 'classicroadster' ? 40 : v.kind === 'turbocoupe' ? 42 : v.kind === 'widebodycar' ? 42 : v.kind === 'stancecar' ? 43 : v.kind === 'rallycar' ? 44 : v.kind === 'dragcar' ? 40 : v.kind === 'driftcar' ? 41 : v.kind === 'streetracer' ? 41 : v.kind === 'utecoupe' ? 43 : v.kind === 'twodoorsedan' ? 43 : v.kind === 'shootingbrake' ? 44 : v.kind === 'grandtourer' ? 45 : v.kind === 'liftbackcoupe' ? 42 : v.kind === 'ttopcoupe' ? 42 : v.kind === 'fastbackcoupe' ? 43 : v.kind === 'hardtopcoupe' ? 44 : v.kind === 'coronervan' ? 53 : v.kind === 'hazmattruck' ? 96 : v.kind === 'firechiefsuv' ? 63 : v.kind === 'policemotorcycle' ? 29 : v.kind === 'swattruck' ? 102 : v.kind === 'telehandler' ? 90 : v.kind === 'backhoe' ? 96 : v.kind === 'steamroller' ? 114 : v.kind === 'wheelloader' ? 108 : v.kind === 'excavator' ? 120 : v.kind === 'bulldozer' ? 126 : v.kind === 'cranetruck' ? 81 : v.kind === 'cementmixer' ? 78 : v.kind === 'militarymotorcycle' ? 27 : v.kind === 'missilelauncher' ? 84 : v.kind === 'militaryambulance' ? 69 : v.kind === 'tank' ? 180 : v.kind === 'apc' ? 114 : v.kind === 'militaryjeep' ? 50 : v.kind === 'humvee' ? 72 : v.kind === 'hotrod' ? 44 : v.kind === 'classiccar' ? 47 : v.kind === 'lowrider' ? 45 : v.kind === 'supercar' ? 45 : v.kind === 'sportscar' ? 42 : v.kind === 'musclecar' ? 47 : v.kind === 'coupe' ? 42 : v.kind === 'convertible' ? 41 : v.kind === 'wagon' ? 39 : v.kind === 'hatchback' ? 36 : v.kind === 'electricsedan' ? 42 : v.kind === 'sportsedan' ? 44 : v.kind === 'luxurysedan' ? 45 : v.kind === 'fullsizesedan' ? 44 : v.kind === 'compactsedan' ? 35 : v.kind === 'militarytruck' ? 78 : v.kind === 'newsvan' ? 48 : v.kind === 'foodtruck' ? 50 : v.kind === 'citybus' ? 68 : v.kind === 'schoolbus' ? 66 : v.kind === 'deliverytruck' ? 50 : v.kind === 'mailtruck' ? 44 : v.kind === 'taxi' ? 39 : v.kind === 'threerowsuv' ? 53 : v.kind === 'electricsuv' ? 45 : v.kind === 'crossover' ? 41 : v.kind === 'policesuv' ? 57 : v.kind === 'offroadsuv' ? 50 : v.kind === 'luxurysuv' ? 51 : v.kind === 'fullsizesuv' ? 56 : v.kind === 'midsizesuv' ? 47 : v.kind === 'compactsuv' ? 42 : v.kind === 'forklift' ? 33 : v.kind === 'golfcart' ? 18 : v.kind === 'limousine' ? 48 : v.kind === 'hearse' ? 45 : v.kind === 'armoredtruck' ? 95 : v.kind === 'buckettruck' ? 55 : v.kind === 'streetsweeper' ? 52 : v.kind === 'garbagetruck' ? 59 : v.kind === 'rv' ? 60 : v.kind === 'minivan' ? 38 : v.kind === 'icecream' ? 45 : v.kind === 'conversionvan' ? 50 : (v.kind === 'cargovan' || v.kind === 'passengervan') ? 48 : v.kind === 'semi' ? 70 : v.kind === 'boxtruck' ? 56 : v.kind === 'dumptruck' ? 58 : v.kind === 'flatbed' ? 55 : v.kind === 'towtruck' ? 52 : v.kind === 'pickupdually' ? 50 : v.kind === 'pickuplong' ? 45 : v.kind === 'pickup' ? 40 : 20; }
           }
@@ -7780,6 +7910,7 @@ export const StreetBoard: React.FC = () => {
             // player, a rival, or an officer) -- reactions point
             // at the shooter, not the player.
             const applyBulletHit = (hitPerson: Person | null, hitCar: any, kind = 1, shooter?: Person, hitHero = false) => {
+              if (shooter && isLawPerson(shooter) && ((hitPerson && isLawPerson(hitPerson)) || (hitCar && isLawVeh(hitCar)))) return; // v509 police bullets never hurt police/SWAT/military or their vehicles
               if (hitHero) { // v487 player shot: splash + drip till healed/dead (armor stopping it all = no blood)
                 if (damagePlayer(kind === 2 ? 3 : 5) > 0) {
                   spawnBloodSplash(hero.x, hero.y, shooter ? Math.atan2(hero.y - shooter.y, hero.x - shooter.x) : hero.angle, kind);
@@ -7803,7 +7934,7 @@ export const StreetBoard: React.FC = () => {
                 if (shooter) {
                   // gang bullet: rival/officer shoots back at the
                   // shooter, civilians run from the shooter
-                  if (!hit.dead && hit !== shooter && (hit.gang || hit.officer) && hit.gang !== shooter.gang) { hit.act = 'fight'; hit.fightWith = shooter; hit.actUntil = nowMs + 999999999; }
+                  if (!hit.dead && hit !== shooter && (hit.gang || hit.officer) && hit.gang !== shooter.gang && !(isLawPerson(hit) && isLawPerson(shooter))) { hit.act = 'fight'; hit.fightWith = shooter; hit.actUntil = nowMs + 999999999; } // v509 law never fights law
                   else if (!hit.dead && !hit.gang && !hit.officer) { hit.act = 'flee'; hit.actUntil = nowMs + 4000; hit.tx = hit.x + (hit.x - srcX) * 3; hit.ty = hit.y + (hit.y - srcY) * 3; }
                 } else if (hit.gang) aggroGang(hit.gang); // whole same gang jumps him
                 else if (!hit.dead && hit.officer) { hit.act = 'hostile'; hit.actUntil = nowMs + 15000; }
@@ -7816,7 +7947,7 @@ export const StreetBoard: React.FC = () => {
                     while (da > Math.PI) da -= Math.PI * 2;
                     while (da < -Math.PI) da += Math.PI * 2;
                     if (dd < 12 || (dd < 50 && Math.abs(da) < Math.PI / 3)) {
-                      if (shooter) { q.act = 'chase'; q.chaseUntil = nowMs + 30000; q.chaseTarget = shooter; q.tx = shooter.x; q.ty = shooter.y; }
+                      if (shooter && !isLawPerson(shooter)) { q.act = 'chase'; q.chaseUntil = nowMs + 30000; q.chaseTarget = shooter; q.tx = shooter.x; q.ty = shooter.y; } // v509 officers don't chase their own
                       else { q.act = 'hostile'; q.actUntil = nowMs + 15000; }
                     }
                   } else if (dd < 9) { q.act = 'cower'; q.actUntil = nowMs + 3000; }
@@ -8219,7 +8350,7 @@ export const StreetBoard: React.FC = () => {
               const gun = lawShooter ? ((q.wantedRole === 'military' || q.wantedRole === 'swat' || (q.kind >= 134 && q.kind <= 149)) ? 2 : 1) : (q.gun || (q.kind % 2 === 0 ? 1 : 2)); q.gun = gun;
               let tx2: number | null = null, ty2 = 0, targetPerson: Person | null = null, targetHero = false;
               if ((q.act === 'hostile' || lawShooter) && playerRef.current.deadUntil <= nowMs) { tx2 = hero.x; ty2 = hero.y; targetHero = true; }
-              else if (q.act === 'fight' && q.fightWith && !q.fightWith.dead) { targetPerson = q.fightWith as Person; tx2 = targetPerson.x; ty2 = targetPerson.y; }
+              else if (q.act === 'fight' && q.fightWith && !q.fightWith.dead && !(lawShooter && isLawPerson(q.fightWith))) { targetPerson = q.fightWith as Person; tx2 = targetPerson.x; ty2 = targetPerson.y; } // v509 law never shoots law
               if (tx2 === null) continue;
               const tdx = tx2 - q.x, tdy = ty2 - q.y, td = Math.hypot(tdx, tdy);
               const RANGE = gun === 2 ? 52 : 42;
@@ -8270,7 +8401,7 @@ export const StreetBoard: React.FC = () => {
               for (const o2 of people) {
                 if (o2.dead || o2.gang || o2 === targetPerson) continue;
                 const dd = Math.hypot(o2.x - q.x, o2.y - q.y);
-                if (o2.officer && dd < 50 && o2.act !== 'fight') { o2.act = 'chase'; o2.chaseUntil = nowMs + 30000; o2.chaseTarget = q; o2.tx = q.x; o2.ty = q.y; }
+                if (o2.officer && !lawShooter && dd < 50 && o2.act !== 'fight') { o2.act = 'chase'; o2.chaseUntil = nowMs + 30000; o2.chaseTarget = q; o2.tx = q.x; o2.ty = q.y; } // v509 law gunfire doesn't send officers after their own
                 else if (!o2.officer && dd < 35 && o2.act !== 'flee') { o2.act = 'flee'; o2.actUntil = nowMs + 4000; o2.tx = o2.x + (o2.x - q.x) * 3; o2.ty = o2.y + (o2.y - q.y) * 3; }
               }
               void targetHero;
@@ -8604,6 +8735,8 @@ export const StreetBoard: React.FC = () => {
             }
             if (q.act === 'fight') {
               const foe = q.fightWith as Person | undefined;
+              if (foe && isLawPerson(q) && isLawPerson(foe)) { q.act = 'walk'; q.fightWith = undefined; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } } // v509 police never fight/kill each other
+              else
               if (q.gang && foe?.gang && foe.gang !== q.gang) q.violatedUntil = nowMs + 45000; // v341 still gang fighting
               if (q.officer && foe?.gang && (foe.violatedUntil || 0) <= nowMs) { q.act = 'walk'; q.fightWith = undefined; q.chasingDealer = false; q.speed = 2.1; const t2 = pickPoint(q.x, q.y); if (t2) { q.tx = t2[0]; q.ty = t2[1]; } if (foe.act === 'fight' && foe.fightWith === q) { foe.act = 'walk'; foe.fightWith = undefined; if (foe.homeX !== undefined) { foe.tx = foe.homeX; foe.ty = foe.homeY ?? foe.y; } } } // v341 cops don't kill peaceful gangsters
               else if (!foe || foe.dead || (nowMs >= q.actUntil && !(q.gang && foe.gang && q.gang !== foe.gang))) { q.act = 'walk'; q.fightWith = undefined; q.chasingDealer = false; if (q.officer) q.speed = 2.1;
@@ -8798,7 +8931,15 @@ export const StreetBoard: React.FC = () => {
                 // on foot -- player, criminal, gang, dealer, anybody
                 const crime = crimeRef.current;
                 const tgt: any = q.chaseTarget;
-                const wSeen2 = wantedRef.current.level === 0 || nowMs - wantedRef.current.lastSeenAt < 4000; const tx2 = tgt ? tgt.x : wSeen2 ? hero.x : wantedRef.current.hotX + Math.cos(nowMs / 8000 + q.kind * 1.7 + (q.searchSeed || 0)) * wantedRef.current.hotR * 0.5, ty2 = tgt ? tgt.y : wSeen2 ? hero.y : wantedRef.current.hotY + Math.sin(nowMs / 8000 + q.kind * 1.7 + (q.searchSeed || 0)) * wantedRef.current.hotR * 0.5; // v485 search hot circle if (!tgt && wantedRef.current.level > 0) q.actUntil = Math.max(q.actUntil, nowMs + 20000);
+                // v509 straight to him ONLY if this officer sees
+                // him; unseen = last-seen point, then search points
+                // inside the red circle (own seed each, spread out).
+                if (q.searchSeed === undefined) q.searchSeed = Math.random() * 6.28;
+                const wSeen2 = !!(q as any)._seesHero;
+                const toLast2 = Math.hypot(wantedRef.current.lastX - q.x, wantedRef.current.lastY - q.y);
+                const tx2 = tgt ? tgt.x : wSeen2 ? hero.x : toLast2 > 9 ? wantedRef.current.lastX : wantedRef.current.hotX + Math.cos(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
+                const ty2 = tgt ? tgt.y : wSeen2 ? hero.y : toLast2 > 9 ? wantedRef.current.lastY : wantedRef.current.hotY + Math.sin(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
+                if (!tgt && wantedRef.current.level > 0) q.actUntil = Math.max(q.actUntil, nowMs + 20000); // keep searching while wanted (was inside a comment, never ran)
                 const dx = tx2 - q.x, dy = ty2 - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
                 const done = nowMs >= q.actUntil || (tgt && tgt.dead) || (!tgt && playerRef.current.deadUntil > nowMs) || d > 110 || !crime || crime.until <= nowMs || (tgt?.gang && (tgt.violatedUntil || 0) <= nowMs); // v341 peaceful gang: officer returns to car
@@ -8979,10 +9120,17 @@ export const StreetBoard: React.FC = () => {
                   else { const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
                 }
               } else if (q.act === 'hostile') {
-                const dx = hero.x - q.x, dy = hero.y - q.y; const d = Math.hypot(dx, dy) || 1;
+                // v509 a law person who lost sight does NOT home in:
+                // last-seen point / search the circle, punch only if
+                // the player is really right there.
+                const lawLost = isLawPerson(q) && !(q as any)._seesHero && Math.hypot(hero.x - q.x, hero.y - q.y) > 13;
+                const txh = lawLost ? (wantedRef.current.level > 0 ? wantedRef.current.lastX : q.x) : hero.x;
+                const tyh = lawLost ? (wantedRef.current.level > 0 ? wantedRef.current.lastY : q.y) : hero.y;
+                const dx = txh - q.x, dy = tyh - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
-                if (d > 3) { q.x += dx / d * 4.2 * dt; q.y += dy / d * 4.2 * dt; }
-                else if (!q.lastHit || nowMs - q.lastHit > 800) { // v269: punches hurt his 100 HP too
+                if (lawLost && wantedRef.current.level === 0) { q.act = 'walk'; const target = pickPoint(q.x, q.y); if (target) { q.tx = target[0]; q.ty = target[1]; } }
+                else if (d > 3) { q.x += dx / d * 4.2 * dt; q.y += dy / d * 4.2 * dt; }
+                else if (!lawLost && Math.hypot(hero.x - q.x, hero.y - q.y) <= 3.4 && (!q.lastHit || nowMs - q.lastHit > 800)) { // v269: punches hurt his 100 HP too
                   q.lastHit = nowMs;
                   const pl2 = playerRef.current;
                   if (!pl2.deadUntil && pl2.protectUntil <= nowMs) { const ab = Math.min(pl2.armor, 5); pl2.armor -= ab; pl2.hp = Math.max(0, pl2.hp - (5 - ab)); pl2.hitAt = nowMs; if (pl2.hp <= 0) pl2.deadUntil = nowMs + 2500; } // v274 armor blocks punches too
@@ -10853,7 +11001,7 @@ export const StreetBoard: React.FC = () => {
                 const dx = jn.x - here.x; const dy = jn.y - here.y;
                 const fwd = dx * hx + dy * hy;
                 const side = Math.abs(dx * hy - dy * hx);
-                if (fwd > 19 && fwd < 70 && side < 13) {
+                if (fwd > 19 && fwd < 70 && side < 13 && !isStopJunction(jn.x, jn.y, jn.arms.length)) { // v509 no traffic light at a stop-sign corner
                   if (myLight === 'red' || fwd > 30) effSpeed = Math.min(effSpeed, Math.max(0, (fwd - 20) * 2.2));
                 }
               }
@@ -10885,7 +11033,7 @@ export const StreetBoard: React.FC = () => {
       // sits across that crosswalk over the road, lights facing the
       // traffic coming to it, pole to the right.
       const lightImg = images.get('traffic-light');
-      if (!undergroundRef.current && lightImg && lightImg.complete && roadsRef.current.length) {
+      if (!undergroundRef.current && roadsRef.current.length) { // v509 stop signs draw even if the light sprite is still loading
         if (!intersectionsRef.current || intersectionsRef.current.roads !== roadsRef.current) {
           const nodes = new Map<string, { x: number; y: number; lines: Set<number>; arms: Map<number, { dx: number; dy: number }> }>();
           roadsRef.current.forEach((line, li) => {
@@ -10917,6 +11065,34 @@ export const StreetBoard: React.FC = () => {
           const [jx, jy] = toScreen(jn.x, jn.y);
           if (jx < -140 || jy < -140 || jx > w + 140 || jy > h + 140) continue;
           for (const arm of jn.arms) {
+            if (isStopJunction(jn.x, jn.y, jn.arms.length)) {
+              // v509 STOP SIGN on the right corner of each approach,
+              // before the crosswalk, on the sidewalk (asphalt ends
+              // 10m, sidewalk to 17m) -- never in the street, never
+              // blocking traffic. Red octagon facing the drivers
+              // coming in on this arm, pole under it.
+              const rx5 = -arm.dy, ry5 = arm.dx; // right side of approaching traffic
+              const sgX = jn.x + arm.dx * 19.5 + rx5 * 11.8, sgY = jn.y + arm.dy * 19.5 + ry5 * 11.8;
+              const [ssx, ssy] = toScreen(sgX, sgY);
+              if (ssx < -70 || ssy < -110 || ssx > w + 70 || ssy > h + 40) continue;
+              const signR = Math.max(13, Math.min(24, 3.1 * pxPerM));
+              const poleH5 = signR * 2.1;
+              ctx.fillStyle = 'rgba(10,14,20,0.20)';
+              ctx.beginPath(); ctx.ellipse(ssx + 4, ssy + 2, signR * 0.75, signR * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#39424c'; ctx.lineCap = 'round'; ctx.lineWidth = Math.max(3, signR * 0.16);
+              ctx.beginPath(); ctx.moveTo(ssx, ssy); ctx.lineTo(ssx, ssy - poleH5); ctx.stroke();
+              const oct = (cx5: number, cy5: number, r5: number) => { ctx.beginPath(); for (let oi = 0; oi < 8; oi++) { const oa = Math.PI / 8 + oi * Math.PI / 4; const ox5 = cx5 + Math.cos(oa) * r5, oy5 = cy5 + Math.sin(oa) * r5; if (oi === 0) ctx.moveTo(ox5, oy5); else ctx.lineTo(ox5, oy5); } ctx.closePath(); };
+              oct(ssx, ssy - poleH5 - signR * 0.55, signR);
+              ctx.fillStyle = '#c8102e'; ctx.fill();
+              ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(2, signR * 0.14); ctx.stroke();
+              oct(ssx, ssy - poleH5 - signR * 0.55, signR * 0.84);
+              ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = Math.max(1.2, signR * 0.07); ctx.stroke();
+              ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+              ctx.font = 'bold ' + Math.round(signR * 0.62) + 'px sans-serif';
+              ctx.fillText('STOP', ssx, ssy - poleH5 - signR * 0.52);
+              continue;
+            }
+            if (!lightImg || !lightImg.complete) continue;
             // light across the crosswalk: far side from approaching traffic,
             // over the road at the edge of the junction, facing back out
             // over the right lane for traffic coming in on this arm,
@@ -11142,9 +11318,19 @@ export const StreetBoard: React.FC = () => {
               for (let wi = -1; wi <= 1; wi++) litWindow(g.x + wi * 7, g.y - 6, wi);
             }
           }
-          // headlights: cone + lamps in front of every vehicle
+          // headlights: cone + lamps, only on driven vehicles (v509)
           const headlight = (veh: any, vx: number, vy: number, ang: number, frontD: number) => {
             if (!drawnVehicles.has(veh)) return; // v341 no sprite drawn = no cone/lamps
+            // v509 PARKED = HEADLIGHTS OFF (his order): lights only
+            // when someone is driving it -- player at the wheel, an
+            // NPC driver seated/driving (traffic), crew aboard, a
+            // cop car with its officer in it, the fire truck out.
+            // Empty parked cars/bikes/aircraft stay dark.
+            const driven509 = veh.driving || veh === fireTruckRef.current
+              || (veh.driver && !veh.driver.dead && (veh.driver.act === 'driverSit' || veh.driver.act === 'drive'))
+              || (veh.occupants && veh.occupants.some((o: any) => o && !o.dead))
+              || ((copCarsRef.current as any[]).includes(veh) && !veh.officerOut);
+            if (!driven509) return;
             // v506 helicopter/plane lights stay ON the aircraft: in
             // the air there is no car-style cone + pool left on the
             // ground under it -- just the lamp dots at its nose,
@@ -11638,7 +11824,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.508
+        OpenStreetMap · BUILD v2026.12.26.509
       </div>
     </div>
   );
