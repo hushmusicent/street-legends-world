@@ -2938,6 +2938,7 @@ export const StreetBoard: React.FC = () => {
             { list: mallRef.current, type: 'mall', label: 'MALL', half: 23 }, // v527 mall proper
             { list: policeRef.current, type: 'house', label: 'POLICE STATION', half: 19, kind533: 'police' }, // v558 police station interior
             { list: hospitalRef.current, type: 'house', label: 'HOSPITAL', half: 23, kind533: 'hospital' }, // v565 hospital ER interior
+            { list: bankRef.current, type: 'house', label: 'BANK', half: 17, kind533: 'bank' }, // v566 bank interior
           ];
           let best: { g: any; type: string; label: string; score: number } | null = null;
           for (const L of lists) for (const g of L.list) {
@@ -2977,6 +2978,7 @@ export const StreetBoard: React.FC = () => {
           const isTrap556 = isHouse && (ind as any).houseKind533 === 'trap'; // v556 trap house
           const isPolice558 = isHouse && (ind as any).houseKind533 === 'police'; // v558 police station
           const isHospital564 = isHouse && (ind as any).houseKind533 === 'hospital'; // v565 hospital ER
+          const isBank566 = isHouse && (ind as any).houseKind533 === 'bank'; // v566 bank lobby/tellers/vault
           const houseKind533: string = (ind as any).houseKind533 || '1level';
           // v553 MANSION = 9 SEPARATE SCREENS (his count): entrance,
           // left wing, right wing, upstairs hallway, bedroom,
@@ -3066,7 +3068,33 @@ export const StreetBoard: React.FC = () => {
                 [10.5, 10.2, 7.0, 1.05, 'pdesk'], [2.2, 12.6, 4.6, 0.7, 'pbench'], [21.2, 12.6, 4.6, 0.7, 'pbench'],
                 [1.6, 8.2, 3.2, 0.8, 'pcabinet'], [23.2, 8.2, 3.2, 0.8, 'pcabinet'] ] },
           };
-          const M551: Record<string, any> = isPolice558 ? P558 : isHospital564 ? H564 : {
+
+          // v566 BANK: lobby + teller counter screen, VAULT own
+          // screen through the north-east door. People: tellers,
+          // customers in queue, manager, guard.
+          const B566: Record<string, any> = {
+            entrance: { label: 'BANK', w: 30, h: 17, doors: [
+              { side: 'N', at: 25.5, to: 'vault', sx: 10, sy: 11.1, label: '↑ VAULT' } ],
+              walls: [
+                [21.6, 2.05, 0.35, 4.6], [21.6, 8.6, 0.35, 4.2],
+                [21.95, 6.65, 3.1, 0.35], [27.0, 6.65, 2.45, 0.35] ],
+              furn: [
+                [2.5, 5.2, 18.0, 1.1, 'pdesk'],
+                [2.5, 3.1, 3.2, 0.75, 'pcabinet'], [7.2, 3.1, 3.2, 0.75, 'pcabinet'], [11.9, 3.1, 3.2, 0.75, 'pcabinet'], [16.6, 3.1, 3.2, 0.75, 'pcabinet'],
+                [22.4, 3.2, 2.1, 1.1, 'pdesk'], [26.6, 3.2, 2.2, 1.1, 'ptable'],
+                [2.2, 10.6, 3.4, 0.75, 'ptable'], [24.4, 10.6, 3.4, 0.75, 'ptable'],
+                [2.2, 13.6, 4.6, 0.7, 'pbench'], [23.2, 13.6, 4.6, 0.7, 'pbench'],
+                [1.35, 7.6, 0.95, 1.7, 'plocker'], [27.7, 7.6, 0.95, 1.7, 'plocker'] ] },
+            vault: { label: 'VAULT', w: 20, h: 13, doors: [
+              { side: 'S', at: 10, to: 'entrance', sx: 25.5, sy: 3.9, label: '↓ LOBBY' } ],
+              walls: [],
+              furn: [
+                [1.4, 2.5, 5.2, 0.85, 'plocker'], [13.4, 2.5, 5.2, 0.85, 'plocker'],
+                [1.35, 4.6, 0.95, 4.6, 'plocker'], [17.7, 4.6, 0.95, 4.6, 'plocker'],
+                [6.8, 6.4, 6.4, 1.7, 'ptable'],
+                [3.2, 10.2, 3.2, 0.8, 'pcabinet'], [13.6, 10.2, 3.2, 0.8, 'pcabinet'] ] },
+          };
+          const M551: Record<string, any> = isPolice558 ? P558 : isHospital564 ? H564 : isBank566 ? B566 : {
             entrance: { label: 'ENTRANCE HALLWAY', w: 16, h: 13, doors: [
               { side: 'W', at: 8.5, to: 'left', sx: 22.15, sy: 8.5, label: '← LEFT WING' },
               { side: 'E', at: 10.5, to: 'right', sx: 1.85, sy: 11.5, label: 'RIGHT WING →' },
@@ -3101,13 +3129,13 @@ export const StreetBoard: React.FC = () => {
             balcony: { label: 'BALCONY', w: 15, h: 11, doors: [{ side: 'E', at: 6, to: 'uphall', sx: 1.85, sy: 6.5, label: 'HALLWAY →' }], walls: [], furn: [] },
             helipad: { label: 'HELIPAD', w: 16, h: 12, doors: [{ side: 'W', at: 6.5, to: 'uphall', sx: 18.15, sy: 6.5, label: '← HALLWAY' }], walls: [], furn: [] },
           };
-          const room551: string | null = (mansion551 || isPolice558 || isHospital564) ? (M551[(ind as any).mansionRoom551] ? (ind as any).mansionRoom551 : 'entrance') : null; // v558 police screens share door system
+          const room551: string | null = (mansion551 || isPolice558 || isHospital564 || isBank566) ? (M551[(ind as any).mansionRoom551] ? (ind as any).mansionRoom551 : 'entrance') : null; // v558 police screens share door system
           const cur551: any = room551 ? M551[room551] : null;
           const inGarage535 = isHouse && !mansion551 && !!(ind as any).garage535; // v535 door in right/east wall -> garage room; v551 mansion garage inside right-wing screen
           const inBalcony548 = isHouse && houseKind533 === 'apartment' && !!(ind as any).balcony548; // v548 balcony west; v551 mansion balcony own screen
           const mansionUp549 = false; // v551 mansion floors are separate screens, no big map
           const inHelipad549 = isHouse && houseKind533 === 'tall' && !!(ind as any).helipad549; // v549 tall roof helipad stays
-          const houseDims533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16] }; // v565 hospital ER only 28x16 // v558 police 30x17 // v551 entrance screen dims // v556 trap 24x14 // v549 mansion big multi-room
+          const houseDims533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17] }; // v565 hospital ER only 28x16 // v558 police 30x17 // v551 entrance screen dims // v556 trap 24x14 // v549 mansion big multi-room
           // v529: mall is ONE LONG BUILDING. Corridor/hall with
           // doors + signs only; each door enters a DIFFERENT
           // STORE -- full standalone-size interior (own size,
@@ -3676,7 +3704,7 @@ export const StreetBoard: React.FC = () => {
             (ind as any).upstairs549 = !mansionUp549; ind.x = 19; ind.y = mansionUp549 ? 13.0 : 13.9; ind.angle = Math.PI / 2; ind.moving = false; ind.fadeAt = now;
           } else if (isHouse && houseKind533 === 'tall' && !inGarage535 && !inHelipad549 && ind.x > 23.3 && ind.y > 11.6) {
             (ind as any).helipad549 = true; ind.x = 1.85; ind.y = 5.0; ind.angle = 0; ind.moving = false; ind.fadeAt = now;
-          } else if (isHouse && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'hospital' && !mansionUp549 && !inGarage535 && !inBalcony548 && !inHelipad549 && ind.x > RW - 0.45) { // v549 garage east door floor1 only // v556 trap no garage
+          } else if (isHouse && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && !mansionUp549 && !inGarage535 && !inBalcony548 && !inHelipad549 && ind.x > RW - 0.45) { // v549 garage east door floor1 only // v556 trap no garage
             (ind as any).garage535 = true; ind.x = 1.85; ind.y = 5.0; ind.angle = 0; ind.moving = false; ind.fadeAt = now;
           } else if (inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 0.45) {
             (ind as any).garage535 = false;
@@ -3709,7 +3737,7 @@ export const StreetBoard: React.FC = () => {
             return;
           }
           // customer browsing the aisles (loop of waypoints)
-          const custWps: Array<[number, number]> = (isPolice558 || isHospital564) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[4.6, 8.2], [4.6, 11.2], [7.6, 11.2], [7.6, 8.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
+          const custWps: Array<[number, number]> = (isPolice558 || isHospital564 || isBank566) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[4.6, 8.2], [4.6, 11.2], [7.6, 11.2], [7.6, 8.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
           let custAngle = -Math.PI / 2, custMoving = false;
           if (now > ind.custWait) {
             const [tx, ty] = custWps[ind.custWp % custWps.length];
@@ -3966,7 +3994,26 @@ export const StreetBoard: React.FC = () => {
             for (let fy = 0; fy < RH; fy++) for (let fx = 0; fx < RW; fx++) {
               const inKitchen533 = houseKind533 === 'trap' ? (fx >= 11 && fy < 8) : houseKind533 === 'mobile' ? (fx >= 9 && fx < 17) : houseKind533 === 'triplex' ? (fx >= 7 && fy < 4) : houseKind533 === 'tall' ? (fx < hvx533 && fy < hhy533) : houseKind533 === 'square' ? (fx > hvx533 && fy > hhy533) : houseKind533 === 'apartment' ? (fx >= 11 && fx < hvx533 && fy < hhy533) : houseKind533 === 'mansion' ? (room551 === 'right' && fx < 15 && fy < 8) : (fx > hvx533 && fy < hhy533), inBath533 = houseKind533 === 'trap' ? (fx >= 17 && fy >= 8) : houseKind533 === 'mobile' ? (fx >= 17 && fx < 22) : houseKind533 === 'mansion' ? (room551 === 'bed2' && fx >= 9) /* v553 bathroom east half of middle screen only */ : houseKind533 === 'tall' ? (fx < hvx533 && fy > hhy533) : houseKind533 === 'square' ? (fx > hvx533 && fy < hhy533) : (fx > hvx533 && fy > hhy533), inDining548 = houseKind533 === 'apartment' && fx >= hvx533 && fy < hhy533, inCloset543 = (houseKind533 === 'tall' && fx >= 23 && fy < 6) || (houseKind533 === 'apartment' && fx < 5.2 && fy < 6.2) || (houseKind533 === 'mansion' && ((room551 === 'bed2' && fx < 9) || (fy < 6.2 && fx < 5.2 && (room551 === 'bed1' || room551 === 'bed3')))) /* v553 closet west half middle screen; bedrooms closet corner only */; // v547 apartment corner closet floor // v546 square kitchen BR bath TR, no closet // v544 closet corner floor // v543 moved kitchen/bath left + closet // v536 open kitchen tile patch, bath corner tile
               const v = rnd(fx * 41 + fy * 59);
-              if (houseKind533 === 'hospital') {
+              if (houseKind533 === 'bank') {
+                // v566 BANK floor: deep-green/cream marble checker
+                // with brass grout + burgundy lobby runner; vault
+                // steel plates with rivets -- distinct from all.
+                if (room551 === 'vault') {
+                  ctx.fillStyle = (fx + fy) % 2 ? (v < 0.5 ? '#6e7a80' : '#626e74') : (v < 0.5 ? '#7d888e' : '#707c82');
+                  ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+                  ctx.strokeStyle = 'rgba(24,32,36,0.65)'; ctx.lineWidth = Math.max(1.5, T * 0.045); ctx.strokeRect(X(fx), Y(fy), T, T);
+                  ctx.fillStyle = 'rgba(210,220,224,0.75)';
+                  for (const [rx5, ry5] of [[0.12, 0.12], [0.88, 0.12], [0.12, 0.88], [0.88, 0.88]] as const) { ctx.beginPath(); ctx.arc(X(fx + rx5), Y(fy + ry5), Math.max(1.6, T * 0.045), 0, Math.PI * 2); ctx.fill(); }
+                } else {
+                  const runner566 = fx >= 13 && fx < 17 && fy >= 7;
+                  ctx.fillStyle = runner566 ? ((fx + fy) % 2 ? '#6e2436' : '#5d1d2d') : ((fx + fy) % 2 ? (v < 0.5 ? '#f0e8d2' : '#e6dcc0') : (v < 0.5 ? '#175e3a' : '#124e30'));
+                  ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+                  ctx.strokeStyle = runner566 ? 'rgba(232,201,106,0.55)' : 'rgba(184,146,52,0.65)'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.strokeRect(X(fx), Y(fy), T, T);
+                  if (!runner566 && (fx + fy) % 2 === 0) { ctx.save(); ctx.translate(X(fx + 0.5), Y(fy + 0.5)); ctx.rotate(Math.PI / 4); ctx.strokeStyle = 'rgba(240,232,210,0.5)'; ctx.lineWidth = Math.max(1.5, T * 0.035); ctx.strokeRect(-T * 0.22, -T * 0.22, T * 0.44, T * 0.44); ctx.restore(); }
+                  ctx.fillStyle = 'rgba(60,70,60,0.30)';
+                  for (let k = 0; k < 3; k++) ctx.fillRect(X(fx + rnd(fx * 29 + fy * 43 + k) * 0.9), Y(fy + rnd(fy * 37 + fx * 47 + k) * 0.9), Math.max(1.5, T * 0.04), Math.max(1.5, T * 0.04));
+                }
+              } else if (houseKind533 === 'hospital') {
                 // v565 HOSPITAL ER floor: pale aqua/white speckled
                 // vinyl with teal cross inlay, ER red guide line
                 // -- distinct from police
@@ -4217,7 +4264,7 @@ export const StreetBoard: React.FC = () => {
             // v548 open view: no north wall band
           } else if (isHouse) {
             // warm painted wall, picture rail, family photos, clock
-            ctx.fillStyle = houseKind533 === 'tall' ? '#6b4a5a' : houseKind533 === 'square' ? '#3a6b6b' : houseKind533 === 'triplex' ? '#7a6b3a' : houseKind533 === 'apartment' ? '#34556b' : houseKind533 === 'mansion' ? '#5a2436' : houseKind533 === 'mobile' ? '#4a7a6b' : houseKind533 === 'trap' ? '#4a4038' : houseKind533 === 'police' ? '#183a6e' : houseKind533 === 'hospital' ? '#0d7a6f' : '#a85a3a'; // v558 police navy band // v547 apartment blue-grey band
+            ctx.fillStyle = houseKind533 === 'tall' ? '#6b4a5a' : houseKind533 === 'square' ? '#3a6b6b' : houseKind533 === 'triplex' ? '#7a6b3a' : houseKind533 === 'apartment' ? '#34556b' : houseKind533 === 'mansion' ? '#5a2436' : houseKind533 === 'mobile' ? '#4a7a6b' : houseKind533 === 'trap' ? '#4a4038' : houseKind533 === 'police' ? '#183a6e' : houseKind533 === 'hospital' ? '#0d7a6f' : houseKind533 === 'bank' ? '#0f5e3a' : '#a85a3a'; // v558 police navy band // v547 apartment blue-grey band
             ctx.fillRect(X(0), Y(0), RW * T, 0.34 * T);
             ctx.fillStyle = '#6e4526'; ctx.fillRect(X(0), Y(1.68), RW * T, 0.37 * T); // wood baseboard
             // v534 empty walls: no photos
@@ -4334,7 +4381,7 @@ export const StreetBoard: React.FC = () => {
             // v533 HOUSE FURNITURE: 3D boxes, shadows, texture.
             // Partition walls with door gaps + trim.
             for (const [wx5, wy5, ww5, wh5] of houseWalls533) {
-              box3d530(wx5, wy5, ww5, wh5, houseKind533 === 'tall' ? '#cbb8c4' : houseKind533 === 'square' ? '#cfe0da' : houseKind533 === 'apartment' ? '#d8dee2' : houseKind533 === 'mansion' ? '#e8dcc0' : houseKind533 === 'police' || houseKind533 === 'hospital' ? '#cfd8de' : '#e8dcc4', 0.22);
+              box3d530(wx5, wy5, ww5, wh5, houseKind533 === 'tall' ? '#cbb8c4' : houseKind533 === 'square' ? '#cfe0da' : houseKind533 === 'apartment' ? '#d8dee2' : houseKind533 === 'mansion' ? '#e8dcc0' : houseKind533 === 'police' || houseKind533 === 'hospital' ? '#cfd8de' : houseKind533 === 'bank' ? '#e2d8bc' : '#e8dcc4', 0.22);
               ctx.fillStyle = '#6e4526';
               if (ww5 > wh5) ctx.fillRect(X(wx5), Y(wy5 + wh5 - 0.12), ww5 * T, 0.12 * T);
               else ctx.fillRect(X(wx5 + ww5 - 0.12), Y(wy5), 0.12 * T, wh5 * T);
@@ -4374,6 +4421,7 @@ export const StreetBoard: React.FC = () => {
                 ctx.restore();
               };
               if (houseKind533 === 'police') { if (room551 === 'entrance') { doorway535(13, 8.5, true, 1); doorway535(10, 5, false, 1); doorway535(5.2, 4.5, false, 1); doorway535(10, 11, false, 1); doorway535(20, 11, false, 1); doorway535(21, 12.7, true, 1); } }
+              else if (houseKind533 === 'bank') { if (room551 === 'entrance') doorway535(21.6, 7.0, false, 1); } // v566 manager doorway framed
               else if (houseKind533 === 'hospital') { doorway535(6.2, 6.5, true, 1); doorway535(13.2, 6.5, true, 1); doorway535(20.2, 6.5, true, 1); } // v565 ER bay doorways framed // v558 main doorways framed; other screens use signed screen doors only
               else if (houseKind533 === 'trap') { doorway535(6, 7, true, 1); doorway535(11, 5.5, false, 1); doorway535(11, 10, false, 1); doorway535(15, 7.5, true, 1); doorway535(17, 10, false, 1); } // v556 every trap doorway framed + clear
               else if (houseKind533 === 'triplex') doorway535(hvx533, hhy533 + 0.8, false, 1); // v536 shack: bathroom doorway only, kitchen open to front room
@@ -4411,7 +4459,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             // v534 door frames/trim at partition gaps, warm light spill
-            if (!inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'apartment' && houseKind533 !== 'mansion' && houseKind533 !== 'mobile' && houseKind533 !== 'police') { ctx.fillStyle = 'rgba(255,238,190,0.16)';
+            if (!inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'apartment' && houseKind533 !== 'mansion' && houseKind533 !== 'mobile' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank') { ctx.fillStyle = 'rgba(255,238,190,0.16)';
             ctx.fillRect(X(hvx533 - 0.7), Y(hhy533 + 0.2), 1.75 * T, 2.5 * T);
             ctx.fillStyle = '#6e4526';
             ctx.fillRect(X(hvx533 - 0.10), Y(hhy533 + 0.2), 0.14 * T, 2.5 * T);
@@ -4801,7 +4849,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             // v535 DOOR in the RIGHT/EAST wall (kitchen) -> garage (v536 shack: none)
-            if (!inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'hospital') { // v551 mansion doors; v556 trap + v558 police no garage
+            if (!inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'bank' && houseKind533 !== 'hospital' && houseKind533 !== 'bank') { // v551 mansion doors; v556 trap + v558 police no garage
               const dy535 = houseKind533 === 'mansion' && !mansionUp549 ? 15.15 : houseKind533 === 'tall' ? 9.8 : 4.15, dh535 = 1.70;
               ctx.fillStyle = 'rgba(255,238,190,0.20)'; ctx.fillRect(X(RW - 1.55), Y(dy535), 1.0 * T, dh535 * T); // light spill
               ctx.fillStyle = '#241a10'; ctx.fillRect(X(RW - 0.58), Y(dy535), 0.58 * T, dh535 * T); // doorway opening
@@ -4970,7 +5018,11 @@ export const StreetBoard: React.FC = () => {
             }
             // room labels, small, on the floor
             if (!inGarage535 && !inBalcony548 && !inHelipad549) { ctx.fillStyle = 'rgba(255,248,230,0.55)'; ctx.font = `bold ${Math.max(9, T * 0.30)}px sans-serif`; ctx.textAlign = 'center';
-            if (houseKind533 === 'hospital') { // v565 ER only labels
+            if (houseKind533 === 'bank') { // v566 bank labels
+              if (room551 === 'vault') { /* v567 VAULT plaque is on the wall frame */ }
+              else { ctx.fillText('TELLERS', X(5), Y(7.6)); ctx.fillText('LOBBY', X(15), Y(13.4)); ctx.fillText('MANAGER', X(25.5), Y(6.35)); }
+            }
+            else if (houseKind533 === 'hospital') { // v565 ER only labels
               ctx.fillText('EMERGENCY ROOM', X(14), Y(8.6)); ctx.fillText('TRIAGE', X(14), Y(12.3));
             }
             else if (houseKind533 === 'police') { // v558 per-screen labels
@@ -5313,7 +5365,135 @@ export const StreetBoard: React.FC = () => {
               ctx.fillText('EMERGENCY', X(14), Y(7.96));
             }
           }
-          if (isPolice558 || isHospital564) {
+
+          if (isBank566) {
+            // v566 BANK detail: teller glass + brass counter + $
+            // signs, queue ropes, ATMs, BANK sign; vault round
+            // steel door, safe-deposit boxes, cash + gold stacks.
+            const money566 = (mx: number, my: number, n: number) => {
+              for (let i = 0; i < n; i++) { ctx.fillStyle = i % 2 ? '#3e8a4e' : '#57a866'; ctx.fillRect(X(mx + (i % 3) * 0.52), Y(my + Math.floor(i / 3) * 0.34), 0.46 * T, 0.28 * T);
+                ctx.strokeStyle = 'rgba(16,60,28,0.7)'; ctx.lineWidth = 1.5; ctx.strokeRect(X(mx + (i % 3) * 0.52), Y(my + Math.floor(i / 3) * 0.34), 0.46 * T, 0.28 * T);
+                ctx.fillStyle = '#f2d16b'; ctx.fillRect(X(mx + (i % 3) * 0.52 + 0.18), Y(my + Math.floor(i / 3) * 0.34), 0.1 * T, 0.28 * T); }
+            };
+            if (room551 === 'entrance') {
+              // teller counter front: dark green + brass rail
+              ctx.fillStyle = grad530(X(2.5), Y(5.2), X(2.5), Y(6.3), '#175e3a', '#0d3d24'); ctx.fillRect(X(2.5), Y(5.2), 18 * T, 1.1 * T);
+              ctx.fillStyle = '#e8c96a'; ctx.fillRect(X(2.5), Y(5.2), 18 * T, 0.13 * T); ctx.fillRect(X(2.5), Y(6.08), 18 * T, 0.1 * T);
+              ctx.strokeStyle = 'rgba(8,36,20,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(X(2.5), Y(5.2), 18 * T, 1.1 * T);
+              // 4 teller windows: glass, brass frame, $ sign, slot
+              for (const tx of [5, 9.5, 14, 18.5]) {
+                ctx.fillStyle = 'rgba(170,225,245,0.38)'; ctx.fillRect(X(tx - 1.55), Y(4.62), 3.1 * T, 0.58 * T);
+                ctx.strokeStyle = '#b89234'; ctx.lineWidth = Math.max(2.5, T * 0.06); ctx.strokeRect(X(tx - 1.55), Y(4.62), 3.1 * T, 0.58 * T);
+                ctx.beginPath(); ctx.moveTo(X(tx), Y(4.62)); ctx.lineTo(X(tx), Y(5.2)); ctx.stroke();
+                ctx.fillStyle = '#0d3d24'; ctx.beginPath(); ctx.arc(X(tx), Y(5.72), T * 0.30, 0, Math.PI * 2); ctx.fill();
+                ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(11, T * 0.38)}px sans-serif`; ctx.textAlign = 'center';
+                ctx.fillText('$', X(tx), Y(5.86));
+                ctx.fillStyle = '#23262c'; ctx.fillRect(X(tx - 0.55), Y(6.02), 1.1 * T, 0.12 * T); // pass slot
+                // computer + cash on counter behind glass
+                ctx.fillStyle = '#14181d'; ctx.fillRect(X(tx + 0.75), Y(4.78), 0.62 * T, 0.42 * T);
+                ctx.fillStyle = '#9fe8c8'; ctx.fillRect(X(tx + 0.8), Y(4.83), 0.52 * T, 0.32 * T);
+              }
+              money566(3.4, 5.45, 6); money566(16.2, 5.45, 6);
+              // BANK sign on north wall
+              ctx.fillStyle = '#0d3d24'; ctx.fillRect(X(7.6), Y(2.12), 7.8 * T, 0.78 * T);
+              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 3; ctx.strokeRect(X(7.6), Y(2.12), 7.8 * T, 0.78 * T);
+              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(14, T * 0.52)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('$ BANK $', X(11.5), Y(2.66));
+              // queue ropes: brass posts + burgundy rope
+              for (const qx of [5.5, 9.5, 13.5, 17.5]) {
+                ctx.strokeStyle = '#7a2436'; ctx.lineWidth = Math.max(3, T * 0.09); ctx.lineCap = 'round';
+                if (qx < 17.5) { ctx.beginPath(); ctx.moveTo(X(qx), Y(9.15)); ctx.quadraticCurveTo(X(qx + 2), Y(9.55), X(qx + 4), Y(9.15)); ctx.stroke(); }
+                ctx.fillStyle = '#b89234'; ctx.fillRect(X(qx - 0.07), Y(8.85), 0.14 * T, 0.62 * T);
+                ctx.beginPath(); ctx.arc(X(qx), Y(8.82), T * 0.13, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.ellipse(X(qx), Y(9.5), T * 0.24, T * 0.09, 0, 0, Math.PI * 2); ctx.fill();
+              }
+              // ATMs west + east walls
+              for (const ax of [1.35, 27.7]) {
+                ctx.fillStyle = grad530(X(ax), Y(7.6), X(ax), Y(9.3), '#3e5a74', '#22384c'); ctx.fillRect(X(ax), Y(7.6), 0.95 * T, 1.7 * T);
+                ctx.fillStyle = '#9fe8c8'; ctx.fillRect(X(ax + 0.14), Y(7.85), 0.67 * T, 0.55 * T);
+                ctx.fillStyle = '#0d3d24'; ctx.font = `bold ${Math.max(8, T * 0.24)}px sans-serif`; ctx.textAlign = 'center';
+                ctx.fillText('ATM', X(ax + 0.48), Y(8.22));
+                ctx.fillStyle = '#14181d'; ctx.fillRect(X(ax + 0.18), Y(8.6), 0.59 * T, 0.14 * T);
+                ctx.fillStyle = '#ffd23c'; ctx.fillRect(X(ax + 0.18), Y(8.9), 0.59 * T, 0.1 * T);
+              }
+              // writing tables: deposit slips + pens; benches
+              for (const wx of [2.2, 24.4]) { ctx.fillStyle = '#f4f1e6'; ctx.fillRect(X(wx + 0.5), Y(10.85), 0.8 * T, 0.5 * T); ctx.fillRect(X(wx + 1.9), Y(10.85), 0.8 * T, 0.5 * T);
+                ctx.strokeStyle = '#175e3a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(wx + 1.45), Y(11.3)); ctx.lineTo(X(wx + 1.75), Y(10.95)); ctx.stroke(); }
+              for (const bx of [2.2, 23.2]) { ctx.fillStyle = '#0d3d24'; ctx.fillRect(X(bx), Y(13.6), 4.6 * T, 0.22 * T); ctx.fillStyle = '#2e7a4e';
+                for (let i = 0; i < 6; i++) ctx.fillRect(X(bx + 0.14 + i * 0.74), Y(13.9), 0.58 * T, 0.34 * T); }
+              // manager office desk papers + plant pots by door
+              ctx.fillStyle = '#f4f1e6'; ctx.fillRect(X(23.2), Y(3.5), 0.8 * T, 0.55 * T);
+              for (const px5 of [12.6, 17.4]) { ctx.fillStyle = '#8a4a2e'; ctx.beginPath(); ctx.ellipse(X(px5), Y(15.3), T * 0.34, T * 0.2, 0, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = '#2e7a4e'; for (let lf = 0; lf < 6; lf++) { const la = lf * Math.PI / 3; ctx.beginPath(); ctx.ellipse(X(px5) + Math.cos(la) * T * 0.3, Y(15.05) + Math.sin(la) * T * 0.16, T * 0.3, T * 0.13, la, 0, Math.PI * 2); ctx.fill(); } }
+            } else if (room551 === 'vault') {
+              // v567 VAULT DOOR FLAT AGAINST NORTH WALL (his order):
+              // upright in the wall band (y 0..2.05, same plane as
+              // the garage door / windows), NOT a circle on the
+              // floor. Ellipse = round door seen on the tilted
+              // wall; steel frame panel, hinges, threshold at the
+              // wall base, shadow falling south onto the floor.
+              const vx = 10, vy = 1.18;
+              // steel frame panel set into the wall
+              ctx.fillStyle = 'rgba(0,0,0,0.40)'; ctx.fillRect(X(7.88), Y(0.04), 4.24 * T, 2.06 * T);
+              ctx.fillStyle = grad530(X(8.0), Y(0.10), X(8.0), Y(2.05), '#7d8a91', '#46525a');
+              ctx.fillRect(X(8.0), Y(0.10), 4.0 * T, 1.95 * T);
+              ctx.strokeStyle = '#232a2e'; ctx.lineWidth = Math.max(3, T * 0.10); ctx.strokeRect(X(8.0), Y(0.10), 4.0 * T, 1.95 * T);
+              ctx.strokeStyle = 'rgba(220,232,238,0.45)'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.strokeRect(X(8.12), Y(0.20), 3.76 * T, 1.75 * T);
+              // frame rivets
+              ctx.fillStyle = '#c8d2d8';
+              for (let ri = 0; ri < 7; ri++) { for (const ry of [0.24, 1.92]) { ctx.beginPath(); ctx.arc(X(8.28 + ri * 0.58), Y(ry), Math.max(1.8, T * 0.05), 0, Math.PI * 2); ctx.fill(); } }
+              // round door, upright on the wall (foreshortened)
+              ctx.fillStyle = grad530(X(vx - 1.55), Y(vy - 0.8), X(vx + 1.55), Y(vy + 0.8), '#aebac0', '#4c585f');
+              ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 1.55, T * 0.80, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#232a2e'; ctx.lineWidth = Math.max(4, T * 0.13); ctx.stroke();
+              ctx.strokeStyle = '#39464e'; ctx.lineWidth = Math.max(3, T * 0.08);
+              ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 1.25, T * 0.62, 0, 0, Math.PI * 2); ctx.stroke();
+              ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 0.90, T * 0.44, 0, 0, Math.PI * 2); ctx.stroke();
+              // locking bolts around the door rim
+              for (let bi = 0; bi < 12; bi++) { const ba = bi * Math.PI / 6; ctx.fillStyle = '#d6dee2'; ctx.beginPath(); ctx.ellipse(X(vx) + Math.cos(ba) * T * 1.40, Y(vy) + Math.sin(ba) * T * 0.70, T * 0.09, T * 0.055, 0, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#39464e'; ctx.lineWidth = 1.5; ctx.stroke(); }
+              // hinges on the right edge, against the frame
+              for (const hy of [0.72, 1.58]) { ctx.fillStyle = '#2c363c'; ctx.fillRect(X(11.38), Y(hy), 0.50 * T, 0.20 * T); ctx.fillStyle = '#8a969c'; ctx.beginPath(); ctx.arc(X(11.64), Y(hy + 0.10), T * 0.07, 0, Math.PI * 2); ctx.fill(); }
+              // wheel + spokes + hub, flat on the door face
+              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = Math.max(4, T * 0.11);
+              ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 0.72, T * 0.27, 0, 0, Math.PI * 2); ctx.stroke();
+              for (let sp = 0; sp < 4; sp++) { const sa = sp * Math.PI / 2 + 0.4; ctx.beginPath(); ctx.moveTo(X(vx), Y(vy)); ctx.lineTo(X(vx) + Math.cos(sa) * T * 0.72, Y(vy) + Math.sin(sa) * T * 0.27); ctx.stroke(); }
+              ctx.fillStyle = '#b89234'; ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 0.20, T * 0.10, 0, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#7a5c14'; ctx.lineWidth = 2; ctx.stroke();
+              // VAULT plaque on the frame, above the door
+              ctx.fillStyle = '#0d3d24'; ctx.beginPath(); ctx.roundRect(X(9.05), Y(0.14), 1.9 * T, 0.30 * T, 0.08 * T); ctx.fill();
+              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2; ctx.stroke();
+              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(10, T * 0.24)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('VAULT', X(vx), Y(0.30));
+              // threshold strip at wall base + shadow on floor
+              ctx.fillStyle = '#39464e'; ctx.fillRect(X(8.0), Y(1.96), 4.0 * T, 0.09 * T);
+              ctx.fillStyle = 'rgba(10,16,20,0.30)'; ctx.fillRect(X(8.0), Y(2.05), 4.0 * T, 0.20 * T);
+              ctx.fillStyle = 'rgba(10,16,20,0.16)'; ctx.fillRect(X(8.0), Y(2.25), 4.0 * T, 0.18 * T);
+              // safe-deposit box grids on locker furn
+              const boxes566 = (bx: number, by: number, bw: number, bh: number) => {
+                ctx.fillStyle = grad530(X(bx), Y(by), X(bx), Y(by + bh), '#8a969c', '#525e64'); ctx.fillRect(X(bx), Y(by), bw * T, bh * T);
+                ctx.strokeStyle = 'rgba(20,28,32,0.75)'; ctx.lineWidth = 1.8;
+                const cols = Math.max(2, Math.floor(bw / 0.62)), rows = Math.max(2, Math.floor(bh / 0.42));
+                for (let cx2 = 0; cx2 < cols; cx2++) for (let cy2 = 0; cy2 < rows; cy2++) {
+                  const bxx = bx + 0.08 + cx2 * ((bw - 0.16) / cols), byy = by + 0.06 + cy2 * ((bh - 0.12) / rows);
+                  ctx.strokeRect(X(bxx), Y(byy), ((bw - 0.16) / cols - 0.07) * T, ((bh - 0.12) / rows - 0.06) * T);
+                  ctx.fillStyle = '#e8c96a'; ctx.beginPath(); ctx.arc(X(bxx + (bw - 0.16) / cols / 2), Y(byy + (bh - 0.12) / rows / 2), Math.max(1.8, T * 0.05), 0, Math.PI * 2); ctx.fill();
+                }
+              };
+              boxes566(1.4, 2.5, 5.2, 0.85); boxes566(13.4, 2.5, 5.2, 0.85);
+              boxes566(1.35, 4.6, 0.95, 4.6); boxes566(17.7, 4.6, 0.95, 4.6);
+              // cash table: money stacks + gold bars
+              ctx.fillStyle = grad530(X(6.8), Y(6.4), X(6.8), Y(8.1), '#5d6d63', '#39463e'); ctx.fillRect(X(6.8), Y(6.4), 6.4 * T, 1.7 * T);
+              ctx.strokeStyle = 'rgba(10,30,18,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(X(6.8), Y(6.4), 6.4 * T, 1.7 * T);
+              money566(7.3, 6.75, 9); money566(11.3, 6.75, 9);
+              for (let gi = 0; gi < 6; gi++) { const gx = 9.35 + (gi % 3) * 0.62, gy = 6.72 + Math.floor(gi / 3) * 0.52;
+                ctx.fillStyle = '#e8c96a'; ctx.beginPath(); ctx.moveTo(X(gx + 0.08), Y(gy + 0.42)); ctx.lineTo(X(gx + 0.2), Y(gy)); ctx.lineTo(X(gx + 0.42), Y(gy)); ctx.lineTo(X(gx + 0.54), Y(gy + 0.42)); ctx.closePath(); ctx.fill();
+                ctx.strokeStyle = '#8a6a10'; ctx.lineWidth = 1.8; ctx.stroke(); }
+              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(10, T * 0.32)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('SAFE DEPOSIT', X(4), Y(3.72)); ctx.fillText('SAFE DEPOSIT', X(16), Y(3.72));
+            }
+          }
+          if (isPolice558 || isHospital564 || isBank566) {
             // v560 POLICE TEXTURE DETAIL (all screens): ceiling
             // light pools, wall contact shadows, floor sheen,
             // scuffs, vignette -- 3D hues + shadows over every
@@ -6023,6 +6203,21 @@ export const StreetBoard: React.FC = () => {
               { y: 12.6, draw: () => drawActor(images.get(custSheets[(ind.seed + 2) % custSheets.length]), 24.5, 12.6, Math.PI, false) },
               { y: 16.3, draw: () => drawActor(images.get('officer-sheet'), 20, 16.3, Math.PI / 2, false) }, // yard guard
             ] : []),
+            ...(isBank566 && room551 === 'entrance' ? [
+              { y: 4.35, draw: () => drawActor(images.get('business1-sheet'), 5, 4.35, -Math.PI / 2, false) }, // tellers behind counter
+              { y: 4.35, draw: () => drawActor(images.get('business2-sheet'), 9.5, 4.35, -Math.PI / 2, false) },
+              { y: 4.35, draw: () => drawActor(images.get('business1-sheet'), 14, 4.35, -Math.PI / 2, false) },
+              { y: 4.35, draw: () => drawActor(images.get('business2-sheet'), 18.5, 4.35, -Math.PI / 2, false) },
+              { y: 7.6, draw: () => drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), 9.5, 7.6, Math.PI / 2, false) }, // customers at tellers
+              { y: 7.6, draw: () => drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), 14, 7.6, Math.PI / 2, false) },
+              { y: 8.4, draw: () => drawActor(images.get(custSheets[(ind.seed + 5) % custSheets.length]), 11.5, 8.4, Math.PI / 2, false) }, // queue
+              { y: ind.custY, draw: () => drawActor(images.get(custSheets[(ind.seed + 2) % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving) }, // walking customer
+              { y: 7.6, draw: () => drawActor(images.get('business2-sheet'), 25.5, 7.6, -Math.PI / 2, false) }, // manager
+              { y: 12.2, draw: () => drawActor(images.get('officer-sheet'), 26.5, 12.2, Math.PI, false) }, // guard
+            ] : isBank566 && room551 === 'vault' ? [
+              { y: 3.6, draw: () => drawActor(images.get('business1-sheet'), 10, 3.6, Math.PI / 2, false) }, // v567 manager in front of wall vault door
+              { y: 9.6, draw: () => drawActor(images.get('officer-sheet'), 15.8, 9.6, Math.PI, false) }, // vault guard
+            ] : []),
             ...(isHospital564 ? [
               { y: 5.4, draw: () => drawActor(images.get('medic-sheet'), 10.2, 5.4, Math.PI / 2, false) }, // doctor at bay
               { y: 9.4, draw: () => drawActor(images.get('medic-sheet'), 14, 9.4, -Math.PI / 2, false) }, // triage nurse
@@ -6116,7 +6311,7 @@ export const StreetBoard: React.FC = () => {
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           if (isTrap556) { ctx.fillStyle = 'rgba(12,10,22,0.20)'; ctx.fillRect(0, 0, w, h); const lamp556 = ctx.createRadialGradient(X(6), Y(10.5), T * 0.3, X(6), Y(10.5), T * 5.2); lamp556.addColorStop(0, 'rgba(255,190,90,0.20)'); lamp556.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = lamp556; ctx.fillRect(0, 0, w, h); } // v556 dim trap lighting, one warm lamp
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen ? '' : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'hospital' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen ? '' : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
@@ -6268,7 +6463,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.565', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.567', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -6285,13 +6480,13 @@ export const StreetBoard: React.FC = () => {
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
             (ind as any).mallRoom529 = null; (ind as any).garage535 = false; (ind as any).balcony548 = false; (ind as any).upstairs549 = false; (ind as any).helipad549 = false; (ind as any).mansionRoom551 = 'entrance'; (ind as any).houseKind533 = storeHit.type === 'house' ? (storeHit.g.kind533 || '1level') : null;
-            const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16] }; // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
+            const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17] }; // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
             const [hw533, hh533] = hd533[(ind as any).houseKind533] || [16, 12];
             ind.x = ind.type === 'house' ? ((ind as any).houseKind533 === 'mobile' ? 4.5 : (ind as any).houseKind533 === 'trap' ? 6 : hw533 / 2) : ind.type === 'mall' ? 52 : ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : ind.type === 'dollar' ? 9 : 8; ind.y = ind.type === 'house' ? hh533 - 1.85 : ind.type === 'mall' ? 10.9 : ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : ind.type === 'dollar' ? 10.15 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
             ind.exitX = hero.x; ind.exitY = hero.y;
             ind.fadeAt = performance.now(); ind.talk = -1; ind.talkAt = 0; ind.shopOpen = false; ind.shopRects = []; // v273: no speech box; v274 shop window closed on entry
             ind.crossWas = true;
-            ind.custX = (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' ? 12 : (ind as any).houseKind533 === 'trap' ? 15.95 : ind.type === 'house' ? 6.5 : ind.type === 'mall' ? 8 : ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' ? 13.5 : (ind as any).houseKind533 === 'trap' ? 10.5 : ind.type === 'mall' ? 7.6 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = (ind as any).houseKind533 === 'police' ? 5.3 : ind.type === 'house' ? 3.6 : ind.type === 'mall' ? 96 : ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = (ind as any).houseKind533 === 'police' ? 9.6 : ind.type === 'house' ? hh533 - 2.85 : ind.type === 'mall' ? 10.4 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = (ind as any).houseKind533 === 'police' ? 11.8 : ind.type === 'house' ? 6.4 : ind.type === 'mall' ? 52 : ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = (ind as any).houseKind533 === 'police' ? 5.6 : ind.type === 'house' ? 4.6 : ind.type === 'mall' ? 7.4 : ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
+            ind.custX = (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 12 : (ind as any).houseKind533 === 'trap' ? 15.95 : ind.type === 'house' ? 6.5 : ind.type === 'mall' ? 8 : ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 13.5 : (ind as any).houseKind533 === 'trap' ? 10.5 : ind.type === 'mall' ? 7.6 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = (ind as any).houseKind533 === 'police' ? 5.3 : ind.type === 'house' ? 3.6 : ind.type === 'mall' ? 96 : ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = (ind as any).houseKind533 === 'police' ? 9.6 : ind.type === 'house' ? hh533 - 2.85 : ind.type === 'mall' ? 10.4 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = (ind as any).houseKind533 === 'police' ? 11.8 : ind.type === 'house' ? 6.4 : ind.type === 'mall' ? 52 : ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = (ind as any).houseKind533 === 'police' ? 5.6 : ind.type === 'house' ? 4.6 : ind.type === 'mall' ? 7.4 : ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
             // v515 CORNER HEALTH (his order): SOME grocery stores
             // (about half) have a health pickup in the corner.
             // Deterministic by the store's real lat/lng, so the
@@ -16256,7 +16451,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.565
+        OpenStreetMap · BUILD v2026.12.26.567
       </div>
     </div>
   );
