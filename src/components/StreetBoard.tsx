@@ -292,6 +292,17 @@ export const StreetBoard: React.FC = () => {
     { key: 'hat', name: 'CAP', slot524: 'hat', price: 6, icon: '🧢', hue: 0, color: '#d92b20' },
     { key: 'socks', name: 'SOCKS', slot524: 'shoes', price: 5, icon: '🧦', hue: 0, color: '#ffffff' },
     { key: 'underwear', name: 'UNDERWEAR', slot524: 'bottom', price: 5, icon: '🩲', hue: 260, color: '#ffffff' },
+    // v605 GANG WEAR (his order): dollar only, gang colors --
+    // red / blue / black / yellow tees + bandanas. Tee/bandana
+    // drawn as colored overlay (hue 0, skin stays his color).
+    { key: 'gangredtee', name: 'RED TEE', slot524: 'top', price: 10, icon: '👕', hue: 0, color: '#d92b20' },
+    { key: 'gangbluetee', name: 'BLUE TEE', slot524: 'top', price: 10, icon: '👕', hue: 0, color: '#2e6bff' },
+    { key: 'gangblacktee', name: 'BLACK TEE', slot524: 'top', price: 10, icon: '👕', hue: 0, color: '#1c1c22' },
+    { key: 'gangyellowtee', name: 'YELLOW TEE', slot524: 'top', price: 10, icon: '👕', hue: 0, color: '#f2c230' },
+    { key: 'gangredbandana', name: 'RED BANDANA', slot524: 'hat', price: 6, icon: '🧣', hue: 0, color: '#d92b20' },
+    { key: 'gangbluebandana', name: 'BLUE BANDANA', slot524: 'hat', price: 6, icon: '🧣', hue: 0, color: '#2e6bff' },
+    { key: 'gangblackbandana', name: 'BLACK BANDANA', slot524: 'hat', price: 6, icon: '🧣', hue: 0, color: '#1c1c22' },
+    { key: 'gangyellowbandana', name: 'YELLOW BANDANA', slot524: 'hat', price: 6, icon: '🧣', hue: 0, color: '#f2c230' },
   ] as Array<{ key: string; name: string; slot524: string; price: number; icon: string; hue: number; color: string }>;
   // v527 MALL FULL CLOTHES: every modular type, prices above
   // dollar basics. Same try-on preview before buying.
@@ -353,7 +364,11 @@ export const StreetBoard: React.FC = () => {
   const outfitHue524 = (pl: any) => { const o = pl.outfit || {}; const top = ALL_CLOTHES527.find((c) => c.key === o.top); const bot = ALL_CLOTHES527.find((c) => c.key === o.bottom); return (top?.hue || 0) + (bot ? Math.round(bot.hue / 3) : 0); };
   const drawOutfit524 = (ctx: any, pl: any, cx: number, cy: number, size: number) => {
     const o = pl.outfit || {};
-    if (o.hat) { const c = ALL_CLOTHES527.find((x) => x.key === o.hat); ctx.fillStyle = c?.color || '#d92b20'; ctx.beginPath(); ctx.ellipse(cx, cy - size * 0.36, size * 0.20, size * 0.10, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - size * 0.20, cy - size * 0.37, size * 0.46, size * 0.05); }
+    // v605 gang tee: colored torso + sleeves over his shirt
+    if (o.top && o.top.startsWith('gang') && o.top.endsWith('tee')) { const c = ALL_CLOTHES527.find((x) => x.key === o.top); ctx.fillStyle = c?.color || '#d92b20'; ctx.beginPath(); ctx.roundRect(cx - size * 0.11, cy - size * 0.03, size * 0.22, size * 0.21, size * 0.04); ctx.fill(); for (const dx of [-0.135, 0.135]) { ctx.beginPath(); ctx.ellipse(cx + dx * size, cy + size * 0.03, size * 0.05, size * 0.075, dx < 0 ? 0.5 : -0.5, 0, Math.PI * 2); ctx.fill(); } ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = Math.max(1.5, size * 0.015); ctx.beginPath(); ctx.roundRect(cx - size * 0.11, cy - size * 0.03, size * 0.22, size * 0.21, size * 0.04); ctx.stroke(); }
+    // v605 gang bandana: head band + knot tails, no cap brim
+    if (o.hat && o.hat.startsWith('gang') && o.hat.endsWith('bandana')) { const c = ALL_CLOTHES527.find((x) => x.key === o.hat); ctx.fillStyle = c?.color || '#d92b20'; ctx.beginPath(); ctx.ellipse(cx, cy - size * 0.31, size * 0.135, size * 0.075, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - size * 0.135, cy - size * 0.32, size * 0.27, size * 0.045); ctx.beginPath(); ctx.moveTo(cx + size * 0.13, cy - size * 0.30); ctx.lineTo(cx + size * 0.19, cy - size * 0.16); ctx.lineTo(cx + size * 0.135, cy - size * 0.15); ctx.lineTo(cx + size * 0.10, cy - size * 0.27); ctx.closePath(); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.85)'; for (const dx of [-0.09, -0.03, 0.03, 0.09]) { ctx.beginPath(); ctx.arc(cx + dx * size, cy - size * 0.30, Math.max(1.2, size * 0.012), 0, Math.PI * 2); ctx.fill(); } }
+    else if (o.hat) { const c = ALL_CLOTHES527.find((x) => x.key === o.hat); ctx.fillStyle = c?.color || '#d92b20'; ctx.beginPath(); ctx.ellipse(cx, cy - size * 0.36, size * 0.20, size * 0.10, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(cx - size * 0.20, cy - size * 0.37, size * 0.46, size * 0.05); }
     if (o.shoes) { const sc = ALL_CLOTHES527.find((x) => x.key === o.shoes); ctx.fillStyle = sc?.color || '#ffffff'; ctx.strokeStyle = o.shoes === 'boots' ? '#3a2c20' : '#d92b20'; ctx.lineWidth = Math.max(1.5, size * 0.02); for (const dx of [-0.13, 0.13]) { ctx.beginPath(); ctx.ellipse(cx + dx * size, cy + size * 0.42, size * 0.11, size * 0.05, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); } }
     if (o.accessory === 'chain') { ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = Math.max(2, size * 0.035); ctx.beginPath(); ctx.arc(cx, cy - size * 0.10, size * 0.16, 0.25 * Math.PI, 0.75 * Math.PI); ctx.stroke(); ctx.fillStyle = '#ffd23c'; ctx.beginPath(); ctx.arc(cx, cy + size * 0.07, size * 0.045, 0, Math.PI * 2); ctx.fill(); }
     if (o.accessory === 'shades') { ctx.fillStyle = '#14141a'; ctx.fillRect(cx - size * 0.20, cy - size * 0.30, size * 0.40, size * 0.09); }
@@ -4129,7 +4144,7 @@ export const StreetBoard: React.FC = () => {
             doBuy: () => { plS.foods[f.key] = (plS.foods[f.key] || 0) + 1; }, doSell: () => { plS.foods[f.key]--; },
           }));
           const clothesItems: any[] = CLOTHES_ITEMS.map((f, i) => ({
-            slot: -60 - i, name: f.name, cat: 'CLOTHES', desc: 'wear it (□) · auto-wears on buy', icon: f.icon, key: f.key, cloth524: f,
+            slot: -60 - i, name: f.name, cat: f.key.startsWith('gang') ? 'GANG WEAR' : 'CLOTHES', desc: 'wear it (□) · auto-wears on buy', icon: f.icon, key: f.key, cloth524: f,
             buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
             owned: () => 'x' + fmtN((plS as any).clothes?.[f.key] || 0) + ((plS as any).outfit?.[f.slot524] === f.key ? ' WORN' : ''), canBuy: () => true, canSell: () => ((plS as any).clothes?.[f.key] || 0) > 0,
             doBuy: () => { (plS as any).clothes = (plS as any).clothes || {}; (plS as any).clothes[f.key] = ((plS as any).clothes[f.key] || 0) + 1; (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = f.key; },
@@ -4237,7 +4252,7 @@ export const StreetBoard: React.FC = () => {
             }
           } else if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
-            shopSay(isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : '') : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
+            shopSay(isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes · gang wear' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : '') : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
           } else if (ind.shopOpen) {
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             if (up && !ind.shopUpWas) ind.shopSel = (ind.shopSel + shopItems.length - 1) % shopItems.length;
@@ -8841,7 +8856,7 @@ if (isWarehouse599) {
               ctx.fillStyle='#0a7a3d';ctx.fillRect(X(ax),Y(4.2),0.9*T,0.2*T);
               for(let r3=0;r3<10;r3++){ctx.fillStyle='rgba(0,0,0,0.25)';ctx.fillRect(X(ax+0.04),Y(4.78+r3*0.4),0.82*T,0.04*T);
                 for(let i=0;i<2;i++){ctx.fillStyle=pal.goods[Math.floor(rnd(ax*10+r3*7+i*3)*pal.goods.length)];ctx.fillRect(X(ax+0.09+i*0.4),Y(4.5+r3*0.4),0.32*T,0.28*T);ctx.fillStyle='rgba(255,255,255,0.75)';ctx.fillRect(X(ax+0.09+i*0.4),Y(4.5+r3*0.4),0.32*T,0.06*T);}}
-              if(nm==='CLOTHES'){ctx.strokeStyle='#8a8f96';ctx.lineWidth=Math.max(2,T*0.05);ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(4.45));ctx.lineTo(X(ax+0.45),Y(8.5));ctx.stroke();for(let r3=0;r3<6;r3++){const sy=4.62+r3*0.64;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(sy));ctx.lineTo(X(ax+0.14),Y(sy+0.2));ctx.lineTo(X(ax+0.76),Y(sy+0.2));ctx.closePath();ctx.stroke();ctx.fillStyle=['#d92b20','#2e6bff','#1d9e4b','#f2c230','#c94f7c','#ffffff'][r3];ctx.fillRect(X(ax+0.18),Y(sy+0.18),0.54*T,0.42*T);ctx.fillRect(X(ax+0.06),Y(sy+0.2),0.14*T,0.24*T);ctx.fillRect(X(ax+0.7),Y(sy+0.2),0.14*T,0.24*T);}}
+              if(nm==='CLOTHES'){ctx.strokeStyle='#8a8f96';ctx.lineWidth=Math.max(2,T*0.05);ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(4.45));ctx.lineTo(X(ax+0.45),Y(8.5));ctx.stroke();for(let r3=0;r3<6;r3++){const sy=4.62+r3*0.64;ctx.strokeStyle='#555';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(X(ax+0.45),Y(sy));ctx.lineTo(X(ax+0.14),Y(sy+0.2));ctx.lineTo(X(ax+0.76),Y(sy+0.2));ctx.closePath();ctx.stroke();ctx.fillStyle=['#d92b20','#2e6bff','#1c1c22','#f2c230','#d92b20','#2e6bff'][r3];ctx.fillRect(X(ax+0.18),Y(sy+0.18),0.54*T,0.42*T);ctx.fillRect(X(ax+0.06),Y(sy+0.2),0.14*T,0.24*T);ctx.fillRect(X(ax+0.7),Y(sy+0.2),0.14*T,0.24*T);}}
               ctx.fillStyle='#d92b20';ctx.fillRect(X(ax),Y(8.53),0.9*T,0.27*T);ctx.fillStyle='#fff';ctx.font=`bold ${Math.max(8,T*0.23)}px sans-serif`;ctx.fillText('DEAL',X(ax+0.45),Y(8.68));
               ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=2;ctx.strokeRect(X(ax),Y(4.2),0.9*T,4.6*T);
               sectionSign(ax+0.45,3.86,nm,bg); priceTag(ax+0.45,5.1,tag);}
@@ -9733,7 +9748,7 @@ if (isWarehouse599) {
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
             ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/' + maxHp519(plS) + '   ARMOR ' + Math.round(plS.armor) + '/100', w / 2 + ((isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') && ind.shopTab === 0 ? 62 : 0), py + 68);
             ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillText(isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'cheap snacks · bandages · few cheap basics — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : ' — □ eat picked') : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
+            ctx.fillText(isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'cheap snacks · bandages · clothes · gang wear — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : ' — □ eat picked') : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
             // item rows with a picture of the item
             const drawShopIcon = (slotI: number, cxI: number, cyI: number, u: number) => {
               ctx.save(); ctx.translate(cxI, cyI); ctx.lineJoin = 'round';
@@ -9835,7 +9850,7 @@ if (isWarehouse599) {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.604', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.605', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -19961,7 +19976,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.604
+        OpenStreetMap · BUILD v2026.12.26.605
       </div>
     </div>
   );
