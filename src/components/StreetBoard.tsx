@@ -3046,7 +3046,7 @@ export const StreetBoard: React.FC = () => {
           const isTheater596 = isHouse && (ind as any).houseKind533 === 'theater'; // v596 THEATER entrance + theater separate screens (his spec)
           const isZoo597 = isHouse && (ind as any).houseKind533 === 'zoo'; // v597 ZOO 1 huge screen sections of different animals (his spec, our design)
           const isWarehouse599 = isHouse && (ind as any).houseKind533 === 'warehouse'; // v599 WAREHOUSE huge like 4 screens in one, forklift, stairs to office own screen (his spec)
-          const wareVar603 = isWarehouse599 ? (typeof (ind as any).wareVar603 === 'number' ? (ind as any).wareVar603 : Math.abs(Math.round(ind.exitX * 3 + ind.exitY * 7)) % 3) : 0; // v603 3 different warehouse mazes, stairs/office moved each, same warehouse same maze
+          const wareVar603 = isWarehouse599 ? (typeof (ind as any).wareVar603 === 'number' ? (ind as any).wareVar603 : Math.abs(Math.round(ind.exitX * 3 + ind.exitY * 7)) % 3) : 0; // v603 3 different warehouse mazes, stairs/office moved each, v604 rerolled random on every entry from outside
           const isSchool579 = isSchoolKind579 || isCollege579;
           const houseKind533: string = (ind as any).houseKind533 || '1level';
           // v553 MANSION = 9 SEPARATE SCREENS (his count): entrance,
@@ -9835,7 +9835,7 @@ if (isWarehouse599) {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.603', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.604', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -9852,6 +9852,7 @@ if (isWarehouse599) {
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
             (ind as any).mallRoom529 = null; (ind as any).garage535 = false; (ind as any).balcony548 = false; (ind as any).upstairs549 = false; (ind as any).helipad549 = false; (ind as any).mansionRoom551 = 'entrance'; (ind as any).houseKind533 = storeHit.type === 'house' ? (storeHit.g.kind533 || '1level') : null;
+            if ((ind as any).houseKind533 === 'warehouse') { const prev604 = typeof (ind as any).wareVar603 === 'number' ? (ind as any).wareVar603 : -1; const opts604 = [0, 1, 2].filter((v604) => v604 !== prev604); (ind as any).wareVar603 = opts604[Math.floor(Math.random() * opts604.length)]; } // v604 warehouse maze random every time player goes in (never same as last visit); office return does not reroll
             const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48], warehouse: [80, 52] }; // v587 prison entrance entry dims // v569 casino entrance entry dims // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
             const [hw533, hh533] = hd533[(ind as any).houseKind533] || [16, 12];
             ind.x = ind.type === 'house' ? ((ind as any).houseKind533 === 'mobile' ? 4.5 : (ind as any).houseKind533 === 'trap' ? 6 : hw533 / 2) : ind.type === 'mall' ? 52 : ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : ind.type === 'dollar' ? 9 : 8; ind.y = ind.type === 'house' ? hh533 - 1.85 : ind.type === 'mall' ? 10.9 : ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : ind.type === 'dollar' ? 10.15 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
@@ -19960,7 +19961,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.603
+        OpenStreetMap · BUILD v2026.12.26.604
       </div>
     </div>
   );
