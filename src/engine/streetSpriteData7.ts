@@ -1,4 +1,4 @@
-// sprite data part 7 aggregator (sub-files split small for Studio pull) — v604
+// sprite data part 7 aggregator (sub-files split small for Studio pull) — v604 sync2
 import { STREET_SPRITES_7A } from './streetSpriteData7a';
 import { STREET_SPRITES_7B } from './streetSpriteData7b';
 import { STREET_SPRITES_7C } from './streetSpriteData7c';
