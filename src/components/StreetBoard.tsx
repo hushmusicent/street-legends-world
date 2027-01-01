@@ -568,7 +568,7 @@ export const StreetBoard: React.FC = () => {
   const railroadRef = useRef<GasStation[]>([]);
   const subwayRef = useRef<GasStation[]>([]);
   const trailerRef = useRef<GasStation[]>([]);
-  const busRef = useRef<GasStation[]>([]); const busStopRef = useRef<GasStation[]>([]); const marinaRef = useRef<GasStation[]>([]); const militaryRef = useRef<GasStation[]>([]); const churchRef = useRef<GasStation[]>([]); const theaterRef = useRef<GasStation[]>([]); const zooRef = useRef<GasStation[]>([]); const autoRef = useRef<GasStation[]>([]); const postRef = useRef<GasStation[]>([]); const courtRef = useRef<GasStation[]>([]); const farmRef = useRef<GasStation[]>([]); const wareRef = useRef<GasStation[]>([]); const lightRef = useRef<GasStation[]>([]);
+  const busRef = useRef<GasStation[]>([]); const busStopRef = useRef<GasStation[]>([]); const marinaRef = useRef<GasStation[]>([]); const militaryRef = useRef<GasStation[]>([]); const churchRef = useRef<GasStation[]>([]); const theaterRef = useRef<GasStation[]>([]); const zooRef = useRef<GasStation[]>([]); const autoRef = useRef<GasStation[]>([]); const postRef = useRef<GasStation[]>([]); const courtRef = useRef<GasStation[]>([]); const farmRef = useRef<GasStation[]>([]); const farmAnimalsRef598 = useRef<Map<string, any[]>>(new Map()); const wareRef = useRef<GasStation[]>([]); const lightRef = useRef<GasStation[]>([]);
   const greyRoutesRef = useRef<Array<Array<[number, number]>>>([]);
   useEffect(() => {
     const cities: Array<[number, number]> = [
@@ -2991,6 +2991,7 @@ export const StreetBoard: React.FC = () => {
             { list: autoRef.current, type: 'house', label: 'AUTO SHOP', half: 22, kind533: 'autoshop' }, // v594 AUTO SHOP fix-it ONE screen
             { list: theaterRef.current, type: 'house', label: 'THEATER', half: 24, kind533: 'theater' }, // v596 THEATER 2 screens (his spec)
             { list: zooRef.current, type: 'house', label: 'ZOO', half: 34, kind533: 'zoo' }, // v597 ZOO 1 huge screen, animal sections (his spec)
+            { list: wareRef.current, type: 'house', label: 'WAREHOUSE', half: 26, kind533: 'warehouse' }, // v599 WAREHOUSE huge 4-screens-in-one + office own screen (his spec)
           ];
           let best: { g: any; type: string; label: string; score: number } | null = null;
           for (const L of lists) for (const g of L.list) {
@@ -3044,6 +3045,8 @@ export const StreetBoard: React.FC = () => {
           const isAuto594 = isHouse && (ind as any).houseKind533 === 'autoshop'; // v594 AUTO SHOP fix-it ONE screen, look like auto shop
           const isTheater596 = isHouse && (ind as any).houseKind533 === 'theater'; // v596 THEATER entrance + theater separate screens (his spec)
           const isZoo597 = isHouse && (ind as any).houseKind533 === 'zoo'; // v597 ZOO 1 huge screen sections of different animals (his spec, our design)
+          const isWarehouse599 = isHouse && (ind as any).houseKind533 === 'warehouse'; // v599 WAREHOUSE huge like 4 screens in one, forklift, stairs to office own screen (his spec)
+          const wareVar603 = isWarehouse599 ? (typeof (ind as any).wareVar603 === 'number' ? (ind as any).wareVar603 : Math.abs(Math.round(ind.exitX * 3 + ind.exitY * 7)) % 3) : 0; // v603 3 different warehouse mazes, stairs/office moved each, same warehouse same maze
           const isSchool579 = isSchoolKind579 || isCollege579;
           const houseKind533: string = (ind as any).houseKind533 || '1level';
           // v553 MANSION = 9 SEPARATE SCREENS (his count): entrance,
@@ -3513,6 +3516,71 @@ export const StreetBoard: React.FC = () => {
             [27, 36, 7, 2.2, 'ticket597'], [38, 36, 7, 2.2, 'gift597'],
             [25.5, 41, 5, 1.1, 'pbench'], [41.5, 41, 5, 1.1, 'pbench'],
           ] } };
+          // v599 WAREHOUSE (his spec): HUGE like 4 screens
+          // in one (80x52, camera follows), pallet racking
+          // aisles, pallet/box stacks, loading docks, ONE
+          // forklift, STAIRS up the east side to a door,
+          // OFFICE its own separate screen through it.
+          // v602 BOX MAZE (his spec): boxes in kind of a
+          // maze + FENCE OFF the stairs area, you gotta go
+          // through the maze to get to the office. Serpentine
+          // box walls, gaps alternate west/east, dead-end box
+          // stubs in every band. Stairs fenced west+north+
+          // south, ONE gate at the stair bottom (y40-43.8).
+          // Only way to the gate: maze north, then the east
+          // descent lane (west of the fence) back south.
+          // v603 THREE DIFFERENT WAREHOUSE MAZES (his order):
+          // A east-wall stairs -> NE office door (v602),
+          // B west-wall stairs -> NW office door, maze gaps
+          // flipped, C center stairs north -> turn east ->
+          // EAST office door, vertical box maze. Stairs
+          // fenced + one gate each; maze is the only way.
+          const wareFurnA603: Array<[number, number, number, number, string]> = [
+            [15, 38, 55.3, 3, 'mazebox599'], [1.2, 30, 55.8, 3, 'mazebox599'],
+            [15, 22, 55.3, 3, 'mazebox599'], [1.2, 14, 55.8, 3, 'mazebox599'],
+            [70.3, 14, 2.5, 38, 'mazebox599'],
+            [28, 33, 2.5, 3, 'mazebox599'], [42, 25, 2.5, 3, 'mazebox599'],
+            [24, 17, 2.5, 3, 'mazebox599'], [36, 8, 2.5, 6, 'mazebox599'], [54, 4.5, 2.5, 6.5, 'mazebox599'],
+            [22, 44, 8, 4, 'pallets599'], [3, 5, 11, 4, 'crates599'],
+            [47, 40.5, 11, 7, 'forklift599'],
+            [3, 45.5, 16, 5, 'dock599'], [58, 45.5, 12, 5, 'dock599'],
+            [75.35, 5, 0.5, 35, 'fence599'], [70.3, 4.75, 5.55, 0.5, 'fence599'],
+            [70.3, 2, 0.5, 3.25, 'fence599'], [72.8, 43.8, 7.2, 0.5, 'fence599'],
+          ];
+          const wareFurnB603 = wareFurnA603.map(([fx, fy, fw, fh, fk]) => [80 - fx - fw, fy, fw, fh, fk] as [number, number, number, number, string]); // B mirrored: west stairs, gaps flipped
+          const wareFurnC603: Array<[number, number, number, number, string]> = [
+            [14, 3, 3, 36, 'mazebox599'], // V1 west wall, gap south
+            [26, 13, 3, 31, 'mazebox599'], // V2 gap north + south underpass
+            [29, 36, 5.6, 3, 'mazebox599'], // closes east lane south (no shortcut to gate)
+            [50, 3, 3, 33, 'mazebox599'], [62, 13, 3, 23, 'mazebox599'], // east dead-end maze
+            [34.6, 12, 0.5, 30.9, 'fence599'], // fence west of center stairs, GATE gap y9-12 at top
+            [42.8, 12, 0.5, 27.3, 'fence599'], // fence east of center stairs
+            [34.6, 8.6, 44.4, 0.5, 'fence599'], // fence north of landing + east lane
+            [34.6, 42.9, 44.4, 0.5, 'fence599'], // fence south of stairs + short flight
+            [43.3, 39.3, 35.7, 0.5, 'fence599'], // fence north of east short flight
+            [20, 24, 3, 2.5, 'mazebox599'], [56, 24, 3, 2.5, 'mazebox599'],
+            [69, 30, 3, 2.5, 'mazebox599'],
+            [3, 36, 8, 4, 'pallets599'], [66, 5, 11, 4, 'crates599'],
+            [2, 24, 11, 7, 'forklift599'],
+            [3, 45.5, 16, 5, 'dock599'], [58, 45.5, 12, 5, 'dock599'],
+          ];
+          const wareFurn599 = wareVar603 === 1 ? wareFurnB603 : wareVar603 === 2 ? wareFurnC603 : wareFurnA603;
+          const wareDoor603 = wareVar603 === 1 ? { side: 'N', at: 7.4, to: 'office', sx: 14, sy: 15.2, label: '↑ OFFICE' }
+            : wareVar603 === 2 ? { side: 'E', at: 41.2, to: 'office', sx: 14, sy: 15.2, label: 'OFFICE →' }
+            : { side: 'N', at: 72.6, to: 'office', sx: 14, sy: 15.2, label: '↑ OFFICE' };
+          const wareBack603 = wareVar603 === 1 ? { sx: 7.4, sy: 3.6 } : wareVar603 === 2 ? { sx: 77.2, sy: 41.2 } : { sx: 72.6, sy: 3.6 };
+          const WARE599: Record<string, any> = {
+            entrance: { label: 'WAREHOUSE', w: 80, h: 52, doors: [wareDoor603],
+              walls: [], furn: wareFurn599 },
+            office: { label: 'OFFICE', w: 28, h: 18, doors: [
+              { side: 'S', at: 14, to: 'entrance', sx: wareBack603.sx, sy: wareBack603.sy, label: '↓ WAREHOUSE' } ],
+              walls: [], furn: [
+                [3, 3.2, 7.5, 2.4, 'odesk599'], [17.5, 3.2, 7.5, 2.4, 'odesk599'],
+                [10, 8.2, 8, 3, 'otable599'],
+                [3, 12.5, 8, 2.2, 'ocab599'], [18, 12.5, 7, 2.2, 'ocouch599'],
+                [23.8, 7.6, 2.2, 3.4, 'ocab599'],
+              ] },
+          };
           // v575 HOTEL (his spec): LOBBY with elevator,
           // ELEVATOR own screen with buttons to floors,
           // 4 FLOORS all separate screens, each floor 6 doors,
@@ -3610,7 +3678,7 @@ export const StreetBoard: React.FC = () => {
               [20.5, 23.0, 14.0, 7.6, 'pool575'], [19.4, 21.4, 3.2, 0.9, 'pbench'], [31.4, 21.4, 3.2, 0.9, 'pbench'], // pool + loungers
               [38.6, 23.2, 1.6, 1.6, 'pcabinet'], [50.8, 23.2, 1.6, 1.6, 'pcabinet'], [40.0, 31.6, 4.2, 0.9, 'pbench'], [47.0, 31.6, 4.2, 0.9, 'pbench'], // hoop bases + benches
             ] };
-          const M551: Record<string, any> = isPolice558 ? P558 : isHospital564 ? H564 : isBank566 ? B566 : isCasino568 ? C568 : isBarClub573 ? BC573 : isHotel575 ? HT575 : isSchoolKind579 ? SCH579 : isCollege579 ? COL579 : isLibrary582 ? LIB582 : isChurch584 ? CH584 : isPrison587 ? PR587 : isAirport591 ? AIR591 : isRestaurant593 ? REST593 : isAuto594 ? AUTO594 : isTheater596 ? TH596 : isZoo597 ? ZOO597 : {
+          const M551: Record<string, any> = isPolice558 ? P558 : isHospital564 ? H564 : isBank566 ? B566 : isCasino568 ? C568 : isBarClub573 ? BC573 : isHotel575 ? HT575 : isSchoolKind579 ? SCH579 : isCollege579 ? COL579 : isLibrary582 ? LIB582 : isChurch584 ? CH584 : isPrison587 ? PR587 : isAirport591 ? AIR591 : isRestaurant593 ? REST593 : isAuto594 ? AUTO594 : isTheater596 ? TH596 : isZoo597 ? ZOO597 : isWarehouse599 ? WARE599 : {
             entrance: { label: 'ENTRANCE HALLWAY', w: 16, h: 13, doors: [
               { side: 'W', at: 8.5, to: 'left', sx: 22.15, sy: 8.5, label: '← LEFT WING' },
               { side: 'E', at: 10.5, to: 'right', sx: 1.85, sy: 11.5, label: 'RIGHT WING →' },
@@ -3645,13 +3713,13 @@ export const StreetBoard: React.FC = () => {
             balcony: { label: 'BALCONY', w: 15, h: 11, doors: [{ side: 'E', at: 6, to: 'uphall', sx: 1.85, sy: 6.5, label: 'HALLWAY →' }], walls: [], furn: [] },
             helipad: { label: 'HELIPAD', w: 16, h: 12, doors: [{ side: 'W', at: 6.5, to: 'uphall', sx: 18.15, sy: 6.5, label: '← HALLWAY' }], walls: [], furn: [] },
           };
-          const room551: string | null = (mansion551 || isPolice558 || isHospital564 || isBank566 || isCasino568 || isBarClub573 || isHotel575 || isSchool579 || isLibrary582 || isChurch584 || isPrison587 || isAirport591 || isRestaurant593 || isAuto594 || isTheater596 || isZoo597) ? (M551[(ind as any).mansionRoom551] ? (ind as any).mansionRoom551 : 'entrance') : null; // v558 police screens share door system
+          const room551: string | null = (mansion551 || isPolice558 || isHospital564 || isBank566 || isCasino568 || isBarClub573 || isHotel575 || isSchool579 || isLibrary582 || isChurch584 || isPrison587 || isAirport591 || isRestaurant593 || isAuto594 || isTheater596 || isZoo597 || isWarehouse599) ? (M551[(ind as any).mansionRoom551] ? (ind as any).mansionRoom551 : 'entrance') : null; // v558 police screens share door system
           const cur551: any = room551 ? M551[room551] : null;
-          const inGarage535 = isHouse && !mansion551 && !isHotel575 && !isPolice558 && !isHospital564 && !isBank566 && !isCasino568 && !isBarClub573 && !isSchool579 && !isLibrary582 && !isChurch584 && !isPrison587 && !isAirport591 && !isRestaurant593 && !isAuto594 && !isTheater596 && !isZoo597 && !!(ind as any).garage535; // v576 hotel/police/etc screens have NO garage (flag leaked east-door walk) // v535 door in right/east wall -> garage room; v551 mansion garage inside right-wing screen
+          const inGarage535 = isHouse && !mansion551 && !isHotel575 && !isPolice558 && !isHospital564 && !isBank566 && !isCasino568 && !isBarClub573 && !isSchool579 && !isLibrary582 && !isChurch584 && !isPrison587 && !isAirport591 && !isRestaurant593 && !isAuto594 && !isTheater596 && !isZoo597 && !isWarehouse599 && !!(ind as any).garage535; // v576 hotel/police/etc screens have NO garage (flag leaked east-door walk) // v535 door in right/east wall -> garage room; v551 mansion garage inside right-wing screen
           const inBalcony548 = isHouse && houseKind533 === 'apartment' && !!(ind as any).balcony548; // v548 balcony west; v551 mansion balcony own screen
           const mansionUp549 = false; // v551 mansion floors are separate screens, no big map
           const inHelipad549 = isHouse && houseKind533 === 'tall' && !!(ind as any).helipad549; // v549 tall roof helipad stays
-          const houseDims533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48] }; // v587 prison entrance dims // v569 casino entrance 36x18, sections own screens // v565 hospital ER only 28x16 // v558 police 30x17 // v551 entrance screen dims // v556 trap 24x14 // v549 mansion big multi-room
+          const houseDims533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48], warehouse: [80, 52] }; // v587 prison entrance dims // v569 casino entrance 36x18, sections own screens // v565 hospital ER only 28x16 // v558 police 30x17 // v551 entrance screen dims // v556 trap 24x14 // v549 mansion big multi-room
           // v529: mall is ONE LONG BUILDING. Corridor/hall with
           // doors + signs only; each door enters a DIFFERENT
           // STORE -- full standalone-size interior (own size,
@@ -3667,7 +3735,7 @@ export const StreetBoard: React.FC = () => {
           const mallDims529 = (key: string): [number, number] => key === 'foodstore' ? [30, 16] : key === 'pharmacy' ? [24, 14] : ['urban', 'rich', 'basic'].includes(key) ? [24, 14] : ['burger', 'pizza', 'soul'].includes(key) ? [22, 14] : [20, 13]; // gun shop
           const mallRoom529: any = isMall && (ind as any).mallRoom529 ? mallStores528.find((ms: any) => ms.key === (ind as any).mallRoom529) || null : null;
           const flip532 = !!(isMall && mallRoom529 && mallRoom529.side > 0); // v532 south mall stores flipped upside down: door at hall side (top), counter at back (bottom)
-          const isLong = isGrocery || isPharmacy || (isMall && !mallRoom529) || (isMall && !!mallRoom529 && mallRoom529.key === 'foodstore') || (isCasino568 && room551 === 'entrance') || (isSchool579 && room551 === 'entrance') || (isPrison587 && room551 === 'lockup') || isAirport591 || isRestaurant593 || isAuto594 || isTheater596 || isZoo597; // v597 zoo camera follows huge screen // v596 theater camera follows // v594 auto camera follows // v593 restaurant camera follows (zoomed, fixtures readable) // v587 big lockup camera follows // v581 long slim hallway camera follows its length // v570 huge casino floor camera follows
+          const isLong = isGrocery || isPharmacy || (isMall && !mallRoom529) || (isMall && !!mallRoom529 && mallRoom529.key === 'foodstore') || (isCasino568 && room551 === 'entrance') || (isSchool579 && room551 === 'entrance') || (isPrison587 && room551 === 'lockup') || isAirport591 || isRestaurant593 || isAuto594 || isTheater596 || isZoo597 || (isWarehouse599 && room551 === 'entrance'); // v599 warehouse camera follows huge floor // v597 zoo camera follows huge screen // v596 theater camera follows // v594 auto camera follows // v593 restaurant camera follows (zoomed, fixtures readable) // v587 big lockup camera follows // v581 long slim hallway camera follows its length // v570 huge casino floor camera follows
           const RW = cur551 ? cur551.w : inHelipad549 ? 16 : inBalcony548 ? 14 : inGarage535 ? (houseKind533 === 'mansion' ? 20 : houseKind533 === 'tall' || houseKind533 === 'apartment' ? 14 : houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile' ? 11 : 17) : isHouse ? (houseDims533[houseKind533] || [20, 13])[0] : isMall ? (mallRoom529 ? mallDims529(mallRoom529.key)[0] : 104) : isGrocery ? 30 : isPharmacy ? 24 : isDollar ? 18 : 16;
           const RH = cur551 ? cur551.h : inHelipad549 ? 12 : inBalcony548 ? 10 : inGarage535 ? (houseKind533 === 'mansion' ? 13 : houseKind533 === 'tall' || houseKind533 === 'apartment' ? 11 : houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile' ? 9 : 12) : isHouse ? (houseDims533[houseKind533] || [20, 13])[1] : isMall ? (mallRoom529 ? mallDims529(mallRoom529.key)[1] : 18) : isGrocery ? 16 : isPharmacy ? 14 : isDollar ? 11 : 12;
           // v533 HOUSE LAYOUT: living bottom-left, kitchen top-right,
@@ -3916,8 +3984,8 @@ export const StreetBoard: React.FC = () => {
             const r = 0.30;
             if (cur551) { // v551 door gaps in this screen's walls only
               const gap551 = (side: string, c: number) => cur551.doors.some((d: any) => d.side === side && Math.abs(c - d.at) < 0.95 - r);
-              if (x < 1.15 + r && !gap551('W', y)) return true;
-              if (x > RW - 1.15 - r && !gap551('E', y)) return true;
+              if (x < 1.15 + r && !gap551('W', y) && !(isWarehouse599 && wareVar603 === 1 && room551 === 'entrance' && y < 44 && x > 0.35 + r)) return true; // v603 B west stairs flush walkable
+              if (x > RW - 1.15 - r && !gap551('E', y) && !(isWarehouse599 && wareVar603 === 0 && room551 === 'entrance' && y < 44 && x < RW - 0.35 - r)) return true; // v602 A gate+stair bottom flush to east wall walkable
               if (y < 2.05 + r && !gap551('N', x)) return true;
               const exit551 = room551 === 'entrance' && Math.abs(x - RW / 2) < 0.95 - r;
               if (y > RH - 1.28 - r && !gap551('S', x) && !exit551) return true;
@@ -3938,7 +4006,7 @@ export const StreetBoard: React.FC = () => {
             // garage west wall. v539 triplex shack: door in the
             // LEFT/west wall, garage door back on its east wall.
             const gdY543 = !inGarage535 && houseKind533 === 'mansion' && !mansionUp549 ? 15.15 : !inGarage535 && houseKind533 === 'tall' ? 9.8 : !inGarage535 && houseKind533 === 'square' ? 10.2 : 4.15; // v546 square garage door west wall off living room
-            const inGarageDoor535 = isHouse && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo' && !inBalcony548 && !inHelipad549 && !mansionUp549 && y > gdY543 + r && y < gdY543 + 1.70 - r; // v550 no east hole upstairs (helipad is its own room) // v548 apartment medium garage east wall of dining
+            const inGarageDoor535 = isHouse && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo' && houseKind533 !== 'warehouse' && !inBalcony548 && !inHelipad549 && !mansionUp549 && y > gdY543 + r && y < gdY543 + 1.70 - r; // v550 no east hole upstairs (helipad is its own room) // v548 apartment medium garage east wall of dining
             const balconyWest548 = isHouse && !inBalcony548 && !inGarage535 && houseKind533 === 'apartment' && y > 12.2 + r && y < 14.0 - r; // v550 mansion balcony is its own upstairs room, west wall solid // v548 sliding door west wall of living
             const balconyEast548 = inBalcony548 && y > 4.15 + r && y < 5.85 - r;
             const garageWest539 = inGarageDoor535 && ((houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') ? !inGarage535 : inGarage535);
@@ -4253,7 +4321,7 @@ export const StreetBoard: React.FC = () => {
             (ind as any).upstairs549 = !mansionUp549; ind.x = 19; ind.y = mansionUp549 ? 13.0 : 13.9; ind.angle = Math.PI / 2; ind.moving = false; ind.fadeAt = now;
           } else if (isHouse && houseKind533 === 'tall' && !inGarage535 && !inHelipad549 && ind.x > 23.3 && ind.y > 11.6) {
             (ind as any).helipad549 = true; ind.x = 1.85; ind.y = 5.0; ind.angle = 0; ind.moving = false; ind.fadeAt = now;
-          } else if (isHouse && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && !mansionUp549 && !inGarage535 && !inBalcony548 && !inHelipad549 && ind.x > RW - 0.45) { // v549 garage east door floor1 only // v556 trap no garage
+          } else if (isHouse && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'warehouse' && !mansionUp549 && !inGarage535 && !inBalcony548 && !inHelipad549 && ind.x > RW - 0.45) { // v549 garage east door floor1 only // v556 trap no garage
             (ind as any).garage535 = true; ind.x = 1.85; ind.y = 5.0; ind.angle = 0; ind.moving = false; ind.fadeAt = now;
           } else if (inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 0.45) {
             (ind as any).garage535 = false;
@@ -4275,7 +4343,8 @@ export const StreetBoard: React.FC = () => {
             ind.custX = 8; ind.custY = 7.6; ind.cust2X = 96; ind.cust2Y = 10.4; ind.cust3X = 52; ind.cust3Y = 7.4;
           }
           // walk south out the door = leave, back to the entry spot
-          if (!ind.shopOpen && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && (!cur551 || (ind as any).mansionRoom551 === 'entrance') && ind.y > RH - 0.68) { // v581 live room: door transition this frame must not trip slim-hallway exit // v551 only entrance screen exits outside
+          const liveH603 = cur551 ? (M551[(ind as any).mansionRoom551]?.h ?? RH) : RH; // v603 door transition this frame: use NEW room height (C office return y41.2 vs office RH18 tripped exit)
+          if (!ind.shopOpen && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && (!cur551 || (ind as any).mansionRoom551 === 'entrance') && ind.y > liveH603 - 0.68) { // v581 live room: door transition this frame must not trip slim-hallway exit // v551 only entrance screen exits outside
             ind.active = false;
             hero.x = ind.exitX; hero.y = ind.exitY;
             hero.angle = -Math.PI / 2; // facing out the door (south)
@@ -4286,7 +4355,7 @@ export const StreetBoard: React.FC = () => {
             return;
           }
           // customer browsing the aisles (loop of waypoints)
-          const custWps: Array<[number, number]> = isZoo597 ? [[36, 45], [36, 31.5], [23.5, 31.5], [23.5, 16.5], [48.5, 16.5], [48.5, 31.5], [36, 31.5]] : isTheater596 ? (room551 === 'theater' ? [[18, 22.2], [18, 6.2], [18, 22.2], [18, 12.2]] : [[16, 15.8], [16, 5.2], [16, 15.8], [16, 11.8]]) : isAuto594 ? [[12, 14.6], [11.3, 9.8], [12, 14.6], [11.3, 12.2]] : isRestaurant593 ? [[16, 17.6], [16, 7.2], [16, 17.6], [13.5, 10.5]] : isAirport591 ? [[32, 35.6], [32, 24.2], [32, 35.6], [32, 30.5]] : isPrison587 ? (room551 === 'lockup' ? [[10, 10], [46, 10], [46, 30], [10, 30]] : [[15, 15.8], [15, 9.6], [15, 15.8], [15, 12.6]]) : isChurch584 ? [[15, 20.2], [15, 6.2], [15, 20.2], [15, 12.6]] : isLibrary582 ? [[17, 17.9], [17, 4.2], [17, 17.9], [17, 12.6]] : isSchoolKind579 ? [[8, 4.4], [56, 4.4], [56, 5.0], [8, 5.0]] : isCollege579 ? [[RW / 2 - 5, RH - 3.2], [RW / 2 + 5, RH - 3.2], [RW / 2 + 5, RH - 4.6], [RW / 2 - 5, RH - 4.6]] : isHotel575 ? [[11, 17.4], [27, 17.4], [27, 18.6], [11, 18.6]] : isBarClub573 ? [[11, 16.2], [23, 16.2], [23, 14.8], [11, 14.8]] : isCasino568 ? [[30, 42], [42, 42], [42, 39], [30, 39]] : (isPolice558 || isHospital564 || isBank566) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[4.6, 8.2], [4.6, 11.2], [7.6, 11.2], [7.6, 8.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
+          const custWps: Array<[number, number]> = isWarehouse599 ? (room551 === 'office' ? [[14, 15.2], [14, 7], [14, 15.2], [7, 7]] : wareVar603 === 1 ? [[40, 48], [46, 42.5], [62, 42.5], [72, 42.5], [72, 37], [35, 37], [72, 37], [72, 42.5], [62, 42.5], [46, 42.5]] : wareVar603 === 2 ? [[40, 48], [21.5, 48], [21.5, 20], [21.5, 48], [40, 48]] : [[40, 48], [34, 42.5], [18, 42.5], [8, 42.5], [8, 37], [45, 37], [8, 37], [8, 42.5], [18, 42.5], [34, 42.5]]) : isZoo597 ? [[36, 45], [36, 31.5], [23.5, 31.5], [23.5, 16.5], [48.5, 16.5], [48.5, 31.5], [36, 31.5]] : isTheater596 ? (room551 === 'theater' ? [[18, 22.2], [18, 6.2], [18, 22.2], [18, 12.2]] : [[16, 15.8], [16, 5.2], [16, 15.8], [16, 11.8]]) : isAuto594 ? [[12, 14.6], [11.3, 9.8], [12, 14.6], [11.3, 12.2]] : isRestaurant593 ? [[16, 17.6], [16, 7.2], [16, 17.6], [13.5, 10.5]] : isAirport591 ? [[32, 35.6], [32, 24.2], [32, 35.6], [32, 30.5]] : isPrison587 ? (room551 === 'lockup' ? [[10, 10], [46, 10], [46, 30], [10, 30]] : [[15, 15.8], [15, 9.6], [15, 15.8], [15, 12.6]]) : isChurch584 ? [[15, 20.2], [15, 6.2], [15, 20.2], [15, 12.6]] : isLibrary582 ? [[17, 17.9], [17, 4.2], [17, 17.9], [17, 12.6]] : isSchoolKind579 ? [[8, 4.4], [56, 4.4], [56, 5.0], [8, 5.0]] : isCollege579 ? [[RW / 2 - 5, RH - 3.2], [RW / 2 + 5, RH - 3.2], [RW / 2 + 5, RH - 4.6], [RW / 2 - 5, RH - 4.6]] : isHotel575 ? [[11, 17.4], [27, 17.4], [27, 18.6], [11, 18.6]] : isBarClub573 ? [[11, 16.2], [23, 16.2], [23, 14.8], [11, 14.8]] : isCasino568 ? [[30, 42], [42, 42], [42, 39], [30, 39]] : (isPolice558 || isHospital564 || isBank566) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[4.6, 8.2], [4.6, 11.2], [7.6, 11.2], [7.6, 8.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
           let custAngle = -Math.PI / 2, custMoving = false;
           if (now > ind.custWait) {
             const [tx, ty] = custWps[ind.custWp % custWps.length];
@@ -4324,11 +4393,11 @@ export const StreetBoard: React.FC = () => {
           // other rooms still fit whole on screen
           const elevPanel578 = isHotel575 && room551 === 'elevator' && !!(ind as any).elevOpen576; // v578 panel open: cab moves LEFT, panel far right, zero overlap
           const elevPw578 = Math.min(140, Math.max(122, w * 0.34)); // v578 narrow panel width
-          const T = isZoo597 ? Math.min(w / 13.5, h / 15) : isTheater596 ? Math.min(w / 17, h / 23) : isAuto594 ? Math.min(w / 16, h / 24) : isRestaurant593 ? Math.min(w / 13.5, h / 26) : isAirport591 ? Math.min(w / 11.5, h / 13.5) : (isSchool579 && room551 === 'entrance') ? Math.min(w / 13.5, h / 12.5) : elevPanel578 ? Math.min((w - elevPw578 - 30) / 8.4, h / 14.5) : (room551 === 'holding1' || room551 === 'holding2' || (isHotel575 && room551 === 'elevator')) ? Math.min(w / 16.6, h / 15.4) : inBalcony548 ? Math.min(w / 15.6, h / 18.4) : inGarage535 && houseKind533 === 'mansion' ? Math.min(w / 24.6, h / 18.4) : inGarage535 && (houseKind533 === 'tall' || houseKind533 === 'apartment') ? Math.min(w / 18.6, h / 18.4) : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') ? Math.min(w / 15.6, h / 18.4) : isMall ? (mallRoom529 ? (isLong ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4))) : Math.min(w / 23, h / 13.5)) : isLong ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4));
+          const T = isWarehouse599 ? (room551 === 'office' ? Math.min(w / 17, h / 23) : Math.min(w / 13.5, h / 15)) : isZoo597 ? Math.min(w / 13.5, h / 15) : isTheater596 ? Math.min(w / 17, h / 23) : isAuto594 ? Math.min(w / 16, h / 24) : isRestaurant593 ? Math.min(w / 13.5, h / 26) : isAirport591 ? Math.min(w / 11.5, h / 13.5) : (isSchool579 && room551 === 'entrance') ? Math.min(w / 13.5, h / 12.5) : elevPanel578 ? Math.min((w - elevPw578 - 30) / 8.4, h / 14.5) : (room551 === 'holding1' || room551 === 'holding2' || (isHotel575 && room551 === 'elevator')) ? Math.min(w / 16.6, h / 15.4) : inBalcony548 ? Math.min(w / 15.6, h / 18.4) : inGarage535 && houseKind533 === 'mansion' ? Math.min(w / 24.6, h / 18.4) : inGarage535 && (houseKind533 === 'tall' || houseKind533 === 'apartment') ? Math.min(w / 18.6, h / 18.4) : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') ? Math.min(w / 15.6, h / 18.4) : isMall ? (mallRoom529 ? (isLong ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4))) : Math.min(w / 23, h / 13.5)) : isLong ? Math.min(w / 16.5, h / 12.5) : Math.min(w / (RW + 0.6), h / (RH + 3.4));
           const camX = isLong ? Math.max(0, Math.min(RW - w / T, ind.x - w / T / 2)) : 0;
           const camY = isLong ? Math.max(0, Math.min(RH - h / T, ind.y - h / T / 2)) : 0;
           const ox = isLong ? -camX * T : elevPanel578 ? 8 : (w - RW * T) / 2; // v578 cab hard left, clear of right panel
-          const oy = isZoo597 ? 150 - camY * T : isTheater596 ? 150 - camY * T : isAuto594 ? 150 - camY * T : isRestaurant593 ? 150 - camY * T : (isSchool579 && room551 === 'entrance') ? Math.max(92, (h - RH * T) / 2) : isLong ? -camY * T : (room551 === 'holding1' || room551 === 'holding2' || (isHotel575 && room551 === 'elevator')) ? (h - RH * T) / 2 : Math.max(92, Math.min((h - RH * T) / 2 - T * 0.7, h * 0.145));
+          const oy = isWarehouse599 ? 150 - camY * T : isZoo597 ? 150 - camY * T : isTheater596 ? 150 - camY * T : isAuto594 ? 150 - camY * T : isRestaurant593 ? 150 - camY * T : (isSchool579 && room551 === 'entrance') ? Math.max(92, (h - RH * T) / 2) : isLong ? -camY * T : (room551 === 'holding1' || room551 === 'holding2' || (isHotel575 && room551 === 'elevator')) ? (h - RH * T) / 2 : Math.max(92, Math.min((h - RH * T) / 2 - T * 0.7, h * 0.145));
           const X = (tx: number) => ox + tx * T, Y = (ty: number) => oy + ty * T;
           const cX = isGrocery ? 10.2 : isPharmacy ? 7.2 : 4.6, cW = isLong ? 9.6 : 6.8; // counter x/width
           // v526: pharmacy/gas schemes swapped. v525: EVERY store its own floor, walls, shelf colors
@@ -4607,6 +4676,23 @@ export const StreetBoard: React.FC = () => {
                 ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
                 if (path597 && v < 0.35) { ctx.fillStyle = 'rgba(120,96,58,0.5)'; ctx.beginPath(); ctx.arc(X(fx + 0.3 + v), Y(fy + 0.6), T * 0.07, 0, Math.PI * 2); ctx.fill(); }
                 if (!path597 && v < 0.3) { ctx.strokeStyle = 'rgba(30,80,30,0.55)'; ctx.lineWidth = Math.max(1.2, T * 0.04); ctx.beginPath(); ctx.moveTo(X(fx + 0.5), Y(fy + 0.85)); ctx.lineTo(X(fx + 0.38), Y(fy + 0.45)); ctx.moveTo(X(fx + 0.5), Y(fy + 0.85)); ctx.lineTo(X(fx + 0.62), Y(fy + 0.42)); ctx.stroke(); }
+              } else if (houseKind533 === 'warehouse') {
+                // v599 WAREHOUSE floor: concrete slabs +
+                // expansion joints, yellow aisle lines;
+                // OFFICE carpet tiles, different floor
+                if (room551 === 'office') {
+                  ctx.fillStyle = (fx + fy) % 2 ? (v < 0.5 ? '#3d5a66' : '#38525c') : (v < 0.5 ? '#334b54' : '#2e444d');
+                  ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+                  if (v < 0.2) { ctx.fillStyle = 'rgba(255,255,255,0.10)'; ctx.fillRect(X(fx + 0.15), Y(fy + 0.15), 0.7 * T, 0.12 * T); }
+                } else {
+                  ctx.fillStyle = (fx + fy) % 2 ? (v < 0.5 ? '#8b9296' : '#82898d') : (v < 0.5 ? '#767e82' : '#6d7579');
+                  ctx.fillRect(X(fx), Y(fy), T + 1, T + 1);
+                  ctx.strokeStyle = 'rgba(40,46,50,0.55)'; ctx.lineWidth = Math.max(1.5, T * 0.04);
+                  if (fx % 4 === 0 && fy % 4 === 0) ctx.strokeRect(X(fx), Y(fy), 4 * T, 4 * T);
+                  if (v < 0.14) { ctx.fillStyle = 'rgba(30,34,36,0.30)'; ctx.beginPath(); ctx.ellipse(X(fx + 0.5), Y(fy + 0.5), T * 0.32, T * 0.18, v * 6, 0, Math.PI * 2); ctx.fill(); }
+                  const aisle599 = fy === 37 || fy === 28 || fy === 20 || fy === 11; // v602 maze corridor lines
+                  if (aisle599) { ctx.fillStyle = 'rgba(242,194,48,0.75)'; ctx.fillRect(X(fx), Y(fy + 0.92), T + 1, Math.max(2, T * 0.08)); }
+                }
               } else if (houseKind533 === 'theater') {
                 // v596 THEATER floors: entrance plum carpet +
                 // red center carpet to the doors; theater
@@ -5017,7 +5103,7 @@ export const StreetBoard: React.FC = () => {
             // v548 open view: no north wall band
           } else if (isHouse) {
             // warm painted wall, picture rail, family photos, clock
-            ctx.fillStyle = houseKind533 === 'tall' ? '#6b4a5a' : houseKind533 === 'square' ? '#3a6b6b' : houseKind533 === 'triplex' ? '#7a6b3a' : houseKind533 === 'apartment' ? '#34556b' : houseKind533 === 'mansion' ? '#5a2436' : houseKind533 === 'mobile' ? '#4a7a6b' : houseKind533 === 'trap' ? '#4a4038' : houseKind533 === 'police' ? '#183a6e' : houseKind533 === 'hospital' ? '#0d7a6f' : houseKind533 === 'bank' ? '#0f5e3a' : houseKind533 === 'casino' ? '#4a145e' : houseKind533 === 'barclub' ? '#57113e' : houseKind533 === 'hotel' ? '#1d2a52' : houseKind533 === 'school' ? '#24365e' : houseKind533 === 'college' ? '#4a2e1a' : houseKind533 === 'library' ? '#5a3a22' : houseKind533 === 'church' ? '#4a3a5e' : houseKind533 === 'prison' ? '#3a4048' : houseKind533 === 'airport' ? '#14486e' : houseKind533 === 'restaurant' ? '#8a1f1f' : houseKind533 === 'autoshop' ? '#274b63' : houseKind533 === 'theater' ? '#3a1030' : '#a85a3a'; // v558 police navy band // v547 apartment blue-grey band
+            ctx.fillStyle = houseKind533 === 'tall' ? '#6b4a5a' : houseKind533 === 'square' ? '#3a6b6b' : houseKind533 === 'triplex' ? '#7a6b3a' : houseKind533 === 'apartment' ? '#34556b' : houseKind533 === 'mansion' ? '#5a2436' : houseKind533 === 'mobile' ? '#4a7a6b' : houseKind533 === 'trap' ? '#4a4038' : houseKind533 === 'police' ? '#183a6e' : houseKind533 === 'hospital' ? '#0d7a6f' : houseKind533 === 'bank' ? '#0f5e3a' : houseKind533 === 'casino' ? '#4a145e' : houseKind533 === 'barclub' ? '#57113e' : houseKind533 === 'hotel' ? '#1d2a52' : houseKind533 === 'school' ? '#24365e' : houseKind533 === 'college' ? '#4a2e1a' : houseKind533 === 'library' ? '#5a3a22' : houseKind533 === 'church' ? '#4a3a5e' : houseKind533 === 'prison' ? '#3a4048' : houseKind533 === 'airport' ? '#14486e' : houseKind533 === 'restaurant' ? '#8a1f1f' : houseKind533 === 'autoshop' ? '#274b63' : houseKind533 === 'theater' ? '#3a1030' : houseKind533 === 'warehouse' ? '#37424a' : '#a85a3a'; // v558 police navy band // v547 apartment blue-grey band
             ctx.fillRect(X(0), Y(0), RW * T, 0.34 * T);
             ctx.fillStyle = '#6e4526'; ctx.fillRect(X(0), Y(1.68), RW * T, 0.37 * T); // wood baseboard
             // v534 empty walls: no photos
@@ -5213,7 +5299,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             // v534 door frames/trim at partition gaps, warm light spill
-            if (!inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'apartment' && houseKind533 !== 'mansion' && houseKind533 !== 'mobile' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo') { ctx.fillStyle = 'rgba(255,238,190,0.16)';
+            if (!inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'apartment' && houseKind533 !== 'mansion' && houseKind533 !== 'mobile' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo' && houseKind533 !== 'warehouse') { ctx.fillStyle = 'rgba(255,238,190,0.16)';
             ctx.fillRect(X(hvx533 - 0.7), Y(hhy533 + 0.2), 1.75 * T, 2.5 * T);
             ctx.fillStyle = '#6e4526';
             ctx.fillRect(X(hvx533 - 0.10), Y(hhy533 + 0.2), 0.14 * T, 2.5 * T);
@@ -5226,7 +5312,7 @@ export const StreetBoard: React.FC = () => {
               toilet: '#f4f8f8', sink: '#e8f0f2', stairs: '#8a6238', fireplace: '#7a3a2e', pdesk: '#5d6d7a', pbench: '#2e4a6b', pcabinet: '#7d858a', pcellbunk: '#6b7a72', plocker: '#34556b', ptable: '#6e6258', pchair: '#3a444c', pshelf: '#5d686e', hbed: '#dfe9ec', hmonitor: '#23262c', slot568: '#2a1a3e', ctable568: '#5d3a1e', roulette568: '#5d3a1e', cage568: '#3a2c4e', stage569: '#4a2436', cabtable569: '#f0e6d2', cabchair569: '#8e1f2e', buffet569: '#6e4a2a', stage573: '#3a2430', barcounter573: '#4c2e14', backshelf573: '#2e1c2e', bartable573: '#5d3a1e', booth573: '#7a1f3e', speaker573: '#1c1c22', dj573: '#23262c', hotelbed575: '#e8e2d2', hoteldesk575: '#4c2e14', jacuzzi575: '#2e8aa8', pool575: '#1d7ab8', sdesk579: '#c9a86a', libcounter582: '#6e4a26', cage587: '#565e66', weights587: '#2c3138', checkin591: '#1d4e79', kiosk591: '#2e6da8', belt591: '#2c3138', detector591: '#8a97a3', gate591: '#1d4e79', gateseats591: '#24466e', carousel591: '#5a646e', shop591: '#7a3a5e', xray591: '#3a4652', cart591: '#8a97a3', counter593: '#a83226', kitchen593: '#7d858a', booth593: '#8e2432', fftable593: '#e8e0cc', soda593: '#2e4a6e', trash593: '#4a5058', car594: '#8a97a3', tool594: '#b02a24', parts594: '#34556b', tire594: '#2c3138', bench594: '#6e5638', counter594: '#274b63', // v568 casino fixtures // v565 hospital ER beds/monitors // v558 police fixtures
             };
             for (const [fx5, fy5, fw5, fh5, fk5] of houseFurn533) {
-              if (fk5 !== 'toilet' && fk5 !== 'tub' && fk5 !== 'shower') box3d530(fx5, fy5, fw5, fh5, furnCol533[fk5] || '#8a6238', fk5 === 'fridge' ? 0.42 : 0.20); // v535 toilet/tub draw own porcelain shapes, no white box
+              if (fk5 !== 'toilet' && fk5 !== 'tub' && fk5 !== 'shower' && !fk5.endsWith('599')) box3d530 // v599 warehouse furn draws own shapes, no generic slab(fx5, fy5, fw5, fh5, furnCol533[fk5] || '#8a6238', fk5 === 'fridge' ? 0.42 : 0.20); // v535 toilet/tub draw own porcelain shapes, no white box
               if (fk5 === 'closet') {
                 // v545 REAL CLOSET (corner, tall house): top shelf
                 // with storage boxes, folded-clothes shelf, chrome
@@ -5603,7 +5689,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
             // v535 DOOR in the RIGHT/EAST wall (kitchen) -> garage (v536 shack: none)
-            if (!inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'bank' && houseKind533 !== 'hospital' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo') { // v551 mansion doors; v556 trap + v558 police no garage
+            if (!inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && !mansion551 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'bank' && houseKind533 !== 'hospital' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && houseKind533 !== 'prison' && houseKind533 !== 'airport' && houseKind533 !== 'restaurant' && houseKind533 !== 'autoshop' && houseKind533 !== 'theater' && houseKind533 !== 'zoo' && houseKind533 !== 'warehouse') { // v551 mansion doors; v556 trap + v558 police no garage
               const dy535 = houseKind533 === 'mansion' && !mansionUp549 ? 15.15 : houseKind533 === 'tall' ? 9.8 : 4.15, dh535 = 1.70;
               ctx.fillStyle = 'rgba(255,238,190,0.20)'; ctx.fillRect(X(RW - 1.55), Y(dy535), 1.0 * T, dh535 * T); // light spill
               ctx.fillStyle = '#241a10'; ctx.fillRect(X(RW - 0.58), Y(dy535), 0.58 * T, dh535 * T); // doorway opening
@@ -5784,6 +5870,7 @@ export const StreetBoard: React.FC = () => {
             else if (houseKind533 === 'airport') { ctx.fillStyle = 'rgba(255,248,230,0.94)'; ctx.fillText('BAGGAGE CLAIM', X(8.5), Y(21.6)); ctx.fillText('SECURITY', X(32), Y(18.1)); ctx.fillText('CHECK-IN', X(15), Y(34.9)); ctx.fillText('CHECK-IN', X(49), Y(34.9)); }
             else if (houseKind533 === 'prison') { ctx.fillStyle = 'rgba(255,248,230,0.92)'; if (room551 === 'lockup') { ctx.fillText('LOCK UP · 24 CAGES', X(28), Y(7.3)); ctx.fillText('RACE TRACK', X(28), Y(10.15)); ctx.fillText('BASKETBALL COURT', X(33), Y(20.35)); ctx.fillText('BENCHES', X(16.1), Y(28.15)); ctx.fillText('RACE TRACK', X(28), Y(30.15)); } else { ctx.fillText('PRISON ENTRANCE', X(15), Y(10.35)); ctx.fillText('SECURITY DESK', X(15), Y(9.35)); ctx.fillText('VISITING', X(8), Y(13.55)); ctx.fillText('VISITING', X(22), Y(13.55)); } }
             else if (houseKind533 === 'theater') { ctx.fillStyle = 'rgba(255,248,230,0.94)'; if (room551 === 'entrance') { ctx.fillText('TICKETS', X(6.9), Y(11.9)); ctx.fillText('POPCORN', X(25.1), Y(11.9)); ctx.fillText('ENTRANCE', X(16), Y(16.9)); } else { ctx.fillText('MOVIE SCREEN', X(18), Y(6.15)); ctx.fillText('SEATS', X(8.8), Y(12.15)); ctx.fillText('SEATS', X(27.2), Y(12.15)); } }
+            else if (houseKind533 === 'warehouse') { ctx.fillStyle = 'rgba(255,248,230,0.94)'; if (room551 === 'office') { ctx.fillText('OFFICE', X(14), Y(7.2)); } else if (wareVar603 === 1) { ctx.fillText('BOX MAZE → OFFICE', X(40), Y(42.2)); ctx.fillText('LOADING DOCK', X(69), Y(44.7)); ctx.fillText('GATE ↑ STAIRS', X(6), Y(39.2)); } else if (wareVar603 === 2) { ctx.fillText('BOX MAZE → OFFICE', X(21.5), Y(47.2)); ctx.fillText('LOADING DOCK', X(11), Y(44.7)); ctx.fillText('GATE ↓ STAIRS', X(31.5), Y(7.2)); } else { ctx.fillText('BOX MAZE → OFFICE', X(40), Y(42.2)); ctx.fillText('LOADING DOCK', X(11), Y(44.7)); ctx.fillText('GATE ↑ STAIRS', X(74), Y(39.2)); } }
             else if (houseKind533 === 'autoshop') { ctx.fillStyle='rgba(255,248,230,0.94)'; ctx.fillText('BAY',X(7.7),Y(13.85)); ctx.fillText('SERVICE',X(18.1),Y(12.75)); ctx.fillText('WAITING',X(5.3),Y(15.65)); }
             else if (houseKind533 === 'restaurant') { ctx.fillStyle = 'rgba(255,248,230,0.92)'; ctx.fillText('ORDER HERE', X(16), Y(7.05)); ctx.fillText('DINING', X(16), Y(14.85)); }
             else if (houseKind533 === 'church') { ctx.fillStyle = 'rgba(255,248,230,0.88)'; ctx.fillText('PEWS', X(7.4), Y(12.95)); ctx.fillText('PEWS', X(22.6), Y(12.95)); }
@@ -6819,6 +6906,312 @@ export const StreetBoard: React.FC = () => {
             }
           }
 
+if (isWarehouse599) {
+            // v599 WAREHOUSE detail, birdseye recognizable:
+            // pallet racking (blue uprights, orange beams,
+            // boxed pallets), pallet stacks, crates/barrels,
+            // loading dock roll doors + hazard stripes, ONE
+            // forklift (yellow body, overhead guard, mast,
+            // forks carrying a pallet load), STAIRS with
+            // rails up the east side to the OFFICE door.
+            // Office own screen: desks/monitors/chairs,
+            // filing cabinets, meeting table, couch,
+            // whiteboard, windows, clock.
+            const box599 = (bx: number, by: number, bw: number, bh: number, col: string) => {
+              ctx.fillStyle = 'rgba(0,0,0,0.30)'; ctx.fillRect(X(bx + 0.12), Y(by + 0.16), bw * T, bh * T);
+              ctx.fillStyle = col; ctx.fillRect(X(bx), Y(by), bw * T, bh * T);
+              ctx.strokeStyle = 'rgba(90,60,30,0.65)'; ctx.lineWidth = Math.max(1.5, T * 0.04); ctx.strokeRect(X(bx), Y(by), bw * T, bh * T);
+              ctx.fillStyle = 'rgba(255,248,230,0.55)'; ctx.fillRect(X(bx + bw / 2 - 0.09), Y(by), 0.18 * T, bh * T); // tape
+              ctx.fillStyle = '#f4ecd8'; ctx.fillRect(X(bx + bw * 0.62), Y(by + bh * 0.18), bw * 0.28 * T, bh * 0.3 * T); // label
+              ctx.fillStyle = 'rgba(40,40,40,0.7)'; ctx.fillRect(X(bx + bw * 0.66), Y(by + bh * 0.26), bw * 0.2 * T, Math.max(1.5, T * 0.045));
+              ctx.fillRect(X(bx + bw * 0.66), Y(by + bh * 0.36), bw * 0.15 * T, Math.max(1.5, T * 0.045)); };
+            const pallet599 = (bx: number, by: number, bw: number, bh: number) => {
+              ctx.fillStyle = '#a87c4c'; ctx.fillRect(X(bx), Y(by), bw * T, bh * T);
+              ctx.strokeStyle = 'rgba(80,52,24,0.8)'; ctx.lineWidth = Math.max(1.5, T * 0.04);
+              for (let pi = 1; pi < 5; pi++) { ctx.beginPath(); ctx.moveTo(X(bx + bw * pi / 5), Y(by)); ctx.lineTo(X(bx + bw * pi / 5), Y(by + bh)); ctx.stroke(); }
+              ctx.strokeRect(X(bx), Y(by), bw * T, bh * T); };
+            if (room551 === 'entrance') {
+              // big sign north wall + aisle end signs
+              ctx.fillStyle = '#232a30'; ctx.fillRect(X(22), Y(0.3), 20 * T, 1.6 * T);
+              ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(3, T * 0.07); ctx.strokeRect(X(22), Y(0.3), 20 * T, 1.6 * T);
+              ctx.fillStyle = '#f2c230'; ctx.font = `bold ${Math.max(15, T * 0.58)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('🏭 WAREHOUSE', X(32), Y(1.42));
+              // v601/v603 L-SHAPE SKINNY METAL STEPS, moved
+              // per maze: A east wall -> NE door, B west wall
+              // -> NW door, C center -> east door. Open-riser
+              // steel grate treads, stringers, tube rails.
+              const grate601 = (gx: number, gy: number, gw: number, gh: number, vert = false) => {
+                ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(X(gx - 0.14), Y(gy + 0.14), gw * T, gh * T);
+                ctx.fillStyle = '#8f9aa1'; ctx.fillRect(X(gx), Y(gy), gw * T, gh * T);
+                ctx.fillStyle = '#c3ccd1'; ctx.fillRect(X(gx), Y(gy), vert ? Math.max(2, T * 0.07) : gw * T, vert ? gh * T : Math.max(2, T * 0.07));
+                ctx.fillStyle = '#39424a';
+                if (vert) { for (let gy2 = gy + 0.18; gy2 < gy + gh - 0.1; gy2 += 0.34) ctx.fillRect(X(gx + gw * 0.22), Y(gy2), gw * 0.56 * T, Math.max(2, T * 0.09)); }
+                else { for (let gx2 = gx + 0.18; gx2 < gx + gw - 0.1; gx2 += 0.34) ctx.fillRect(X(gx2), Y(gy + gh * 0.22), Math.max(2, T * 0.09), gh * 0.56 * T); }
+                ctx.strokeStyle = '#2c333a'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.strokeRect(X(gx), Y(gy), gw * T, gh * T); };
+              const rail601 = (x1: number, y1: number, x2: number, y2: number) => {
+                ctx.strokeStyle = '#20262c'; ctx.lineWidth = Math.max(3, T * 0.11);
+                ctx.beginPath(); ctx.moveTo(X(x1), Y(y1)); ctx.lineTo(X(x2), Y(y2)); ctx.stroke();
+                ctx.strokeStyle = '#d7dee3'; ctx.lineWidth = Math.max(1.5, T * 0.045);
+                ctx.beginPath(); ctx.moveTo(X(x1 - 0.03), Y(y1 - 0.03)); ctx.lineTo(X(x2 - 0.03), Y(y2 - 0.03)); ctx.stroke(); };
+              const gate603 = (gx: number, gy: number, posts: Array<[number, number]>, label: string, lx: number, ly: number) => {
+                ctx.fillStyle = '#2c333a';
+                for (const [px, py] of posts) { ctx.beginPath(); ctx.arc(X(px), Y(py), Math.max(3.5, T * 0.16), 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#f2c230'; ctx.beginPath(); ctx.arc(X(px), Y(py), Math.max(1.8, T * 0.07), 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2c333a'; }
+                ctx.fillStyle = '#232a30'; ctx.fillRect(X(gx), Y(gy), 2.3 * T, 0.95 * T);
+                ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.strokeRect(X(gx), Y(gy), 2.3 * T, 0.95 * T);
+                ctx.fillStyle = '#f2c230'; ctx.font = `bold ${Math.max(10, T * 0.34)}px sans-serif`;
+                ctx.fillText('GATE', X(gx + 1.15), Y(gy + 0.65));
+                ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(11, T * 0.4)}px sans-serif`;
+                ctx.fillText(label, X(lx), Y(ly)); };
+              if (wareVar603 === 2) {
+                // C: gate at top west, long flight SOUTH down
+                // center, turn landing, short flight EAST to
+                // the east-wall office door.
+                grate601(35.1, 9.1, 7.7, 3.0); // top landing
+                ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(2.5, T * 0.07);
+                ctx.beginPath(); ctx.moveTo(X(36), Y(10.6)); ctx.lineTo(X(38.7), Y(10.6)); ctx.quadraticCurveTo(X(38.75), Y(10.6), X(38.75), Y(11.4)); ctx.lineTo(X(38.75), Y(12.6)); ctx.stroke();
+                for (let si = 0; si < 27; si++) { const sy = 12.6 + si * 1.0; grate601(37.7, sy, 2.1, 0.55); ctx.fillStyle = '#f2c230'; ctx.fillRect(X(37.7), Y(sy), 2.1 * T, Math.max(2, T * 0.08)); }
+                grate601(37.7, 39.8, 5.1, 3.0); // turn landing
+                for (let si = 0; si < 35; si++) { const sx = 43.3 + si * 1.0; grate601(sx, 40.2, 0.55, 2.1, true); ctx.fillStyle = '#f2c230'; ctx.fillRect(X(sx + 0.47), Y(40.2), Math.max(2, T * 0.08), 2.1 * T); }
+                ctx.fillStyle = '#2c333a';
+                ctx.fillRect(X(37.52), Y(9.0), 0.18 * T, 33.9 * T); ctx.fillRect(X(39.82), Y(12.1), 0.18 * T, 30.8 * T);
+                ctx.fillRect(X(42.8), Y(40.02), 36.2 * T, 0.18 * T); ctx.fillRect(X(42.8), Y(42.32), 36.2 * T, 0.18 * T);
+                ctx.fillStyle = '#39424a';
+                for (let pi = 0; pi < 7; pi++) { ctx.fillRect(X(37.38), Y(14 + pi * 4), 0.3 * T, 0.3 * T); ctx.fillRect(X(46 + pi * 5), Y(42.45), 0.3 * T, 0.3 * T); }
+                rail601(37.45, 12.4, 37.45, 39.8); rail601(40.05, 12.4, 40.05, 39.8);
+                rail601(42.8, 40.0, 79, 40.0); rail601(42.8, 42.55, 79, 42.55);
+                ctx.fillStyle = '#f2c230'; ctx.font = `bold ${Math.max(10, T * 0.36)}px sans-serif`;
+                ctx.fillText('OFFICE →', X(75.5), Y(39.0));
+                gate603(31.9, 9.8, [[34.85, 9.1], [34.85, 12.1]], 'STAIRS ↓', 31.5, 13.6);
+              } else {
+                // A/B: long flight along east/west wall, turn
+                // landing in corner, short flight to office door.
+                const mx603 = (x: number, wdt: number) => wareVar603 === 1 ? 80 - x - wdt : x;
+                const px603 = (x: number) => wareVar603 === 1 ? 80 - x : x;
+                grate601(mx603(77.7, 2.1), 2.3, 2.1, 2.1);
+                ctx.strokeStyle = '#f2c230'; ctx.lineWidth = Math.max(2.5, T * 0.07);
+                ctx.beginPath(); ctx.moveTo(X(px603(78.75)), Y(5.6)); ctx.lineTo(X(px603(78.75)), Y(3.35)); ctx.quadraticCurveTo(X(px603(78.75)), Y(2.75), X(px603(78.15)), Y(2.75)); ctx.lineTo(X(px603(77.3)), Y(2.75)); ctx.stroke();
+                ctx.fillStyle = '#f2c230'; ctx.beginPath(); const ah603 = wareVar603 === 1 ? 1 : -1;
+                ctx.moveTo(X(px603(77.15)), Y(2.75)); ctx.lineTo(X(px603(77.15) + ah603 * 0.4), Y(2.52)); ctx.lineTo(X(px603(77.15) + ah603 * 0.4), Y(2.98)); ctx.closePath(); ctx.fill();
+                for (let si = 0; si < 6; si++) { const sx = 71.6 + si * 1.0; grate601(mx603(sx, 0.55), 2.3, 0.55, 2.1, true); ctx.fillStyle = '#f2c230'; ctx.fillRect(X(mx603(sx, 0.08)), Y(2.3), Math.max(2, T * 0.08), 2.1 * T); }
+                ctx.fillStyle = '#f2c230'; ctx.font = `bold ${Math.max(10, T * 0.36)}px sans-serif`;
+                ctx.fillText('OFFICE ↑', X(px603(72.6)), Y(6.1));
+                for (let si = 0; si < 35; si++) { const sy = 4.9 + si * 1.0; grate601(mx603(77.7, 2.1), sy, 2.1, 0.55); ctx.fillStyle = '#f2c230'; ctx.fillRect(X(mx603(77.7, 2.1)), Y(sy + 0.47), 2.1 * T, Math.max(2, T * 0.08)); }
+                ctx.fillStyle = '#2c333a';
+                ctx.fillRect(X(mx603(77.52, 0.18)), Y(2.2), 0.18 * T, 38.2 * T); ctx.fillRect(X(mx603(79.82, 0.18)), Y(2.2), 0.18 * T, 38.2 * T);
+                ctx.fillRect(X(mx603(71.5, 8.5)), Y(2.12), 8.5 * T, 0.18 * T); ctx.fillRect(X(mx603(71.5, 6.2)), Y(4.42), 6.2 * T, 0.18 * T);
+                ctx.fillStyle = '#39424a';
+                for (let pi = 0; pi < 9; pi++) ctx.fillRect(X(mx603(77.38, 0.3)), Y(6 + pi * 4), 0.3 * T, 0.3 * T);
+                for (const px of [71.7, 74.7]) ctx.fillRect(X(mx603(px, 0.3)), Y(4.55), 0.3 * T, 0.3 * T);
+                rail601(px603(77.45), 4.4, px603(77.45), 40.2);
+                rail601(px603(79.68), 2.5, px603(79.68), 40.2);
+                rail601(px603(71.6), 4.68, px603(77.45), 4.68);
+                rail601(px603(71.6), 2.48, px603(79.68), 2.48);
+                gate603(mx603(73.1, 2.3), 40.55, [[px603(75.6), 40.1], [px603(75.6), 43.7]], '↑ STAIRS', px603(74.6), 46.2);
+              }
+            } else {
+              // OFFICE sign + windows north + whiteboard + clock
+              ctx.fillStyle = '#1e3a44'; ctx.fillRect(X(9), Y(0.3), 10 * T, 1.5 * T);
+              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = Math.max(2.5, T * 0.06); ctx.strokeRect(X(9), Y(0.3), 10 * T, 1.5 * T);
+              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(14, T * 0.54)}px sans-serif`; ctx.textAlign = 'center';
+              ctx.fillText('OFFICE', X(14), Y(1.38));
+              for (const wx599 of [2.2, 21.8]) { ctx.fillStyle = 'rgba(170,220,245,0.9)'; ctx.fillRect(X(wx599), Y(0.35), 4 * T, 1.35 * T);
+                ctx.strokeStyle = '#33424a'; ctx.lineWidth = 2; ctx.strokeRect(X(wx599), Y(0.35), 4 * T, 1.35 * T);
+                ctx.strokeStyle = 'rgba(255,255,255,0.75)'; for (let bi = 1; bi < 4; bi++) { ctx.beginPath(); ctx.moveTo(X(wx599 + bi), Y(0.35)); ctx.lineTo(X(wx599 + bi), Y(1.7)); ctx.stroke(); } }
+              ctx.fillStyle = '#f8f8f4'; ctx.fillRect(X(2.2), Y(7.4), 5.6 * T, 3.4 * T);
+              ctx.strokeStyle = '#5d686e'; ctx.lineWidth = Math.max(2.5, T * 0.06); ctx.strokeRect(X(2.2), Y(7.4), 5.6 * T, 3.4 * T);
+              ctx.fillStyle = '#232a30'; ctx.font = `bold ${Math.max(10, T * 0.36)}px sans-serif`;
+              ctx.fillText('SHIPMENTS', X(5), Y(8.25));
+              ctx.strokeStyle = '#c22e24'; ctx.lineWidth = Math.max(2.5, T * 0.07); ctx.beginPath();
+              ctx.moveTo(X(2.8), Y(10.2)); ctx.lineTo(X(4.2), Y(9.3)); ctx.lineTo(X(5.4), Y(9.7)); ctx.lineTo(X(7.2), Y(8.7)); ctx.stroke();
+              ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(X(25.8), Y(5.6), T * 0.62, 0, Math.PI * 2); ctx.fill();
+              ctx.strokeStyle = '#23262c'; ctx.lineWidth = 2.5; ctx.stroke();
+              ctx.beginPath(); ctx.moveTo(X(25.8), Y(5.6)); ctx.lineTo(X(25.8), Y(5.15)); ctx.moveTo(X(25.8), Y(5.6)); ctx.lineTo(X(26.15), Y(5.75)); ctx.stroke();
+              ctx.fillStyle = '#2e6b34'; ctx.beginPath(); ctx.arc(X(25.9), Y(15.9), T * 0.85, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#3c8a44'; ctx.beginPath(); ctx.arc(X(25.6), Y(15.6), T * 0.55, 0, Math.PI * 2); ctx.fill();
+              ctx.fillStyle = '#8a4a2e'; ctx.beginPath(); ctx.arc(X(25.9), Y(15.9), T * 0.3, 0, Math.PI * 2); ctx.fill(); // plant
+            }
+            for (const [fx5, fy5, fw5, fh5, fk5] of houseFurn533) {
+              if (fk5 === 'mazebox599') {
+                // v602 BOX MAZE wall: stacked cardboard boxes
+                // on pallets the whole length, tape + labels,
+                // smaller boxes stacked on top, birdseye
+                ctx.fillStyle = 'rgba(0,0,0,0.42)'; ctx.fillRect(X(fx5 + 0.18), Y(fy5 + 0.24), fw5 * T, fh5 * T);
+                pallet599(fx5, fy5, fw5, fh5);
+                const cols602 = ['#c8a06a', '#b98d54', '#d4b078', '#a87c4c', '#c49a62', '#bb9258'];
+                const horiz602 = fw5 >= fh5, len602 = horiz602 ? fw5 : fh5, dep602 = horiz602 ? fh5 : fw5;
+                const n602 = Math.max(1, Math.round(len602 / 2.8)), step602 = len602 / n602;
+                for (let bi = 0; bi < n602; bi++) {
+                  const off602 = bi * step602, seed602 = bi * 3 + Math.floor(fx5 + fy5);
+                  const bx602 = horiz602 ? fx5 + off602 + 0.12 : fx5 + 0.12, by602 = horiz602 ? fy5 + 0.12 : fy5 + off602 + 0.12;
+                  const bw602 = horiz602 ? step602 - 0.24 : dep602 - 0.24, bh602 = horiz602 ? dep602 - 0.24 : step602 - 0.24;
+                  box599(bx602, by602, bw602, bh602, cols602[seed602 % 6]);
+                  if (seed602 % 2 === 0) box599(bx602 + bw602 * 0.18, by602 + bh602 * 0.18, bw602 * 0.64, bh602 * 0.64, cols602[(seed602 + 2) % 6]); // stacked on top
+                  if (seed602 % 3 === 0) { ctx.fillStyle = 'rgba(242,194,48,0.9)'; ctx.fillRect(X(bx602 + bw602 * 0.08), Y(by602 + bh602 * 0.08), Math.max(3, T * 0.16), Math.max(3, T * 0.16)); } // fragile sticker
+                }
+                ctx.strokeStyle = 'rgba(70,45,20,0.85)'; ctx.lineWidth = Math.max(2, T * 0.055); ctx.strokeRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+              } else if (fk5 === 'fence599') {
+                // v602 chain-link FENCE around the stairs:
+                // steel posts, top/bottom rails, diamond mesh
+                ctx.fillStyle = 'rgba(20,26,32,0.30)'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.save(); ctx.beginPath(); ctx.rect(X(fx5), Y(fy5), fw5 * T, fh5 * T); ctx.clip();
+                ctx.strokeStyle = 'rgba(200,212,220,0.85)'; ctx.lineWidth = Math.max(1.2, T * 0.035);
+                const diag602 = Math.max(fw5, fh5) + 2;
+                for (let di = -diag602; di < diag602; di += 0.45) {
+                  ctx.beginPath(); ctx.moveTo(X(fx5 + di), Y(fy5)); ctx.lineTo(X(fx5 + di + fh5), Y(fy5 + fh5)); ctx.stroke();
+                  ctx.beginPath(); ctx.moveTo(X(fx5 + di + fh5), Y(fy5)); ctx.lineTo(X(fx5 + di), Y(fy5 + fh5)); ctx.stroke();
+                }
+                ctx.restore();
+                ctx.strokeStyle = '#39424a'; ctx.lineWidth = Math.max(2.5, T * 0.07); ctx.strokeRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.fillStyle = '#2c333a';
+                const horizF602 = fw5 >= fh5, lenF602 = horizF602 ? fw5 : fh5, nF602 = Math.max(1, Math.round(lenF602 / 3.5));
+                for (let pi = 0; pi <= nF602; pi++) { const offF602 = pi * lenF602 / nF602;
+                  const px602 = horizF602 ? fx5 + offF602 : fx5 + fw5 / 2, py602 = horizF602 ? fy5 + fh5 / 2 : fy5 + offF602;
+                  ctx.beginPath(); ctx.arc(X(px602), Y(py602), Math.max(2.5, T * 0.11), 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#aeb9c1'; ctx.beginPath(); ctx.arc(X(px602 - 0.03), Y(py602 - 0.03), Math.max(1.2, T * 0.045), 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = '#2c333a'; }
+              } else if (fk5 === 'rack599') {
+                // pallet racking: dark bay, orange beams,
+                // blue uprights, boxed pallets in every bay
+                ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(X(fx5 + 0.2), Y(fy5 + 0.25), fw5 * T, fh5 * T);
+                ctx.fillStyle = '#2c343a'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                const bays599 = 6, bw599 = fw5 / bays599;
+                const cols599 = ['#c8a06a', '#b98d54', '#d4b078', '#a87c4c', '#c49a62'];
+                for (let bi = 0; bi < bays599; bi++) {
+                  const bx599 = fx5 + bi * bw599;
+                  pallet599(bx599 + 0.25, fy5 + 0.35, bw599 - 0.5, fh5 - 0.7);
+                  box599(bx599 + 0.4, fy5 + 0.55, bw599 / 2 - 0.55, fh5 - 1.1, cols599[(bi + Math.floor(fy5)) % 5]);
+                  box599(bx599 + bw599 / 2 + 0.15, fy5 + 0.55, bw599 / 2 - 0.55, fh5 - 1.1, cols599[(bi + 2 + Math.floor(fx5)) % 5]);
+                  if ((bi + Math.floor(fx5)) % 2 === 0) box599(bx599 + 0.85, fy5 + 1.15, bw599 - 1.7, fh5 - 2.3, cols599[(bi + 3) % 5]);
+                }
+                ctx.fillStyle = '#e86a1e'; // orange beams front+back
+                ctx.fillRect(X(fx5), Y(fy5 + 0.12), fw5 * T, Math.max(3, T * 0.16));
+                ctx.fillRect(X(fx5), Y(fy5 + fh5 - 0.28), fw5 * T, Math.max(3, T * 0.16));
+                ctx.fillStyle = '#2456a8'; // blue uprights
+                for (let bi = 0; bi <= bays599; bi++) ctx.fillRect(X(fx5 + bi * bw599 - 0.16), Y(fy5 - 0.1), 0.32 * T, (fh5 + 0.2) * T);
+              } else if (fk5 === 'pallets599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(fx5 + 0.15), Y(fy5 + 0.2), fw5 * T, fh5 * T);
+                const cols599 = ['#c8a06a', '#b98d54', '#d4b078', '#a87c4c'];
+                for (let r599 = 0; r599 < 2; r599++) for (let c599 = 0; c599 < 3; c599++) {
+                  const bx599 = fx5 + 0.3 + c599 * (fw5 / 3), by599 = fy5 + 0.3 + r599 * (fh5 / 2);
+                  pallet599(bx599, by599, fw5 / 3 - 0.6, fh5 / 2 - 0.6);
+                  box599(bx599 + 0.25, by599 + 0.25, fw5 / 3 - 1.1, fh5 / 2 - 1.1, cols599[(c599 + r599 * 2 + Math.floor(fx5)) % 4]);
+                }
+                // shrink-wrap sheen on one stack
+                ctx.fillStyle = 'rgba(220,240,250,0.28)'; ctx.fillRect(X(fx5 + 0.5), Y(fy5 + 0.5), (fw5 / 3 - 1) * T, (fh5 / 2 - 1) * T);
+              } else if (fk5 === 'crates599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(fx5 + 0.15), Y(fy5 + 0.2), fw5 * T, fh5 * T);
+                for (let ci = 0; ci < 3; ci++) { const bx599 = fx5 + 0.3 + ci * 2.6;
+                  ctx.fillStyle = '#8a6238'; ctx.fillRect(X(bx599), Y(fy5 + 0.4), 2.3 * T, 3.2 * T);
+                  ctx.strokeStyle = 'rgba(60,40,18,0.85)'; ctx.lineWidth = Math.max(2, T * 0.05);
+                  ctx.strokeRect(X(bx599), Y(fy5 + 0.4), 2.3 * T, 3.2 * T);
+                  ctx.beginPath(); ctx.moveTo(X(bx599), Y(fy5 + 0.4)); ctx.lineTo(X(bx599 + 2.3), Y(fy5 + 3.6));
+                  ctx.moveTo(X(bx599 + 2.3), Y(fy5 + 0.4)); ctx.lineTo(X(bx599), Y(fy5 + 3.6)); ctx.stroke(); }
+                for (let bi = 0; bi < 2; bi++) { const bx599 = fx5 + fw5 - 1.5, by599 = fy5 + 1.1 + bi * 1.9;
+                  ctx.fillStyle = bi ? '#2e5fa3' : '#3a7a4a'; ctx.beginPath(); ctx.arc(X(bx599), Y(by599), T * 0.78, 0, Math.PI * 2); ctx.fill();
+                  ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = Math.max(2, T * 0.05);
+                  ctx.beginPath(); ctx.arc(X(bx599), Y(by599), T * 0.52, 0, Math.PI * 2); ctx.stroke();
+                  ctx.fillStyle = '#e8edf2'; ctx.beginPath(); ctx.arc(X(bx599 + 0.3), Y(by599 - 0.3), T * 0.14, 0, Math.PI * 2); ctx.fill(); }
+              } else if (fk5 === 'dock599') {
+                // loading dock: platform, roll-up door south,
+                // hazard stripes, bumpers, dock plate
+                ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(X(fx5 + 0.15), Y(fy5 + 0.2), fw5 * T, fh5 * T);
+                ctx.fillStyle = '#6d7579'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.strokeStyle = 'rgba(40,46,50,0.6)'; ctx.lineWidth = 2; ctx.strokeRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                for (let hi = 0; hi < Math.floor(fw5); hi++) { ctx.fillStyle = hi % 2 ? '#23262c' : '#f2c230';
+                  ctx.beginPath(); ctx.moveTo(X(fx5 + hi), Y(fy5 + 0.55)); ctx.lineTo(X(fx5 + hi + 0.55), Y(fy5)); ctx.lineTo(X(fx5 + hi + 1), Y(fy5)); ctx.lineTo(X(fx5 + hi + 0.45), Y(fy5 + 0.55)); ctx.closePath(); ctx.fill(); }
+                const dw599 = fw5 - 3;
+                ctx.fillStyle = '#9aa4aa'; ctx.fillRect(X(fx5 + 1.5), Y(fy5 + 1.1), dw599 * T, (fh5 - 1.1) * T); // roll door
+                ctx.strokeStyle = 'rgba(50,58,64,0.75)'; ctx.lineWidth = Math.max(2, T * 0.05);
+                for (let pi = 0; pi < 6; pi++) ctx.strokeRect(X(fx5 + 1.5), Y(fy5 + 1.1 + pi * (fh5 - 1.1) / 6), dw599 * T, (fh5 - 1.1) / 6 * T);
+                for (let wi = 0; wi < 4; wi++) { ctx.fillStyle = '#a8c8d4'; ctx.fillRect(X(fx5 + 2.1 + wi * dw599 / 4), Y(fy5 + 1.35), (dw599 / 4 - 0.7) * T, 0.42 * T); }
+                ctx.fillStyle = '#23262c'; ctx.fillRect(X(fx5 + 0.5), Y(fy5 + fh5 - 0.7), 0.8 * T, 0.55 * T);
+                ctx.fillRect(X(fx5 + fw5 - 1.3), Y(fy5 + fh5 - 0.7), 0.8 * T, 0.55 * T); // bumpers
+                ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(10, T * 0.38)}px sans-serif`; ctx.textAlign = 'center';
+                ctx.fillText('DOCK', X(fx5 + fw5 / 2), Y(fy5 + fh5 - 0.35));
+              } else if (fk5 === 'forklift599') {
+                // THE forklift, birdseye, forks EAST carrying
+                // a pallet load: counterweight west, yellow
+                // body, black wheels, overhead guard frame,
+                // seat + steering, mast + 2 fork prongs
+                const cx599 = fx5 + 3.4, cy599 = fy5 + fh5 / 2;
+                ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.beginPath(); ctx.ellipse(X(cx599 + 1.6), Y(cy599 + 0.5), T * 4.6, T * 2.2, 0, 0, Math.PI * 2); ctx.fill();
+                // pallet load on forks (east)
+                pallet599(fx5 + 7.6, cy599 - 1.9, 3.1, 3.8);
+                box599(fx5 + 7.85, cy599 - 1.65, 2.6, 3.3, '#c8a06a');
+                box599(fx5 + 8.25, cy599 - 1.1, 1.8, 2.2, '#d4b078');
+                // fork prongs under pallet, back to mast
+                ctx.fillStyle = '#3a4248';
+                ctx.fillRect(X(fx5 + 6.2), Y(cy599 - 1.35), 1.7 * T, 0.42 * T);
+                ctx.fillRect(X(fx5 + 6.2), Y(cy599 + 0.93), 1.7 * T, 0.42 * T);
+                // mast (vertical frame, east face of truck)
+                ctx.fillStyle = '#232a30'; ctx.fillRect(X(fx5 + 5.9), Y(cy599 - 2.3), 0.55 * T, 4.6 * T);
+                ctx.fillStyle = '#4c565e'; ctx.fillRect(X(fx5 + 6.05), Y(cy599 - 2.3), 0.16 * T, 4.6 * T);
+                ctx.fillRect(X(fx5 + 5.9), Y(cy599 - 0.18), 0.55 * T, 0.36 * T); // carriage bar
+                // wheels: big front, small rear, black + hubs
+                for (const [wx599, wy599, wr599] of [[fx5 + 5.2, cy599 - 2.15, 0.95], [fx5 + 5.2, cy599 + 2.15, 0.95], [fx5 + 1.5, cy599 - 1.95, 0.72], [fx5 + 1.5, cy599 + 1.95, 0.72]] as Array<[number, number, number]>) {
+                  ctx.fillStyle = '#15181c'; ctx.beginPath(); ctx.ellipse(X(wx599), Y(wy599), wr599 * T, wr599 * 0.62 * T, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#8a97a3'; ctx.beginPath(); ctx.arc(X(wx599), Y(wy599), wr599 * 0.38 * T, 0, Math.PI * 2); ctx.fill(); }
+                // yellow body + rounded counterweight west
+                ctx.fillStyle = grad530(X(fx5), Y(cy599 - 2), X(fx5), Y(cy599 + 2), '#f7b731', '#e09a12');
+                ctx.beginPath(); ctx.roundRect(X(fx5 + 0.5), Y(cy599 - 2.0), 5.5 * T, 4.0 * T, 1.1 * T); ctx.fill();
+                ctx.strokeStyle = 'rgba(90,60,8,0.8)'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.stroke();
+                ctx.fillStyle = '#232a30'; ctx.fillRect(X(fx5 + 0.85), Y(cy599 - 1.1), 0.5 * T, 2.2 * T); // rear grille
+                ctx.fillStyle = '#c22e24'; ctx.beginPath(); ctx.arc(X(fx5 + 1.05), Y(cy599 - 1.55), T * 0.2, 0, Math.PI * 2); ctx.fill();
+                ctx.beginPath(); ctx.arc(X(fx5 + 1.05), Y(cy599 + 1.55), T * 0.2, 0, Math.PI * 2); ctx.fill(); // tail lights
+                // overhead guard: black frame + roof bars over seat
+                ctx.fillStyle = 'rgba(35,42,48,0.28)'; ctx.fillRect(X(fx5 + 1.9), Y(cy599 - 1.75), 3.4 * T, 3.5 * T);
+                ctx.strokeStyle = '#1c2126'; ctx.lineWidth = Math.max(3.5, T * 0.13);
+                ctx.strokeRect(X(fx5 + 1.9), Y(cy599 - 1.75), 3.4 * T, 3.5 * T);
+                ctx.lineWidth = Math.max(2.5, T * 0.09);
+                for (let bi = 1; bi < 4; bi++) { ctx.beginPath(); ctx.moveTo(X(fx5 + 1.9 + bi * 0.85), Y(cy599 - 1.75)); ctx.lineTo(X(fx5 + 1.9 + bi * 0.85), Y(cy599 + 1.75)); ctx.stroke(); }
+                // seat + backrest + steering wheel
+                ctx.fillStyle = '#2c3138'; ctx.beginPath(); ctx.roundRect(X(fx5 + 2.3), Y(cy599 - 0.85), 1.5 * T, 1.7 * T, 0.3 * T); ctx.fill();
+                ctx.fillStyle = '#1c2126'; ctx.fillRect(X(fx5 + 2.15), Y(cy599 - 0.95), 0.42 * T, 1.9 * T);
+                ctx.strokeStyle = '#15181c'; ctx.lineWidth = Math.max(3, T * 0.1);
+                ctx.beginPath(); ctx.arc(X(fx5 + 4.55), Y(cy599), T * 0.52, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(X(fx5 + 4.55), Y(cy599)); ctx.lineTo(X(fx5 + 5.05), Y(cy599)); ctx.stroke();
+                ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.max(10, T * 0.36)}px sans-serif`; ctx.textAlign = 'center';
+                ctx.fillText('FORKLIFT', X(cx599), Y(fy5 - 0.25));
+              } else if (fk5 === 'odesk599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(fx5 + 0.12), Y(fy5 + 0.16), fw5 * T, fh5 * T);
+                ctx.fillStyle = grad530(X(fx5), Y(fy5), X(fx5), Y(fy5 + fh5), '#8a6238', '#6e4a26'); ctx.fillRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.strokeStyle = 'rgba(50,32,14,0.7)'; ctx.lineWidth = 2; ctx.strokeRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.fillStyle = '#23262c'; ctx.fillRect(X(fx5 + 2.4), Y(fy5 + 0.3), 2.7 * T, 1.15 * T); // monitor
+                ctx.fillStyle = '#9fd4e8'; ctx.fillRect(X(fx5 + 2.58), Y(fy5 + 0.45), 2.34 * T, 0.85 * T);
+                ctx.fillStyle = '#2e5fa3'; ctx.fillRect(X(fx5 + 2.7), Y(fy5 + 0.55), 1.4 * T, 0.18 * T);
+                ctx.fillStyle = '#e8edf2'; ctx.fillRect(X(fx5 + 2.55), Y(fy5 + 1.6), 2.4 * T, 0.55 * T); // keyboard
+                ctx.fillStyle = '#f4ecd8'; ctx.fillRect(X(fx5 + 0.5), Y(fy5 + 0.5), 1.5 * T, 1.1 * T); // papers
+                ctx.fillStyle = '#c22e24'; ctx.beginPath(); ctx.arc(X(fx5 + 6.6), Y(fy5 + 0.8), T * 0.3, 0, Math.PI * 2); ctx.fill(); // mug
+                ctx.fillStyle = '#34556b'; ctx.beginPath(); ctx.roundRect(X(fx5 + 2.9), Y(fy5 + fh5 + 0.18), 1.7 * T, 0.85 * T, 0.25 * T); ctx.fill(); // chair
+              } else if (fk5 === 'otable599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(fx5 + 0.12), Y(fy5 + 0.16), fw5 * T, fh5 * T);
+                ctx.fillStyle = grad530(X(fx5), Y(fy5), X(fx5), Y(fy5 + fh5), '#7a5230', '#5d3d20');
+                ctx.beginPath(); ctx.roundRect(X(fx5), Y(fy5), fw5 * T, fh5 * T, 0.5 * T); ctx.fill();
+                ctx.strokeStyle = 'rgba(50,32,14,0.7)'; ctx.lineWidth = 2; ctx.stroke();
+                ctx.fillStyle = '#f4ecd8'; for (const px599 of [1.2, 3.4, 5.6]) ctx.fillRect(X(fx5 + px599), Y(fy5 + 1.0), 1.3 * T, 0.95 * T);
+                ctx.fillStyle = '#34556b';
+                for (const px599 of [1.1, 3.3, 5.5]) { ctx.beginPath(); ctx.roundRect(X(fx5 + px599), Y(fy5 - 0.95), 1.5 * T, 0.8 * T, 0.25 * T); ctx.fill();
+                  ctx.beginPath(); ctx.roundRect(X(fx5 + px599), Y(fy5 + fh5 + 0.15), 1.5 * T, 0.8 * T, 0.25 * T); ctx.fill(); }
+              } else if (fk5 === 'ocab599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(X(fx5 + 0.12), Y(fy5 + 0.16), fw5 * T, fh5 * T);
+                ctx.fillStyle = '#7d858a'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, fh5 * T);
+                ctx.strokeStyle = 'rgba(30,38,44,0.75)'; ctx.lineWidth = Math.max(2, T * 0.05);
+                const horiz599 = fw5 > fh5, n599 = Math.floor((horiz599 ? fw5 : fh5) / 1.6);
+                for (let ci = 0; ci < n599; ci++) { const cx599 = horiz599 ? fx5 + ci * 1.6 : fx5, cy599 = horiz599 ? fy5 : fy5 + ci * 1.6;
+                  ctx.strokeRect(X(cx599 + 0.08), Y(cy599 + 0.08), (horiz599 ? 1.44 : fw5 - 0.16) * T, (horiz599 ? fh5 - 0.16 : 1.44) * T);
+                  ctx.fillStyle = '#e8edf2'; ctx.fillRect(X(cx599 + (horiz599 ? 0.45 : 0.35)), Y(cy599 + 0.3), 0.7 * T, 0.16 * T);
+                  ctx.fillStyle = '#39424c'; ctx.fillRect(X(cx599 + (horiz599 ? 0.6 : fw5 - 0.55)), Y(cy599 + (horiz599 ? fh5 - 0.5 : 0.65)), 0.4 * T, 0.14 * T); }
+              } else if (fk5 === 'ocouch599') {
+                ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.roundRect(X(fx5 + 0.12), Y(fy5 + 0.16), fw5 * T, fh5 * T, 0.4 * T); ctx.fill();
+                ctx.fillStyle = '#3a5a6e'; ctx.beginPath(); ctx.roundRect(X(fx5), Y(fy5), fw5 * T, fh5 * T, 0.4 * T); ctx.fill();
+                ctx.fillStyle = '#2e4a5c'; ctx.fillRect(X(fx5), Y(fy5 + fh5 - 0.55), fw5 * T, 0.55 * T); // backrest south
+                ctx.strokeStyle = 'rgba(16,30,40,0.7)'; ctx.lineWidth = 2;
+                for (let ci = 1; ci < 3; ci++) { ctx.beginPath(); ctx.moveTo(X(fx5 + fw5 * ci / 3), Y(fy5 + 0.2)); ctx.lineTo(X(fx5 + fw5 * ci / 3), Y(fy5 + fh5 - 0.6)); ctx.stroke(); }
+                ctx.fillStyle = '#e8a13a'; ctx.beginPath(); ctx.roundRect(X(fx5 + 0.5), Y(fy5 + 0.45), 1.1 * T, 0.9 * T, 0.2 * T); ctx.fill();
+                ctx.fillStyle = '#c94f4f'; ctx.beginPath(); ctx.roundRect(X(fx5 + fw5 - 1.6), Y(fy5 + 0.45), 1.1 * T, 0.9 * T, 0.2 * T); ctx.fill();
+              }
+            }
+          }
           if (isSchool579 || isLibrary582 || isChurch584 || isRestaurant593 || isAuto594 || isTheater596 || isZoo597) {
             // v579 SCHOOL detail, each different: boards,
             // banners, books, desks with papers, lockers,
@@ -9065,6 +9458,19 @@ export const StreetBoard: React.FC = () => {
               { y: 34.6, draw: () => drawActor(images.get('business2-sheet'), 41.5, 34.6, -Math.PI / 2, false) }, // gift seller
               { y: ind.custY, draw: () => drawActor(images.get(custSheets[(ind.seed + 8) % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving) }, // walking zoo paths
             ] : []),
+...(isWarehouse599 && room551 === 'entrance' ? [
+              { y: wareVar603 === 2 ? 27.7 : 44.2, draw: () => drawActor(images.get(custSheets[(ind.seed + 1) % custSheets.length]), wareVar603 === 1 ? 25 : wareVar603 === 2 ? 5 : 50, wareVar603 === 2 ? 27.7 : 44.2, 0, false) }, // forklift driver in the seat
+              ...(wareVar603 === 1 ? [[62, 35.5, 0], [17, 27.5, Math.PI], [62, 19.5, 0], [17, 12.5, -Math.PI / 2]] : wareVar603 === 2 ? [[21.5, 20, Math.PI], [57, 18, 0], [8, 34, Math.PI], [71, 20, -Math.PI / 2]] : [[18, 35.5, Math.PI], [63, 27.5, 0], [18, 19.5, Math.PI], [63, 12.5, -Math.PI / 2]]).map(([ax599, ay599, aa599], ai599) => ({ y: ay599, draw: () => drawActor(images.get(custSheets[(ind.seed + ai599 + 2) % custSheets.length]), ax599, ay599, aa599, false) })), // workers in the maze
+              { y: 44.2, draw: () => drawActor(images.get(custSheets[(ind.seed + 4) % custSheets.length]), wareVar603 === 1 ? 69 : 11, 44.2, -Math.PI / 2, false) }, // dock worker
+              { y: 44.2, draw: () => drawActor(images.get(custSheets[(ind.seed + 6) % custSheets.length]), wareVar603 === 1 ? 16 : 64, 44.2, -Math.PI / 2, false) },
+              { y: ind.custY, draw: () => drawActor(images.get(custSheets[(ind.seed + 8) % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving) }, // walking the aisles
+            ] : []),
+            ...(isWarehouse599 && room551 === 'office' ? [
+              { y: 6.6, draw: () => drawActor(images.get('business1-sheet'), 7.2, 6.6, Math.PI / 2, false) }, // at desk
+              { y: 6.6, draw: () => drawActor(images.get('business2-sheet'), 21.2, 6.6, Math.PI / 2, false) },
+              { y: 9.7, draw: () => drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), 14, 9.7, 0, false) }, // meeting table
+              { y: ind.custY, draw: () => drawActor(images.get(custSheets[(ind.seed + 8) % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving) },
+            ] : []),
             ...(isAirport591 ? [
               ...[7.0, 15.0, 23.0, 41.0, 49.0, 57.0].map((ax591, ai591) => ({ y: 27.15, draw: () => drawActor(images.get(ai591 % 2 ? 'business1-sheet' : 'business2-sheet'), ax591, 27.15, -Math.PI / 2, false) })), // check-in agents
               ...[[7.0, 31.15], [15.0, 31.15], [23.0, 31.15], [41.0, 31.15], [49.0, 31.15], [57.0, 31.15]].map(([ax591, ay591], ai591) => ({ y: ay591, draw: () => drawActor(images.get(custSheets[(ind.seed + ai591 + 1) % custSheets.length]), ax591, ay591, Math.PI / 2, false) })), // check-in queue
@@ -9429,7 +9835,7 @@ export const StreetBoard: React.FC = () => {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.597', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.603', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -9446,13 +9852,13 @@ export const StreetBoard: React.FC = () => {
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
             (ind as any).mallRoom529 = null; (ind as any).garage535 = false; (ind as any).balcony548 = false; (ind as any).upstairs549 = false; (ind as any).helipad549 = false; (ind as any).mansionRoom551 = 'entrance'; (ind as any).houseKind533 = storeHit.type === 'house' ? (storeHit.g.kind533 || '1level') : null;
-            const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48] }; // v587 prison entrance entry dims // v569 casino entrance entry dims // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
+            const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48], warehouse: [80, 52] }; // v587 prison entrance entry dims // v569 casino entrance entry dims // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
             const [hw533, hh533] = hd533[(ind as any).houseKind533] || [16, 12];
             ind.x = ind.type === 'house' ? ((ind as any).houseKind533 === 'mobile' ? 4.5 : (ind as any).houseKind533 === 'trap' ? 6 : hw533 / 2) : ind.type === 'mall' ? 52 : ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : ind.type === 'dollar' ? 9 : 8; ind.y = ind.type === 'house' ? hh533 - 1.85 : ind.type === 'mall' ? 10.9 : ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : ind.type === 'dollar' ? 10.15 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
             ind.exitX = hero.x; ind.exitY = hero.y;
             ind.fadeAt = performance.now(); ind.talk = -1; ind.talkAt = 0; ind.shopOpen = false; ind.shopRects = []; // v273: no speech box; v274 shop window closed on entry
             ind.crossWas = true;
-            ind.custX = (ind as any).houseKind533 === 'zoo' ? 36 : (ind as any).houseKind533 === 'theater' ? 16 : (ind as any).houseKind533 === 'autoshop' ? 11.3 : (ind as any).houseKind533 === 'restaurant' ? 16 : (ind as any).houseKind533 === 'airport' ? 32 : (ind as any).houseKind533 === 'prison' ? 15 : (ind as any).houseKind533 === 'church' ? 15 : (ind as any).houseKind533 === 'library' ? 17 : ((ind as any).houseKind533 === 'school' || (ind as any).houseKind533 === 'college') ? 12 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 12 : (ind as any).houseKind533 === 'casino' ? 30 : (ind as any).houseKind533 === 'hotel' ? 11 : (ind as any).houseKind533 === 'barclub' ? 11 : (ind as any).houseKind533 === 'trap' ? 15.95 : ind.type === 'house' ? 6.5 : ind.type === 'mall' ? 8 : ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = (ind as any).houseKind533 === 'zoo' ? 45 : (ind as any).houseKind533 === 'theater' ? 15.8 : (ind as any).houseKind533 === 'autoshop' ? 12.2 : (ind as any).houseKind533 === 'restaurant' ? 17.6 : (ind as any).houseKind533 === 'airport' ? 35.6 : (ind as any).houseKind533 === 'prison' ? 15.8 : (ind as any).houseKind533 === 'church' ? 20.2 : (ind as any).houseKind533 === 'library' ? 17.9 : ((ind as any).houseKind533 === 'school') ? 4.4 : (ind as any).houseKind533 === 'college' ? 17.8 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 13.5 : (ind as any).houseKind533 === 'casino' ? 42 : (ind as any).houseKind533 === 'hotel' ? 17.4 : (ind as any).houseKind533 === 'barclub' ? 16.2 : (ind as any).houseKind533 === 'trap' ? 10.5 : ind.type === 'mall' ? 7.6 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = (ind as any).houseKind533 === 'police' ? 5.3 : ind.type === 'house' ? 3.6 : ind.type === 'mall' ? 96 : ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = (ind as any).houseKind533 === 'police' ? 9.6 : ind.type === 'house' ? hh533 - 2.85 : ind.type === 'mall' ? 10.4 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = (ind as any).houseKind533 === 'police' ? 11.8 : ind.type === 'house' ? 6.4 : ind.type === 'mall' ? 52 : ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = (ind as any).houseKind533 === 'police' ? 5.6 : ind.type === 'house' ? 4.6 : ind.type === 'mall' ? 7.4 : ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
+            ind.custX = (ind as any).houseKind533 === 'warehouse' ? 40 : (ind as any).houseKind533 === 'zoo' ? 36 : (ind as any).houseKind533 === 'theater' ? 16 : (ind as any).houseKind533 === 'autoshop' ? 11.3 : (ind as any).houseKind533 === 'restaurant' ? 16 : (ind as any).houseKind533 === 'airport' ? 32 : (ind as any).houseKind533 === 'prison' ? 15 : (ind as any).houseKind533 === 'church' ? 15 : (ind as any).houseKind533 === 'library' ? 17 : ((ind as any).houseKind533 === 'school' || (ind as any).houseKind533 === 'college') ? 12 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 12 : (ind as any).houseKind533 === 'casino' ? 30 : (ind as any).houseKind533 === 'hotel' ? 11 : (ind as any).houseKind533 === 'barclub' ? 11 : (ind as any).houseKind533 === 'trap' ? 15.95 : ind.type === 'house' ? 6.5 : ind.type === 'mall' ? 8 : ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = (ind as any).houseKind533 === 'warehouse' ? 48 : (ind as any).houseKind533 === 'zoo' ? 45 : (ind as any).houseKind533 === 'theater' ? 15.8 : (ind as any).houseKind533 === 'autoshop' ? 12.2 : (ind as any).houseKind533 === 'restaurant' ? 17.6 : (ind as any).houseKind533 === 'airport' ? 35.6 : (ind as any).houseKind533 === 'prison' ? 15.8 : (ind as any).houseKind533 === 'church' ? 20.2 : (ind as any).houseKind533 === 'library' ? 17.9 : ((ind as any).houseKind533 === 'school') ? 4.4 : (ind as any).houseKind533 === 'college' ? 17.8 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 13.5 : (ind as any).houseKind533 === 'casino' ? 42 : (ind as any).houseKind533 === 'hotel' ? 17.4 : (ind as any).houseKind533 === 'barclub' ? 16.2 : (ind as any).houseKind533 === 'trap' ? 10.5 : ind.type === 'mall' ? 7.6 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = (ind as any).houseKind533 === 'police' ? 5.3 : ind.type === 'house' ? 3.6 : ind.type === 'mall' ? 96 : ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = (ind as any).houseKind533 === 'police' ? 9.6 : ind.type === 'house' ? hh533 - 2.85 : ind.type === 'mall' ? 10.4 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = (ind as any).houseKind533 === 'police' ? 11.8 : ind.type === 'house' ? 6.4 : ind.type === 'mall' ? 52 : ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = (ind as any).houseKind533 === 'police' ? 5.6 : ind.type === 'house' ? 4.6 : ind.type === 'mall' ? 7.4 : ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
             // v515 CORNER HEALTH (his order): SOME grocery stores
             // (about half) have a health pickup in the corner.
             // Deterministic by the store's real lat/lng, so the
@@ -18162,11 +18568,92 @@ export const StreetBoard: React.FC = () => {
       }
       const farmImg = images.get('farm');
       if (farmImg && farmImg.complete && !undergroundRef.current) {
+        // v598 FARM ANIMALS: chickens, pigs and cows -- each animal its
+        // own separate sprite ('farm-chicken' / 'farm-pig' / 'farm-cow'
+        // in streetSpriteData19) -- walk around the farm, NOT on the
+        // farm sprite. The farm sprite is drawn 64m square centered on
+        // g, so every spawn point, wander target and step is kept
+        // outside that square (half 32m + margin): animals ring the
+        // barn in the yard/fields around it and never cross onto it.
+        const herd598 = farmAnimalsRef598.current;
+        const outside598 = (g: any, x: number, y: number) => Math.abs(x - g.x) > 35.5 || Math.abs(y - g.y) > 35.5;
+        const ringPt598 = (g: any, rnd: () => number, rMin: number, rMax: number) => {
+          for (let t = 0; t < 24; t++) {
+            const a = rnd() * Math.PI * 2, r = rMin + rnd() * (rMax - rMin);
+            const x = g.x + Math.cos(a) * r, y = g.y + Math.sin(a) * r;
+            if (outside598(g, x, y)) return { x, y };
+          }
+          return { x: g.x + rMax, y: g.y };
+        };
         for (const g of farmRef.current) {
           const [sx, sy] = toScreen(g.x, g.y);
-          if (sx < -160 || sy < -160 || sx > w + 160 || sy > h + 160) continue;
+          if (sx < -420 || sy < -420 || sx > w + 420 || sy > h + 420) continue;
           const size = Math.max(64 * pxPerM, 82);
           ctx.save(); ctx.translate(sx, sy); ctx.drawImage(farmImg, -size/2, -size/2, size, size); ctx.restore();
+          // spawn this farm's herd once (seeded by farm spot, so the
+          // same farm keeps the same animals), only when near screen
+          const key598 = Math.round(g.x / 10) + ':' + Math.round(g.y / 10);
+          let animals598 = herd598.get(key598);
+          if (!animals598) {
+            let seed598 = (Math.abs(Math.round(g.x * 7 + g.y * 13)) % 2147483646) + 1;
+            const rnd598 = () => (seed598 = (seed598 * 48271) % 2147483647) / 2147483647;
+            animals598 = [];
+            const kinds598: Array<[string, number, number, number, number]> = [
+              // kind, count, ring inner m, ring outer m, walk m/s
+              ['farm-chicken', 8, 37, 52, 1.1],
+              ['farm-pig', 5, 39, 56, 0.75],
+              ['farm-cow', 4, 41, 60, 0.55],
+            ];
+            for (const [kind598, count598, rMin598, rMax598, speed598] of kinds598) {
+              for (let i598 = 0; i598 < count598; i598++) {
+                const pt598 = ringPt598(g, rnd598, rMin598, rMax598);
+                const tg598 = ringPt598(g, rnd598, rMin598, rMax598);
+                animals598.push({ kind: kind598, x: pt598.x, y: pt598.y, tx: tg598.x, ty: tg598.y, rMin: rMin598, rMax: rMax598, speed: speed598, ang: rnd598() * Math.PI * 2, wait: rnd598() * 3, phase: rnd598() * 6.28, scale: 0.9 + rnd598() * 0.2 });
+              }
+            }
+            herd598.set(key598, animals598);
+            if (herd598.size > 40) herd598.delete(herd598.keys().next().value as string);
+          }
+          // update + draw each animal sprite, turned to its heading,
+          // with a little walk bob; pauses to peck/graze between walks
+          for (const a598 of animals598) {
+            if (a598.wait > 0) { a598.wait -= dt; }
+            else {
+              const dx598 = a598.tx - a598.x, dy598 = a598.ty - a598.y;
+              const dist598 = Math.hypot(dx598, dy598);
+              if (dist598 < 0.6) {
+                const tg598 = ringPt598(g, Math.random, a598.rMin, a598.rMax);
+                a598.tx = tg598.x; a598.ty = tg598.y;
+                a598.wait = a598.kind === 'farm-chicken' ? 0.8 + Math.random() * 2.4 : 1.6 + Math.random() * 3.6;
+              } else {
+                const want598 = Math.atan2(dy598, dx598);
+                let turn598 = want598 - a598.ang;
+                while (turn598 > Math.PI) turn598 -= Math.PI * 2;
+                while (turn598 < -Math.PI) turn598 += Math.PI * 2;
+                a598.ang += Math.max(-1.9 * dt, Math.min(1.9 * dt, turn598));
+                const nx598 = a598.x + Math.cos(a598.ang) * a598.speed * dt;
+                const ny598 = a598.y + Math.sin(a598.ang) * a598.speed * dt;
+                if (outside598(g, nx598, ny598) && Math.hypot(nx598 - g.x, ny598 - g.y) < 68) {
+                  a598.x = nx598; a598.y = ny598; a598.phase += dt * (a598.kind === 'farm-chicken' ? 11 : 6);
+                } else {
+                  // next step would land on the farm sprite (or stray
+                  // too far): stop, pick a fresh target around the farm
+                  const tg598 = ringPt598(g, Math.random, a598.rMin, a598.rMax);
+                  a598.tx = tg598.x; a598.ty = tg598.y; a598.wait = 0.4;
+                }
+              }
+            }
+            const img598 = images.get(a598.kind);
+            if (!img598 || !img598.complete) continue;
+            const [ax598, ay598] = toScreen(a598.x, a598.y);
+            const lenM598 = (a598.kind === 'farm-cow' ? 3.4 : a598.kind === 'farm-pig' ? 2.1 : 1.35) * a598.scale;
+            const px598 = Math.max(lenM598 * pxPerM, a598.kind === 'farm-chicken' ? 15 : 24);
+            if (ax598 < -px598 || ay598 < -px598 || ax598 > w + px598 || ay598 > h + px598) continue;
+            const bob598 = a598.wait > 0 ? 0 : Math.abs(Math.sin(a598.phase)) * px598 * 0.045;
+            ctx.save(); ctx.translate(ax598, ay598 - bob598); ctx.rotate(-a598.ang);
+            ctx.drawImage(img598, -px598 / 2, -px598 / 2, px598, px598);
+            ctx.restore();
+          }
         }
       }
       const wareImg = images.get('warehouse');
@@ -19473,7 +19960,7 @@ export const StreetBoard: React.FC = () => {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.597
+        OpenStreetMap · BUILD v2026.12.26.603
       </div>
     </div>
   );

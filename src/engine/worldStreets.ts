@@ -341,6 +341,49 @@ export async function fetchWorldRoads(origin: LatLng): Promise<WorldStreets> {
                     if(inside&&!tileMilitary.some((g)=>Math.hypot(g.x-gx,g.y-gy)<500))tileMilitary.push({x:gx,y:gy,name:'Military Base'});
                   }
                 }
+                if (kind === 'farmland') {
+                  // v598 FARMS ARE REAL FIELDS: OpenFreeMap POI has no
+                  // 'farm' subclass (checked Toledo/Iowa/Netherlands
+                  // tiles: zero), so the farm sprite -- and now its
+                  // chickens/pigs/cows -- never placed. Put a farm on
+                  // some big real farmland fields instead: field over
+                  // ~9 hectares, centroid inside the field, thinned by
+                  // a stable hash of the field corner and spaced
+                  // 850m apart so barns don't crowd.
+                  const pts598 = ring.map(([lng, lat]) => [(lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180), (lat - origin.lat) * 110540]);
+                  let a598 = 0, cx598 = 0, cy598 = 0;
+                  for (let a = 0; a < pts598.length; a++) { const [x1, y1] = pts598[a]; const [x2, y2] = pts598[(a + 1) % pts598.length]; const cr = x1 * y2 - x2 * y1; a598 += cr; cx598 += (x1 + x2) * cr; cy598 += (y1 + y2) * cr; }
+                  const area598 = Math.abs(a598 / 2);
+                  if (area598 > 90000 && a598 !== 0) {
+                    cx598 /= 3 * a598; cy598 /= 3 * a598;
+                    let inside598 = false;
+                    for (let a = 0, b = pts598.length - 1; a < pts598.length; b = a++) { const [xi, yi] = pts598[a]; const [xj, yj] = pts598[b]; if (((yi > cy598) !== (yj > cy598)) && (cx598 < ((xj - xi) * (cy598 - yi)) / (yj - yi) + xi)) inside598 = !inside598; }
+                    const hash598 = Math.abs(Math.round(ring[0][0] * 1000) * 31 + Math.round(ring[0][1] * 1000) * 17) % 3;
+                    if (inside598 && hash598 === 0 && !tileFarm.some((g) => Math.hypot(g.x - cx598, g.y - cy598) < 850)) tileFarm.push({ x: cx598, y: cy598, name: 'Farm' });
+                  }
+                }
+                if (kind === 'industrial') {
+                  // v599 WAREHOUSES ARE REAL INDUSTRIAL LAND:
+                  // OpenFreeMap POI has no 'warehouse' subclass
+                  // (checked Toledo/Rossford/Chicago tiles: zero;
+                  // name matches were restaurants like Spaghetti
+                  // Warehouse), so the warehouse sprite never
+                  // placed. Put warehouses on big real industrial
+                  // landuse polygons instead: over ~2 hectares,
+                  // centroid inside, thinned by stable hash,
+                  // spaced 650m so they don't crowd.
+                  const pts599 = ring.map(([lng, lat]) => [(lng - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180), (lat - origin.lat) * 110540]);
+                  let a599 = 0, cx599 = 0, cy599 = 0;
+                  for (let a = 0; a < pts599.length; a++) { const [x1, y1] = pts599[a]; const [x2, y2] = pts599[(a + 1) % pts599.length]; const cr = x1 * y2 - x2 * y1; a599 += cr; cx599 += (x1 + x2) * cr; cy599 += (y1 + y2) * cr; }
+                  const area599 = Math.abs(a599 / 2);
+                  if (area599 > 20000 && a599 !== 0) {
+                    cx599 /= 3 * a599; cy599 /= 3 * a599;
+                    let inside599 = false;
+                    for (let a = 0, b = pts599.length - 1; a < pts599.length; b = a++) { const [xi, yi] = pts599[a]; const [xj, yj] = pts599[b]; if (((yi > cy599) !== (yj > cy599)) && (cx599 < ((xj - xi) * (cy599 - yi)) / (yj - yi) + xi)) inside599 = !inside599; }
+                    const hash599 = Math.abs(Math.round(ring[0][0] * 1000) * 31 + Math.round(ring[0][1] * 1000) * 17) % 2;
+                    if (inside599 && hash599 === 0 && !tileWare.some((g) => Math.hypot(g.x - cx599, g.y - cy599) < 650)) tileWare.push({ x: cx599, y: cy599, name: 'Warehouse' });
+                  }
+                }
               }
             }
           }
@@ -917,7 +960,7 @@ if (poiLayer) {
               const sub = String(feature.properties.subclass ?? '');
               const name = String(feature.properties.name ?? '');
               if (sub === 'lighthouse') { const geoL = feature.toGeoJSON(tx, ty, TILE_Z); if (geoL.geometry.type === 'Point' || geoL.geometry.type === 'Polygon' || geoL.geometry.type === 'MultiPolygon') { const ringL = geoL.geometry.type === 'Point' ? [geoL.geometry.coordinates as number[]] : geoL.geometry.type === 'Polygon' ? (geoL.geometry.coordinates as number[][][])[0] : (geoL.geometry.coordinates as number[][][][])[0][0]; const lngL = ringL.reduce((a,c)=>a+c[0],0)/ringL.length; const latL = ringL.reduce((a,c)=>a+c[1],0)/ringL.length; const wxL = (lngL - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyL = (latL - origin.lat) * 110540; if (!tileLight.some((g) => Math.hypot(g.x - wxL, g.y - wyL) < 150)) tileLight.push({ x: wxL, y: wyL, name: name || 'Lighthouse' }); } }
-              if (sub === 'warehouse' || /warehouse|distribution center/i.test(name)) { const geoW = feature.toGeoJSON(tx, ty, TILE_Z); if (geoW.geometry.type === 'Point' || geoW.geometry.type === 'Polygon' || geoW.geometry.type === 'MultiPolygon') { const ringW = geoW.geometry.type === 'Point' ? [geoW.geometry.coordinates as number[]] : geoW.geometry.type === 'Polygon' ? (geoW.geometry.coordinates as number[][][])[0] : (geoW.geometry.coordinates as number[][][][])[0][0]; const lngW = ringW.reduce((a,c)=>a+c[0],0)/ringW.length; const latW = ringW.reduce((a,c)=>a+c[1],0)/ringW.length; const wxW = (lngW - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyW = (latW - origin.lat) * 110540; if (!tileWare.some((g) => Math.hypot(g.x - wxW, g.y - wyW) < 120)) tileWare.push({ x: wxW, y: wyW, name: name || 'Warehouse' }); } }
+              if (sub === 'warehouse' || (/warehouse|distribution center/i.test(name) && !['restaurant','fast_food','cafe','bar','parking','marketplace'].includes(sub))) // v599 no Spaghetti Warehouse restaurant false-positive { const geoW = feature.toGeoJSON(tx, ty, TILE_Z); if (geoW.geometry.type === 'Point' || geoW.geometry.type === 'Polygon' || geoW.geometry.type === 'MultiPolygon') { const ringW = geoW.geometry.type === 'Point' ? [geoW.geometry.coordinates as number[]] : geoW.geometry.type === 'Polygon' ? (geoW.geometry.coordinates as number[][][])[0] : (geoW.geometry.coordinates as number[][][][])[0][0]; const lngW = ringW.reduce((a,c)=>a+c[0],0)/ringW.length; const latW = ringW.reduce((a,c)=>a+c[1],0)/ringW.length; const wxW = (lngW - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyW = (latW - origin.lat) * 110540; if (!tileWare.some((g) => Math.hypot(g.x - wxW, g.y - wyW) < 120)) tileWare.push({ x: wxW, y: wyW, name: name || 'Warehouse' }); } }
               if (sub === 'farm') { const geoF = feature.toGeoJSON(tx, ty, TILE_Z); if (geoF.geometry.type === 'Point' || geoF.geometry.type === 'Polygon' || geoF.geometry.type === 'MultiPolygon') { const ringF = geoF.geometry.type === 'Point' ? [geoF.geometry.coordinates as number[]] : geoF.geometry.type === 'Polygon' ? (geoF.geometry.coordinates as number[][][])[0] : (geoF.geometry.coordinates as number[][][][])[0][0]; const lngF = ringF.reduce((a,c)=>a+c[0],0)/ringF.length; const latF = ringF.reduce((a,c)=>a+c[1],0)/ringF.length; const wxF = (lngF - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyF = (latF - origin.lat) * 110540; if (!tileFarm.some((g) => Math.hypot(g.x - wxF, g.y - wyF) < 200)) tileFarm.push({ x: wxF, y: wyF, name: name || 'Farm' }); } }
               if (sub === 'courthouse' || /courthouse/i.test(name)) { const geoC = feature.toGeoJSON(tx, ty, TILE_Z); if (geoC.geometry.type === 'Point' || geoC.geometry.type === 'Polygon' || geoC.geometry.type === 'MultiPolygon') { const ringC = geoC.geometry.type === 'Point' ? [geoC.geometry.coordinates as number[]] : geoC.geometry.type === 'Polygon' ? (geoC.geometry.coordinates as number[][][])[0] : (geoC.geometry.coordinates as number[][][][])[0][0]; const lngC = ringC.reduce((a,c)=>a+c[0],0)/ringC.length; const latC = ringC.reduce((a,c)=>a+c[1],0)/ringC.length; const wxC = (lngC - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyC = (latC - origin.lat) * 110540; if (!tileCourt.some((g) => Math.hypot(g.x - wxC, g.y - wyC) < 100)) tileCourt.push({ x: wxC, y: wyC, name: name || 'Courthouse' }); } }
               if (sub === 'post_office' || /post office/i.test(name)) { const geoP = feature.toGeoJSON(tx, ty, TILE_Z); if (geoP.geometry.type === 'Point' || geoP.geometry.type === 'Polygon' || geoP.geometry.type === 'MultiPolygon') { const ringP = geoP.geometry.type === 'Point' ? [geoP.geometry.coordinates as number[]] : geoP.geometry.type === 'Polygon' ? (geoP.geometry.coordinates as number[][][])[0] : (geoP.geometry.coordinates as number[][][][])[0][0]; const lngP = ringP.reduce((a,c)=>a+c[0],0)/ringP.length; const latP = ringP.reduce((a,c)=>a+c[1],0)/ringP.length; const wxP = (lngP - origin.lng) * 111320 * Math.cos((origin.lat * Math.PI) / 180); const wyP = (latP - origin.lat) * 110540; if (!tilePost.some((g) => Math.hypot(g.x - wxP, g.y - wyP) < 80)) tilePost.push({ x: wxP, y: wyP, name: name || 'Post Office' }); } }
