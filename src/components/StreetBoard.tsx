@@ -674,12 +674,30 @@ export const StreetBoard: React.FC = () => {
   const vehNameRef = useRef<HTMLDivElement | null>(null);
   const fxHudRef = useRef<HTMLDivElement | null>(null); // v515 food effect timers under LIFE/ARMOR // v466 fancy vehicle name, 10s fade, outside LIFE box
   const copCarsRef = useRef<any[]>([]);
-  // v483 WANTED SIRENS (not stars): 1-5 siren pictures. Crimes add
-  // points; 1=2 cops, 2=4 cops+cars, 3=6+SWAT, 4=8+helicopter,
-  // 5=military too. On water: police boats, Coast Guard, Navy.
-  // Escape unseen and sirens drop one at a time.
-  const wantedRef = useRef({ level: 0, points: 0, lastCrimeAt: 0, lastSeenAt: 0, decayAt: 0, lastX: 0, lastY: 30, spawnAt: 0, hotX: 0, hotY: 30, hotR: 0, hotMaxR: 0, outSince: 0, hotLevel: 0, seenNow: false }); // v485 hot circle zone, v507 seenNow = a cop spots him right now
+  // v612 GTA WANTED LEVELS (his order: take off the point
+  // system, like GTA). No points anywhere: a seen violation
+  // starts the level, keep violating and the level climbs,
+  // serious crimes jump straight higher / climb faster.
+  // Icons stay his: 1 cop, 2 police car, 3 SWAT van,
+  // 4 helicopter, 5 tank. On water: police boats, Coast
+  // Guard, Navy. Escape unseen and icons drop one at a time.
+  const wantedRef = useRef({ level: 0, lastCrimeAt: 0, lastCountedAt: 0, lastSeverity: 0, lastSeenAt: 0, decayAt: 0, lastX: 0, lastY: 30, spawnAt: 0, hotX: 0, hotY: 30, hotR: 0, hotMaxR: 0, outSince: 0, hotLevel: 0, seenNow: false }); // v485 hot circle zone, v507 seenNow = a cop spots him right now
   const sirenRef = useRef<HTMLDivElement | null>(null);
+  const jailHudRef613 = useRef<HTMLDivElement | null>(null); // v613 jail countdown HUD
+  // v613 WANTED CONSEQUENCES (his order): 1 icon + player stops
+  // in his car = officer gets out, walks to the driver window,
+  // $500 ticket. 2 icons caught alive (didn't die) = 15 min
+  // jail, 3 = 30 min, 4 = 1 hr, nearest jail, timer counts
+  // down. 5 icons kill on sight, no jail. v614 RELEASE (his
+  // order): countdown ends = out right in front of the jail
+  // with NO ITEMS and $5,000 taken; don't have it = out with
+  // $0. Placed house furniture / owned houses are not items
+  // on him and stay.
+  const jailRef613 = useRef<any>((() => {
+    const base613 = { until: 0, level: 0, name: '', kind: 'police', lat: 0, lng: 0, placed: false };
+    try { const raw613 = typeof window !== 'undefined' ? window.localStorage.getItem('slw-jail-v1') : null; if (raw613) { const sv613 = JSON.parse(raw613); if (sv613.until) return { ...base613, ...sv613, placed: false }; } } catch {} // v614 expired while closed: release penalty still applies on load
+    return base613;
+  })());
   const wantedUnitsRef = useRef<any[]>([]); // SWAT/heli/military/boats
   // v316 LAW: one active violator at a time. Player crimes always
   // dispatch the nearest cop car; NPC crimes (criminal mugging/
@@ -689,6 +707,14 @@ export const StreetBoard: React.FC = () => {
   const crimeRef = useRef<any>(null);
   const reportCrime = (violator: any, x: number, y: number, kind: string) => {
     const now = performance.now();
+    // v612 severity = the wanted LEVEL the crime jumps to
+    // (floor), not points: minor (punch/steal/carjack/drugs)
+    // starts 1; shooting / run-over jumps to 2; kill, blow up
+    // a vehicle, shoot/crash police jumps to 3; kill an
+    // officer / blow a police vehicle jumps to 4. Keeping on
+    // violating climbs past the floor (see below).
+    const floor612 = kind === 'kill-officer' || kind === 'blow-police-vehicle' ? 4 : kind === 'kill' || kind === 'blow-vehicle' || kind === 'shoot-police' || kind === 'crash-police' ? 3 : kind === 'shooting' || kind === 'run-over' ? 2 : 1;
+    const serious612 = kind === 'kill' || kind === 'kill-officer' || kind === 'blow-vehicle' || kind === 'blow-police-vehicle';
     // v507 POLICE SEE ONLY (his order): cops are alerted ONLY if a
     // cop / SWAT / military person or vehicle actually sees it in
     // the viewpoint cone we made (120 degrees where they face,
@@ -707,18 +733,35 @@ export const StreetBoard: React.FC = () => {
         || (copCarsRef.current as any[]).some((c) => !c.stolen && !c.onFire && !c.explodedAt && !c.officerOut && cone(c, 72, false))
         || (wantedUnitsRef.current as any[]).some((u) => cone(u, u.type === 'heli' ? 100 : 72, false));
     })();
-    if (!seen507) { if (violator && violator !== 'player' && violator.gang) violator.violatedUntil = now + 45000; return; }
+    // v612 same-act upgrade: punch/shooting already witnessed, the kill/blow finishing it counts even if the victim was the only witness
+    const upgrade612 = violator === 'player' && serious612 && wantedRef.current.level > 0 && now - wantedRef.current.lastCountedAt <= 2500 && floor612 > (wantedRef.current.lastSeverity || 0);
+    if (!seen507 && !upgrade612) { if (violator && violator !== 'player' && violator.gang) violator.violatedUntil = now + 45000; return; }
     // v341: only a gang member who actually violated (shooting /
     // gang fighting / shooting police) gets flagged; officers may
     // chase/fight ONLY flagged gang members, never peaceful ones.
     if (violator && violator !== 'player' && violator.gang) violator.violatedUntil = now + 45000;
-    if (violator === 'player') { // v483 wanted sirens rise with crimes
+    if (violator === 'player') { // v612 GTA levels: seen violation starts/climbs the level, no points
       const w = wantedRef.current;
-      const pts = kind === 'shoot-police' || kind === 'crash-police' ? 4 : kind === 'shooting' || kind === 'run-over' ? 2 : 1;
-      if (now - w.lastCrimeAt > 2500 || w.level === 0) w.points += pts; // no spam-rise from one burst
+      const prevLevel612 = w.level;
+      const sinceCounted612 = now - (w.lastCountedAt || 0);
+      // Keep violating = level climbs one more, with a short
+      // gate so one burst (machine-gun fire, one crash) is one
+      // climb, not instant tank: minor repeats climb after
+      // 5s, shooting/run-over after 3s, shoot/crash police
+      // after 2.5s. Serious crimes climb fastest: every
+      // separate kill / blown vehicle climbs again right away.
+      // A serious finish to a just-counted lesser act (punch
+      // or shooting that kills) only raises to its floor --
+      // same act, no double climb.
+      const gate612 = serious612 ? 0 : floor612 >= 3 ? 2500 : floor612 === 2 ? 3000 : 5000;
+      const sameAct612 = serious612 && w.level > 0 && sinceCounted612 <= 2500 && floor612 > (w.lastSeverity || 0);
+      let lv = Math.max(w.level, floor612);
+      if (w.level > 0 && !sameAct612 && (serious612 || sinceCounted612 > gate612)) lv = Math.min(5, Math.max(lv, w.level + 1));
+      if (lv !== w.level || w.level === 0) { w.lastCountedAt = now; w.lastSeverity = Math.max(floor612, sameAct612 ? w.lastSeverity : 0); }
+      w.level = Math.min(5, lv);
       w.lastCrimeAt = now; w.lastSeenAt = now; w.decayAt = 0; w.lastX = x; w.lastY = y; w.hotX = x; w.hotY = y; w.outSince = 0;
-      const lv = w.points >= 15 ? 5 : w.points >= 10 ? 4 : w.points >= 6 ? 3 : w.points >= 3 ? 2 : 1;
-      w.hotMaxR = 80 + lv * 25; w.hotR = w.hotMaxR; if (lv > w.level) { w.level = lv; weaponRef.current.msg = lv >= 5 ? 'MILITARY COMING' : lv >= 4 ? 'HELICOPTER COMING' : lv >= 3 ? 'SWAT COMING' : 'WANTED'; weaponRef.current.msgUntil = now + 2600; }
+      w.hotMaxR = 80 + w.level * 25; w.hotR = w.hotMaxR;
+      if (w.level > prevLevel612) { weaponRef.current.msg = w.level >= 5 ? '5 ICONS · KILL ON SIGHT' : w.level >= 4 ? 'HELICOPTER COMING' : w.level >= 3 ? 'SWAT COMING' : 'WANTED LEVEL ' + w.level; weaponRef.current.msgUntil = now + 2600; }
     }
     const cur = crimeRef.current;
     if (cur && cur.until > now && cur.violator !== violator && violator !== 'player') return; // one at a time, player takes priority
@@ -1038,6 +1081,65 @@ export const StreetBoard: React.FC = () => {
   // for the truck. Enter the nearest vehicle with Triangle.
   const carRef = useRef<any>({ x: -1.5, y: 27.5, angle: -0.66, speed: 0, driving: false, kind: 'sedan', color: 'red', health: 100, onFire: false, fireAt: 0, explodedAt: 0, outAt: 0, stolen: false });
   const sedanRef = useRef<any>(null);
+  // v613 jail helpers (see jailRef613): nearest police station
+  // lock-up or prison, whichever jail is closest; doors stay
+  // locked till the timer runs out, then released out front.
+  const saveJail613 = () => { try { const j = jailRef613.current; if (j.until > Date.now()) window.localStorage.setItem('slw-jail-v1', JSON.stringify({ until: j.until, level: j.level, name: j.name, kind: j.kind, lat: j.lat, lng: j.lng })); else window.localStorage.removeItem('slw-jail-v1'); } catch {} };
+  const clearWanted613 = () => { const w = wantedRef.current; w.level = 0; w.lastSeverity = 0; w.hotR = 0; w.outSince = 0; w.seenNow = false; crimeRef.current = null; wantedUnitsRef.current = []; for (const q of peopleRef.current as any[]) if (q.act === 'copChase' && !q.chaseTarget) q.actUntil = 0; };
+  const enterJail613 = (level: number, until: number) => {
+    const j = jailRef613.current; const hero = heroRef.current;
+    let best613: any = null; let bestD613 = Infinity;
+    const consider613 = (list: any[], kind: string, name: string) => { for (const g of list) { const d = Math.hypot(g.x - hero.x, g.y - hero.y); if (d < bestD613) { bestD613 = d; best613 = { g, kind, name }; } } };
+    if (j.lat && j.lng && until === j.until && j.placed === false && j.restored613) { const gx = (j.lng - originRef.current.lng) * 111320 * Math.cos((originRef.current.lat * Math.PI) / 180); const gy = (j.lat - originRef.current.lat) * 110540; best613 = { g: { x: gx, y: gy }, kind: j.kind || 'police', name: j.name || 'JAIL' }; }
+    else { consider613(policeRef.current as any[], 'police', 'POLICE STATION'); consider613(prisonRef.current as any[], 'prison', 'PRISON'); }
+    if (!best613) best613 = { g: { x: hero.x, y: hero.y + 30 }, kind: 'police', name: 'POLICE STATION' }; // no jail loaded yet: lock-up interior still holds him
+    j.until = until; j.level = level; j.kind = best613.kind; j.name = best613.name; j.placed = true; j.restored613 = false;
+    j.lat = originRef.current.lat + best613.g.y / 110540; j.lng = originRef.current.lng + best613.g.x / (111320 * Math.cos((originRef.current.lat * Math.PI) / 180));
+    saveJail613();
+    clearWanted613();
+    carRef.current.driving = false; carRef.current.speed = 0; carRef.current.vs = 0;
+    playerRef.current.deadUntil = 0;
+    const ind = indoorRef.current as any;
+    ind.active = true; ind.type = 'house'; ind.label = best613.name; ind.name = '';
+    ind.rest608 = null; ind.homeKey610 = null; ind.place610 = null; ind.mallRoom529 = null; ind.garage535 = false; ind.balcony548 = false; ind.upstairs549 = false; ind.helipad549 = false;
+    ind.houseKind533 = best613.kind; ind.mansionRoom551 = 'lockup'; // police LOCK UP day room / prison lock-up yard
+    ind.x = best613.kind === 'prison' ? 28 : 18; ind.y = best613.kind === 'prison' ? 26 : 10; ind.angle = Math.PI / 2; ind.moving = false;
+    ind.exitX = best613.g.x; ind.exitY = best613.g.y - (best613.kind === 'prison' ? 36 : 24); // out front (south) on release
+    ind.fadeAt = performance.now(); ind.talk = -1; ind.shopOpen = false; ind.shopRects = []; ind.crossWas = true;
+    ind.custX = best613.kind === 'prison' ? 10 : 12; ind.custY = best613.kind === 'prison' ? 10 : 13.5; ind.custWp = 1; ind.custWait = 0;
+    ind.cust2X = 5.3; ind.cust2Y = 9.6; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = 11.8; ind.cust3Y = 5.6; ind.cust3Wp = 0; ind.cust3Wait = 0;
+    hero.x = ind.exitX; hero.y = ind.exitY; hero.angle = -Math.PI / 2;
+    viewRef.current.cx = hero.x; viewRef.current.cy = hero.y;
+    const mins613 = Math.max(1, Math.round((until - Date.now()) / 60000));
+    weaponRef.current.msg = 'BUSTED · JAIL ' + mins613 + ' MIN'; weaponRef.current.msgUntil = performance.now() + 4000;
+  };
+  const sendToJail613 = (level: number) => { if (jailRef613.current.until > Date.now()) return; const mins613 = level >= 4 ? 60 : level === 3 ? 30 : 15; jailRef613.current.lat = 0; jailRef613.current.lng = 0; jailRef613.current.restored613 = false; enterJail613(level, Date.now() + mins613 * 60000); }; // 2 icons 15, 3 icons 30, 4 icons 60 (his numbers)
+  const updateJail613 = () => {
+    const j = jailRef613.current; const left613 = j.until - Date.now();
+    if (jailHudRef613.current) {
+      if (left613 > 0) { const sec613 = Math.ceil(left613 / 1000); jailHudRef613.current.style.display = 'block'; jailHudRef613.current.textContent = '⛓ JAIL · ' + Math.floor(sec613 / 60) + ':' + String(sec613 % 60).padStart(2, '0') + ' LEFT'; }
+      else jailHudRef613.current.style.display = 'none';
+    }
+    if (j.until && left613 <= 0) { // v614 time served: out right in front of the jail, no items, $5,000 taken (floor $0)
+      const jailKind614 = j.kind; const jailLat614 = j.lat; const jailLng614 = j.lng;
+      j.until = 0; j.level = 0; j.placed = false; saveJail613();
+      const pl614 = playerRef.current as any; const wp614 = weaponRef.current as any;
+      const taken614 = Math.min(5000, Math.max(0, pl614.money)); pl614.money = Math.max(0, pl614.money - 5000); // don't have $5,000 = get out with $0
+      pl614.armor = 0; pl614.food = 0; pl614.foods = {}; pl614.meds = {}; pl614.healthPacks = 0; pl614.clothes = {}; pl614.outfit = {}; // no items: food, drugs, health, clothes gone, outfit back to default
+      pl614.invUntil = 0; pl614.speedUntil = 0; pl614.speedMul = 1; pl614.atkUntil = 0; pl614.defUntil = 0; pl614.luckUntil = 0; pl614.healthUntil = 0; pl614.energyUntil = 0; pl614.fogUntil = 0; pl614.psychUntil = 0; pl614.shakeUntil = 0; pl614.blueUntil = 0; pl614.bwUntil = 0; // item effects end too
+      wp614.slot = 0; wp614.hasPistol = false; wp614.pistolAmmo = 0; wp614.mag = 0; wp614.hasMG = false; wp614.mgAmmo = 0; wp614.mgMag = 0; wp614.hasFlame = false; wp614.flameFuel = 0; wp614.flameTank = 0; wp614.hasRocket = false; wp614.rocketAmmo = 0; wp614.rocketMag = 0; wp614.hasShotgun = false; wp614.shotgunAmmo = 0; wp614.shotgunMag = 0; wp614.hasGrenade = false; wp614.grenadeAmmo = 0; wp614.grenadeMag = 0; wp614.hasCarBomb = false; wp614.carBombAmmo = 0; wp614.carBombArmed = false; wp614.carBombCar = null; wp614.carBombPlayer = false; wp614.reloading = false; wp614.wheelOpen = false; clearMelee(wp614); // no weapons/ammo/melee, fist only
+      homesRef610.current.bag = {}; saveHomes610(); // furniture bag is items on him: gone (placed furniture + owned houses stay)
+      const ind = indoorRef.current as any;
+      if (ind.active && (ind.houseKind533 === 'police' || ind.houseKind533 === 'prison')) { ind.active = false; heroRef.current.x = ind.exitX; heroRef.current.y = ind.exitY; }
+      else if (jailLat614 && jailLng614) { // countdown ended while game closed: still out right in front of that jail
+        ind.active = false;
+        heroRef.current.x = (jailLng614 - originRef.current.lng) * 111320 * Math.cos((originRef.current.lat * Math.PI) / 180);
+        heroRef.current.y = (jailLat614 - originRef.current.lat) * 110540 - (jailKind614 === 'prison' ? 36 : 24);
+      }
+      heroRef.current.angle = -Math.PI / 2; viewRef.current.cx = heroRef.current.x; viewRef.current.cy = heroRef.current.y; if (hubRef.current) hubRef.current.style.display = '';
+      weaponRef.current.msg = 'RELEASED · NO ITEMS · -$' + fmtN(taken614) + ' · $' + fmtN(pl614.money) + ' LEFT'; weaponRef.current.msgUntil = performance.now() + 5000;
+    } else if (left613 > 0 && !indoorRef.current.active) { j.restored613 = true; enterJail613(j.level || 2, j.until); } // reload / outside while time left: back inside till it runs out
+  };
   const pickupsRef = useRef<any[]>([]);
   const trafficRef = useRef<any[]>([]); // v489 ambient traffic driving the roads (right-hand lanes)
   if (!sedanRef.current) { sedanRef.current = carRef.current; (carFireRef as any).current = carRef.current; }
@@ -1181,6 +1283,13 @@ export const StreetBoard: React.FC = () => {
   // player's own vehicle is never "law" while he drives it).
   const isLawPerson = (q: any) => !!q && !q.gang && (q.officer || q.wantedRole || (q.kind >= 134 && q.kind <= 149));
   const isLawVeh = (v: any) => !!v && !(v === carRef.current && v.driving) && (((copCarsRef.current as any[]).includes(v) && !v.stolen) || (wantedUnitsRef.current as any[]).includes(v) || /^(police|swat|military)/.test(v.kind || '') || v.kind === 'humvee' || v.kind === 'apc');
+  // v612 kill/blow kinds + player-caused fire tag: a vehicle the
+  // player sets burning reports blow-vehicle when it actually
+  // explodes (90s timer), chain fires/kills from it count too.
+  const killKind612 = (q: any) => isLawPerson(q) ? 'kill-officer' : 'kill';
+  const blowKind612 = (v: any) => isLawVeh(v) ? 'blow-police-vehicle' : 'blow-vehicle';
+  const markPlayerBlow612 = (v: any) => { if (v && (v.onFire || v.explodedAt)) v._playerBlow612 = true; }; // only once his damage actually sets it burning
+  const reportPlayerBlow612 = (v: any) => { if (v && v._playerBlow612) { v._playerBlow612 = false; reportCrime('player', v.x, v.y, blowKind612(v)); } };
   // v509 STOP SIGNS (his order): an intersection is either
   // stop-controlled or signalized, never both piled up. T junctions
   // (3 arms) get stop signs; 4+ arm junctions split by a stable
@@ -1311,6 +1420,7 @@ export const StreetBoard: React.FC = () => {
               const base = crashBase(closing);
               applyCrashDamage(a, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(b) / vehMaxHealth(a)))));
               applyCrashDamage(b, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(a) / vehMaxHealth(b)))));
+              if ((a === carRef.current && a.driving) || (b === carRef.current && b.driving)) { markPlayerBlow612(a); markPlayerBlow612(b); } // v612
               if (typeof a.speed === 'number') a.speed *= 0.35;
               if (typeof b.speed === 'number') b.speed *= 0.35;
               a._holdUntil = nowR + 350; b._holdUntil = nowR + 350; // responders stop, queue, don't pile in
@@ -3248,6 +3358,7 @@ export const StreetBoard: React.FC = () => {
         };
         if (indoorRef.current.active) {
           const ind = indoorRef.current;
+          updateJail613(); if (jailRef613.current.until > Date.now()) ind.shopOpen = false; if (sirenRef.current && wantedRef.current.level === 0) sirenRef.current.style.display = 'none'; // v613 icons off in jail (wanted cleared) // v613 no shop window in jail
           weaponRef.current.wheelOpen = false; // no weapon wheel indoors
           inputRef.current.r2 = false; // no shooting indoors
           if (hubRef.current) hubRef.current.style.display = 'none';
@@ -4636,7 +4747,7 @@ export const StreetBoard: React.FC = () => {
             ind.angle = Math.atan2(-miy532, mix532);
           }
           // v551 walk through a door = NEXT SCREEN (9 total)
-          if (cur551) {
+          if (cur551 && !(jailRef613.current.until > Date.now())) { // v613 jail doors locked till timer runs out
             const d551 = cur551.doors.find((d: any) =>
               (d.side === 'W' && ind.x < 0.45 && Math.abs(ind.y - d.at) < 1.1) ||
               (d.side === 'E' && ind.x > RW - 0.45 && Math.abs(ind.y - d.at) < 1.1) ||
@@ -10470,7 +10581,7 @@ if (isWarehouse599) {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.610', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.614', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -10799,7 +10910,8 @@ if (isWarehouse599) {
               car.health = -999; car.onFire = true; car.fireAt = nowC; car.explodedAt = nowC;
               car.alt = restAlt; car.surfaceAlt = restAlt; car.speed = 0; car.vs = 0;
               weaponRef.current.blasts.push({ x: car.x, y: car.y, at: nowC }); // fireball + debris
-              if (hitSurf.veh && !hitSurf.veh.explodedAt) { hitSurf.veh.health = -999; hitSurf.veh.onFire = true; hitSurf.veh.fireAt = nowC; hitSurf.veh.explodedAt = nowC; weaponRef.current.blasts.push({ x: hitSurf.veh.x, y: hitSurf.veh.y, at: nowC }); }
+              const hitVeh612 = hitSurf.veh && !hitSurf.veh.explodedAt ? hitSurf.veh : null;
+              if (hitVeh612) { hitVeh612.health = -999; hitVeh612.onFire = true; hitVeh612.fireAt = nowC; hitVeh612.explodedAt = nowC; weaponRef.current.blasts.push({ x: hitVeh612.x, y: hitVeh612.y, at: nowC }); }
               const pl = playerRef.current;
               if (pl.deadUntil <= nowC && pl.protectUntil <= nowC && pl.invUntil <= nowC) { // v515 invincible survives the crash damage (vehicle still blows)
                 let dmg = 30; const absorbed = Math.min(pl.armor, dmg); pl.armor -= absorbed; dmg -= absorbed;
@@ -10808,7 +10920,8 @@ if (isWarehouse599) {
               }
               weaponRef.current.msg = pl.hp <= 0 ? 'WASTED' : 'CRASH!';
               weaponRef.current.msgUntil = nowC + 2500;
-              reportCrime('player', hero.x, hero.y, 'crash');
+              reportCrime('player', car.x, car.y, blowKind612(car)); // v612 aircraft crash blows the vehicle jumps wanted to 3
+              if (hitVeh612) reportCrime('player', hitVeh612.x, hitVeh612.y, blowKind612(hitVeh612));
             };
             const isPlane = car.kind === 'smallplane' || car.kind === 'seaplane' || car.kind === 'jet' || car.kind === 'cargoplane' || car.kind === 'fighterjet' || car.kind === 'cropduster' || car.kind === 'glider' || car.kind === 'biplane'; const isSeaplane = car.kind === 'seaplane'; const isJet = car.kind === 'jet'; const isCargoPlane = car.kind === 'cargoplane'; const isFighter = car.kind === 'fighterjet'; const isCrop = car.kind === 'cropduster'; const isGlider = car.kind === 'glider'; const isBiplane = car.kind === 'biplane'; // v455-v461 planes; v462 biplane slow, nimble, last plane
             let targetVs = liftIn * 9;
@@ -10843,7 +10956,7 @@ if (isWarehouse599) {
                 if (Math.abs(car.speed) > 7) { crashExplode(wall, surfHere.h); crashed = true; } // ran into it: crash + explode, wreck drops to the surface it was over
                 else { // slow bump: blocked, never goes under/inside; damage only on a real impact, not pushing against it
                   const impact = Math.abs(car.speed); car.speed = 0;
-                  if (impact > 3 && performance.now() - (car.bumpAt || 0) > 700) { car.bumpAt = performance.now(); car.health = (car.health ?? 200) - 18; weaponRef.current.msg = 'BUMP!'; weaponRef.current.msgUntil = performance.now() + 1400; if (car.health <= 0 && !car.onFire) { car.onFire = true; car.fireAt = performance.now(); } }
+                  if (impact > 3 && performance.now() - (car.bumpAt || 0) > 700) { car.bumpAt = performance.now(); car.health = (car.health ?? 200) - 18; weaponRef.current.msg = 'BUMP!'; weaponRef.current.msgUntil = performance.now() + 1400; if (car.health <= 0 && !car.onFire) { car.onFire = true; car.fireAt = performance.now(); markPlayerBlow612(car); } }
                 }
               } else { car.x = hnx; car.y = hny; }
             }
@@ -11005,9 +11118,10 @@ if (isWarehouse599) {
             if (hitVeh) {
               applyCrashDamage(car, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(hitVeh) / vehMaxHealth(car)))));
               applyCrashDamage(hitVeh, base * Math.max(0.35, Math.min(2.6, Math.sqrt(vehMaxHealth(car) / vehMaxHealth(hitVeh)))));
+              markPlayerBlow612(car); markPlayerBlow612(hitVeh); // v612 player crash fire = his blow when it explodes
               hitVeh._crashAt = performance.now();
             } else {
-              applyCrashDamage(car, base * Math.max(0.4, Math.min(2.2, Math.sqrt(140 / vehMaxHealth(car)))));
+              applyCrashDamage(car, base * Math.max(0.4, Math.min(2.2, Math.sqrt(140 / vehMaxHealth(car))))); markPlayerBlow612(car);
             }
           }
           if (!waterBlocked && !houseBlocked && !vehBlocked) { car.x = nx; car.y = ny; }
@@ -12704,7 +12818,7 @@ if (isWarehouse599) {
               fallenLampsRef.current.set(Math.round(lamp.x) + ',' + Math.round(lamp.y),
                 { x: lamp.x, y: lamp.y, dx: lamp.dx, dy: lamp.dy, fx: vx512 / spd512, fy: vy512 / spd512, at: nowLamp512 });
               if (typeof v.speed === 'number') v.speed *= 0.82; // knocks it down and passes, small slow
-              applyCrashDamage(v, crashBase(spd512) * 0.45); // light damage, 10-hit cap still applies
+              applyCrashDamage(v, crashBase(spd512) * 0.45); if (v === carRef.current && v.driving) markPlayerBlow612(v); // light damage, 10-hit cap still applies
               break; // one lamp per vehicle per frame
             }
           }
@@ -12741,7 +12855,7 @@ if (isWarehouse599) {
                 if (spd512 > 0.5) {
                   if (typeof v.speed === 'number') v.speed = 0; // stopped by the sign
                   v._vx = 0; v._vy = 0; v._holdUntil = nowLamp512 + 300;
-                  if (spd512 > 4) applyCrashDamage(v, crashBase(spd512) * 0.6);
+                  if (spd512 > 4) { applyCrashDamage(v, crashBase(spd512) * 0.6); if (v === carRef.current && v.driving) markPlayerBlow612(v); }
                 }
                 break;
               }
@@ -12846,12 +12960,15 @@ if (isWarehouse599) {
             carFireRef.current.explodedAt = nowF;
             carFireRef.current.fireAt = nowF;
             weaponRef.current.blasts.push({ x: carF.x, y: carF.y, at: nowF }); // fireball + debris over the wreck
+            const playerBlow612 = !!carF._playerBlow612; // v612 chain fire/kills from his blow count too
+            reportPlayerBlow612(carF); // blow reported first: witness alive at blast start counts
             for (const c of [...(copCarsRef.current as any[]), ...allVehicles().filter((v: any) => v !== carF)]) {
-              if (Math.hypot(c.x - carF.x, c.y - carF.y) < 34 && !c.onFire) { c.onFire = true; c.fireAt = nowF; }
+              if (Math.hypot(c.x - carF.x, c.y - carF.y) < 34 && !c.onFire) { c.onFire = true; c.fireAt = nowF; if (playerBlow612) markPlayerBlow612(c); }
             }
             for (const q of peopleRef.current as any[]) {
-              if (Math.hypot(q.x - carF.x, q.y - carF.y) < 30) {
+              if (!q.dead && Math.hypot(q.x - carF.x, q.y - carF.y) < 30) {
                 q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowF; q.onFire = true; q.fireAt = nowF;
+                if (playerBlow612) reportCrime('player', q.x, q.y, killKind612(q));
               }
             }
           }
@@ -12967,7 +13084,8 @@ if (isWarehouse599) {
           // police boats + Coast Guard + Navy. Escape unseen: sirens drop.
           {
             const w = wantedRef.current;
-            if (playerRef.current.deadUntil > nowC && w.level > 0) { w.level = 0; w.points = 0; w.hotR = 0; w.outSince = 0; wantedUnitsRef.current = []; }
+            updateJail613(); // v613 countdown / release / restore inside
+            if (playerRef.current.deadUntil > nowC && w.level > 0) { w.level = 0; w.lastSeverity = 0; w.hotR = 0; w.outSince = 0; wantedUnitsRef.current = []; }
             if (w.level > 0) {
               if (!crimeRef.current) crimeRef.current = { violator: 'player', x: heroC.x, y: heroC.y, kind: 'wanted', at: nowC, until: nowC + 90000 };
               crimeRef.current.until = nowC + 90000;
@@ -13011,7 +13129,7 @@ if (isWarehouse599) {
                 const frac = Math.min(1, (nowC - w.outSince) / 120000); // 2 minutes out
                 w.hotR = w.hotMaxR * (1 - frac);
                 const nl = frac >= 1 ? 0 : Math.max(1, Math.ceil(w.hotLevel * (1 - frac)));
-                if (nl < w.level) { w.level = nl; w.points = [0,1,3,6,10,15][w.level]; weaponRef.current.msg = w.level === 0 ? 'ESCAPED' : 'WANTED DOWN'; weaponRef.current.msgUntil = nowC + 2600; }
+                if (nl < w.level) { w.level = nl; if (nl === 0) w.lastSeverity = 0; weaponRef.current.msg = w.level === 0 ? 'ESCAPED' : 'WANTED DOWN'; weaponRef.current.msgUntil = nowC + 2600; }
                 if (w.level === 0) { w.hotR = 0; w.outSince = 0; crimeRef.current = null; wantedUnitsRef.current = []; for (const q of foot) q.actUntil = nowC; }
               }
               // hot circle drawn on the world (red ring, shrinks)
@@ -13080,6 +13198,12 @@ if (isWarehouse599) {
                 u.angle = Math.atan2(dyu, dxu);
                 const uBlocked = u.type !== 'heli' && (performance.now() < (u._holdUntil || 0) || (() => { for (const o of [...(copCarsRef.current as any[]), ...(wantedUnitsRef.current as any[])]) { if (o === u || o.type === 'heli') continue; const ox = o.x - u.x, oy = o.y - u.y; if (Math.abs(ox) > 18 || Math.abs(oy) > 18) continue; const od = Math.hypot(ox, oy); if (od < u.len * 0.72 + 4.5 && (ox * dxu + oy * dyu) / (du * (od || 1)) > 0.35) return true; } return false; })()); // v510 queue check: law vehicles only, no 500-vehicle scan per unit per frame
                 if (du > u.stop && !uBlocked) { const step = Math.min(du - u.stop, u.speed * dtC); if (u.type === 'heli') { u.x += dxu / du * step; u.y += dyu / du * step; } else steerVehMove(u, txu, tyu, step, (u.type.startsWith('boat') || u.type === 'coast' || u.type === 'navy') ? (x: number, y: number) => !rawInWater(x, y) : undefined); } // v499 ground/water units steer around houses, boats stay in water
+                // v613 5 ICONS KILL ON SIGHT: heli / tank / SWAT
+                // truck / humvee / boats shoot too, no jail.
+                if (lv >= 5 && u._seesHero && du < 60 && du > 6 && nowC - (u._shot613 || 0) > (u.type === 'tank' ? 2500 : 800) && playerRef.current.deadUntil <= nowC) {
+                  let blocked613 = false; for (let d613 = 4; d613 < du - 2; d613 += 3) if (inAnyBuilding(u.x + dxu / du * d613, u.y + dyu / du * d613)) { blocked613 = true; break; }
+                  if (!blocked613) { u._shot613 = nowC; const aim613 = Math.atan2(heroC.y - u.y, heroC.x - u.x) + (Math.random() - 0.5) * 0.05; weaponRef.current.shots.push({ x: u.x, y: u.y, angle: aim613, at: nowC, kind: 2 }); weaponRef.current.bullets.push({ x: u.x, y: u.y, dx: Math.cos(aim613), dy: Math.sin(aim613), angle: aim613, left: Math.max(1, du - 2), hitPerson: null, hitCar: null, kind: u.type === 'tank' ? 5 : 2, shooter: { officer: true, kind: 0, x: u.x, y: u.y } as any, hitHero: true }); }
+                }
                 const img = images.get(u.img);
                 if (img && img.complete && img.naturalWidth > 0) {
                   const [sxu, syu] = toScreen(u.x, u.y); const len = u.len * pxPerM;
@@ -13189,11 +13313,13 @@ if (isWarehouse599) {
             if (c.onFire && nowC - c.fireAt > 90000 && !c.explodedAt) {
               c.explodedAt = nowC; c.fireAt = nowC;
               weaponRef.current.blasts.push({ x: c.x, y: c.y, at: nowC }); // fireball + debris over the wreck
+              const playerBlow612 = !!c._playerBlow612;
+              reportPlayerBlow612(c); // v612 blow police vehicle jumps wanted to 4, witness alive at blast start
               for (const q of peopleRef.current as any[]) {
-                if (!isLawPerson(q) && Math.hypot(q.x - c.x, q.y - c.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowC; q.onFire = true; q.fireAt = nowC; } // v509 a police car blowing up never kills police
+                if (!q.dead && !isLawPerson(q) && Math.hypot(q.x - c.x, q.y - c.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowC; q.onFire = true; q.fireAt = nowC; if (playerBlow612) reportCrime('player', q.x, q.y, killKind612(q)); } // v509 a police car blowing up never kills police
               }
               for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) {
-                if (c2 !== c && !isLawVeh(c2) && Math.hypot(c2.x - c.x, c2.y - c.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowC; } // v509 no chain-fire into other police vehicles
+                if (c2 !== c && !isLawVeh(c2) && Math.hypot(c2.x - c.x, c2.y - c.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowC; if (playerBlow612) markPlayerBlow612(c2); } // v509 no chain-fire into other police vehicles
               }
             }
             if (c.explodedAt && nowC - c.explodedAt > 120000) { c.onFire = false; c.explodedAt = 0; c.health = 100; c.outAt = nowC; } // burn-out done, restored
@@ -14062,8 +14188,10 @@ if (isWarehouse599) {
             if (v.onFire && !v.explodedAt && nowP - v.fireAt > 90000) {
               v.explodedAt = nowP; v.fireAt = nowP;
               weaponRef.current.blasts.push({ x: v.x, y: v.y, at: nowP });
-              for (const q of peopleRef.current as any[]) if (!(isLawVeh(v) && isLawPerson(q)) && Math.hypot(q.x - v.x, q.y - v.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowP; q.onFire = true; q.fireAt = nowP; } // v509 law vehicle blast spares law
-              for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) if (c2 !== v && !(isLawVeh(v) && isLawVeh(c2)) && Math.hypot(c2.x - v.x, c2.y - v.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowP; }
+              const playerBlow612 = !!v._playerBlow612;
+              reportPlayerBlow612(v); // v612 blow vehicle = 3, witness alive at blast start
+              for (const q of peopleRef.current as any[]) if (!q.dead && !(isLawVeh(v) && isLawPerson(q)) && Math.hypot(q.x - v.x, q.y - v.y) < 30) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowP; q.onFire = true; q.fireAt = nowP; if (playerBlow612) reportCrime('player', q.x, q.y, killKind612(q)); } // v509 law vehicle blast spares law
+              for (const c2 of [...(copCarsRef.current as any[]), ...allVehicles()]) if (c2 !== v && !(isLawVeh(v) && isLawVeh(c2)) && Math.hypot(c2.x - v.x, c2.y - v.y) < 34 && !c2.onFire && !c2.explodedAt) { c2.onFire = true; c2.fireAt = nowP; if (playerBlow612) markPlayerBlow612(c2); }
             }
             if (v.explodedAt && nowP - v.explodedAt > 120000) { v.onFire = false; v.explodedAt = 0; v.outAt = nowP; v.health = v.kind === 'policehelicopter' ? 72 : v.kind === 'newshelicopter' ? 63 : v.kind === 'medicalhelicopter' ? 68 : v.kind === 'militaryhelicopter' ? 96 : v.kind === 'tourhelicopter' ? 60 : v.kind === 'biplane' ? 50 : v.kind === 'glider' ? 45 : v.kind === 'cropduster' ? 51 : v.kind === 'fighterjet' ? 72 : v.kind === 'cargoplane' ? 90 : v.kind === 'jet' ? 66 : v.kind === 'seaplane' ? 57 : v.kind === 'smallplane' ? 54 : v.kind === 'cargohelicopter' ? 90 : v.kind === 'cargoship' ? 120 : v.kind === 'tugboat' ? 85 : v.kind === 'sailboat' ? 55 : v.kind === 'yacht' ? 70 : v.kind === 'pontoon' ? 50 : v.kind === 'speedboat' ? 42 : v.kind === 'fishingboat' ? 36 : v.kind === 'rowboat' ? 20 : v.kind === 'musclewagon' ? 48 : v.kind === 'sleepersedan' ? 46 : v.kind === 'gasser' ? 48 : v.kind === 'prostreet' ? 49 : v.kind === 'streetmachine' ? 47 : v.kind === 'hemicoupe' ? 48 : v.kind === 'bigblockcoupe' ? 48 : v.kind === 'ponycar' ? 43 : v.kind === 'mudtruck' ? 63 : v.kind === 'bajatruck' ? 53 : v.kind === 'monstertruck' ? 72 : v.kind === 'rockcrawler' ? 57 : v.kind === 'offroadtruck' ? 56 : v.kind === 'dunebuggy' ? 35 : v.kind === 'sidebyside' ? 38 : v.kind === 'atv' ? 34 : v.kind === 'bicycle' ? 15 : v.kind === 'touringbicycle' ? 17 : v.kind === 'moped' ? 20 : v.kind === 'scooter' ? 23 : v.kind === 'dirtbike' ? 27 : v.kind === 'sportbike' ? 28 : v.kind === 'chopper' ? 30 : v.kind === 'trike' ? 34 : v.kind === 'cruisermotorcycle' ? 32 : v.kind === 'classicrallycar' ? 42 : v.kind === 'prewarroadster' ? 43 : v.kind === 'classicmuscleroadster' ? 45 : v.kind === 'vintageconvertible' ? 44 : v.kind === 'vintagecoupe' ? 44 : v.kind === 'classicracecar' ? 41 : v.kind === 'classicgt' ? 42 : v.kind === 'classicroadster' ? 40 : v.kind === 'turbocoupe' ? 42 : v.kind === 'widebodycar' ? 42 : v.kind === 'stancecar' ? 43 : v.kind === 'rallycar' ? 44 : v.kind === 'dragcar' ? 40 : v.kind === 'driftcar' ? 41 : v.kind === 'streetracer' ? 41 : v.kind === 'utecoupe' ? 43 : v.kind === 'twodoorsedan' ? 43 : v.kind === 'shootingbrake' ? 44 : v.kind === 'grandtourer' ? 45 : v.kind === 'liftbackcoupe' ? 42 : v.kind === 'ttopcoupe' ? 42 : v.kind === 'fastbackcoupe' ? 43 : v.kind === 'hardtopcoupe' ? 44 : v.kind === 'coronervan' ? 53 : v.kind === 'hazmattruck' ? 96 : v.kind === 'firechiefsuv' ? 63 : v.kind === 'policemotorcycle' ? 29 : v.kind === 'swattruck' ? 102 : v.kind === 'telehandler' ? 90 : v.kind === 'backhoe' ? 96 : v.kind === 'steamroller' ? 114 : v.kind === 'wheelloader' ? 108 : v.kind === 'excavator' ? 120 : v.kind === 'bulldozer' ? 126 : v.kind === 'cranetruck' ? 81 : v.kind === 'cementmixer' ? 78 : v.kind === 'militarymotorcycle' ? 27 : v.kind === 'missilelauncher' ? 84 : v.kind === 'militaryambulance' ? 69 : v.kind === 'tank' ? 180 : v.kind === 'apc' ? 114 : v.kind === 'militaryjeep' ? 50 : v.kind === 'humvee' ? 72 : v.kind === 'hotrod' ? 44 : v.kind === 'classiccar' ? 47 : v.kind === 'lowrider' ? 45 : v.kind === 'supercar' ? 45 : v.kind === 'sportscar' ? 42 : v.kind === 'musclecar' ? 47 : v.kind === 'coupe' ? 42 : v.kind === 'convertible' ? 41 : v.kind === 'wagon' ? 39 : v.kind === 'hatchback' ? 36 : v.kind === 'electricsedan' ? 42 : v.kind === 'sportsedan' ? 44 : v.kind === 'luxurysedan' ? 45 : v.kind === 'fullsizesedan' ? 44 : v.kind === 'compactsedan' ? 35 : v.kind === 'militarytruck' ? 78 : v.kind === 'newsvan' ? 48 : v.kind === 'foodtruck' ? 50 : v.kind === 'citybus' ? 68 : v.kind === 'schoolbus' ? 66 : v.kind === 'deliverytruck' ? 50 : v.kind === 'mailtruck' ? 44 : v.kind === 'taxi' ? 39 : v.kind === 'threerowsuv' ? 53 : v.kind === 'electricsuv' ? 45 : v.kind === 'crossover' ? 41 : v.kind === 'policesuv' ? 57 : v.kind === 'offroadsuv' ? 50 : v.kind === 'luxurysuv' ? 51 : v.kind === 'fullsizesuv' ? 56 : v.kind === 'midsizesuv' ? 47 : v.kind === 'compactsuv' ? 42 : v.kind === 'forklift' ? 33 : v.kind === 'golfcart' ? 18 : v.kind === 'limousine' ? 48 : v.kind === 'hearse' ? 45 : v.kind === 'armoredtruck' ? 95 : v.kind === 'buckettruck' ? 55 : v.kind === 'streetsweeper' ? 52 : v.kind === 'garbagetruck' ? 59 : v.kind === 'rv' ? 60 : v.kind === 'minivan' ? 38 : v.kind === 'icecream' ? 45 : v.kind === 'conversionvan' ? 50 : (v.kind === 'cargovan' || v.kind === 'passengervan') ? 48 : v.kind === 'semi' ? 70 : v.kind === 'boxtruck' ? 56 : v.kind === 'dumptruck' ? 58 : v.kind === 'flatbed' ? 55 : v.kind === 'towtruck' ? 52 : v.kind === 'pickupdually' ? 50 : v.kind === 'pickuplong' ? 45 : v.kind === 'pickup' ? 40 : 20; }
           }
@@ -15976,7 +16104,7 @@ if (isWarehouse599) {
                 if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
                 else hit.bleedShotAt = 0;
               }
-              if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit); }
+              if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; bumpStat('kills', 1, hit); reportCrime('player', hero.x, hero.y, killKind612(hit)); } // v612 kill jumps wanted to 3 (officer 4), upgrades the punch
               // danger alert: nearby civilians flee, very close cower.
               // Gang hit (even a killing blow): his whole gang --
               // same gang only -- jumps the player.
@@ -16087,7 +16215,7 @@ if (isWarehouse599) {
                 // till he heals or dies (dead: the blood pool takes over)
                 spawnBloodSplash(hit.x, hit.y, Math.atan2(hit.y - (shooter ? shooter.y : hero.y), hit.x - (shooter ? shooter.x : hero.x)), kind);
                 if (hit.health > 0) { hit.bleedShotAt = nowMs; hit.nextDripAt = Math.min(hit.nextDripAt || nowMs + 300, nowMs + 300); }
-                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; hit.bleedShotAt = 0; if (!shooter) bumpStat('kills', 1, hit); }
+                if (hit.health <= 0 && !hit.dead) { hit.dead = true; hit.act = 'dead'; hit.deadAt = nowMs; hit.bleedShotAt = 0; if (!shooter) { bumpStat('kills', 1, hit); reportCrime('player', hero.x, hero.y, killKind612(hit)); } } // v612 kill jumps wanted to 3, upgrades the shooting
                 const srcX = shooter ? shooter.x : hero.x, srcY = shooter ? shooter.y : hero.y;
                 if (shooter) {
                   // gang bullet: rival/officer shoots back at the
@@ -16117,11 +16245,11 @@ if (isWarehouse599) {
                 if (hitCar === carRef.current) {
                   if (!carFireRef.current.explodedAt) { // wreck stays wrecked
                     carFireRef.current.health -= kind === 5 ? 4 : kind === 2 ? 20 : 12; // double hit points; pistol weak on cars, machine gun blows them up quickly
-                    if (carFireRef.current.health <= 0 && !carFireRef.current.onFire) { carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; }
+                    if (carFireRef.current.health <= 0 && !carFireRef.current.onFire) { carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; if (!shooter) markPlayerBlow612(hitCar); }
                   }
                 } else if (!hitCar.explodedAt) {
                   hitCar.health = (hitCar.health ?? 100) - (kind === 5 ? 6 : kind === 2 ? 28 : 16); // double hit points
-                  if (hitCar.health <= 0 && !hitCar.onFire) { hitCar.onFire = true; hitCar.fireAt = nowMs; }
+                  if (hitCar.health <= 0 && !hitCar.onFire) { hitCar.onFire = true; hitCar.fireAt = nowMs; if (!shooter) markPlayerBlow612(hitCar); }
                 }
               }
             };
@@ -16196,27 +16324,27 @@ if (isWarehouse599) {
               wp.blasts.push({ x: ex, y: ey, at: nowMs });
               for (let i = 0; i < 10 && wp.smokes.length < 120; i++) { const aa = Math.random() * Math.PI * 2; wp.smokes.push({ x: ex + Math.cos(aa) * 2, y: ey + Math.sin(aa) * 2, vx: Math.cos(aa) * 3, vy: Math.sin(aa) * 3, z: 0.6 + Math.random(), at: nowMs, life: 1100 + Math.random() * 700, seed: Math.random() }); }
               const R = blastR;
+              const blastCars: any[] = carTargets(); // v280 parked pickups blow up too; v612 vehicles first so a witness killed by the blast still saw the blow
+              for (const c of blastCars) {
+                if (Math.hypot(c.x - ex, c.y - ey) > R + 3) continue;
+                // v268: a car in the blast BLOWS UP right then --
+                // blackened wreck, flames/smoke on top -- not just
+                // catches fire and waits 90 seconds
+                if (c === carRef.current) { if (!carFireRef.current.explodedAt) { carFireRef.current.health -= 999; carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; carFireRef.current.explodedAt = nowMs; c._playerBlow612 = false; reportCrime('player', c.x, c.y, blowKind612(c)); } } // v612 blast blow jumps wanted to 3, each vehicle climbs
+                else if (!c.explodedAt) { c.health = (c.health ?? 100) - 999; c.onFire = true; c.fireAt = nowMs; c.explodedAt = nowMs; c._playerBlow612 = false; reportCrime('player', c.x, c.y, blowKind612(c)); }
+              }
               for (const q of people) {
                 if (q.dead || q.act === 'drive') continue;
                 const dd = Math.hypot(q.x - ex, q.y - ey);
                 if (dd < R) {
                   q.health -= q.gang ? 6 : 999; // splash kills in the blast
                   q.onFire = true; q.fireAt = nowMs;
-                  if (q.health <= 0 && !q.dead) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; bumpStat('kills', 1, q); }
+                  if (q.health <= 0 && !q.dead) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; bumpStat('kills', 1, q); reportCrime('player', q.x, q.y, killKind612(q)); } // v612 blast kill jumps wanted to 3, each person climbs
                   else if (q.gang) aggroGang(q.gang);
                 } else if (dd < R + 18 && !q.gang) {
                   if (q.officer) { q.act = 'hostile'; q.actUntil = nowMs + 15000; }
                   else { q.act = 'flee'; q.actUntil = nowMs + 5000; q.tx = q.x + (q.x - ex) * 3; q.ty = q.y + (q.y - ey) * 3; }
                 }
-              }
-              const blastCars: any[] = carTargets(); // v280 parked pickups blow up too
-              for (const c of blastCars) {
-                if (Math.hypot(c.x - ex, c.y - ey) > R + 3) continue;
-                // v268: a car in the blast BLOWS UP right then --
-                // blackened wreck, flames/smoke on top -- not just
-                // catches fire and waits 90 seconds
-                if (c === carRef.current) { if (!carFireRef.current.explodedAt) { carFireRef.current.health -= 999; carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; carFireRef.current.explodedAt = nowMs; } }
-                else if (!c.explodedAt) { c.health = (c.health ?? 100) - 999; c.onFire = true; c.fireAt = nowMs; c.explodedAt = nowMs; }
               }
               const hd = Math.hypot(hero.x - ex, hero.y - ey);
               if (hd < R && !(carRef.current.driving && (carRef.current.kind === 'tank' || carRef.current.kind === 'missilelauncher'))) damagePlayer(Math.round(15 + 45 * (1 - hd / R))); // v269 blast hurts; v352 tank / v355 missile cab armor protects the driver
@@ -16350,6 +16478,7 @@ if (isWarehouse599) {
                 wp.carBombArmed = false; wp.carBombCar = null;
                 if (wp.carBombPlayer) { bc.health = (bc.health ?? 100) - 999; bc.onFire = true; bc.fireAt = nowMs; bc.explodedAt = nowMs; }
                 else { bc.health = (bc.health ?? 100) - 999; bc.onFire = true; bc.fireAt = nowMs; bc.explodedAt = nowMs; }
+                bc._playerBlow612 = false; reportCrime('player', bx, by, blowKind612(bc)); // v612 car bomb blow jumps wanted to 3 (police vehicle 4)
                 explodeRocket(bx, by, 13); // blows up the car + people/vehicles close by
                 if (wp.carBombAmmo <= 0) { wp.slot = fallbackSlot(); }
                 wp.msg = 'CAR BOMB!'; wp.msgUntil = nowMs + 2500;
@@ -16420,7 +16549,7 @@ if (isWarehouse599) {
                   if (Math.abs(vx * dy - vy * dx) > along * 0.20 + 1.1) continue; // v260 narrower cone at longer range
                   q.health -= q.gang ? 1 : q.officer ? 9 : (q.dealer || q.criminal) ? 11 : 15; // burn tick
                   q.onFire = true; q.fireAt = nowMs;
-                  if (q.health <= 0) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; }
+                  if (q.health <= 0 && !q.dead) { q.dead = true; q.act = 'dead'; q.deadAt = nowMs; reportCrime('player', hero.x, hero.y, killKind612(q)); } // v612 flame kill jumps wanted to 3
                   else if (q.gang) aggroGang(q.gang);
                   else if (q.officer) { q.act = 'hostile'; q.actUntil = nowMs + 15000; }
                   else { q.act = 'flee'; q.actUntil = nowMs + 4000; q.tx = q.x + (q.x - hero.x) * 3; q.ty = q.y + (q.y - hero.y) * 3; }
@@ -16431,8 +16560,8 @@ if (isWarehouse599) {
                   const along = vx * dx + vy * dy;
                   if (along < 2 || along > endD + 2) continue;
                   if (Math.abs(vx * dy - vy * dx) > along * 0.20 + 2.4) continue;
-                  if (c === carRef.current) { if (!carFireRef.current.explodedAt) { carFireRef.current.health -= 3; if (carFireRef.current.health <= 0 && !carFireRef.current.onFire) { carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; } } }
-                  else if (!c.explodedAt) { c.health = (c.health ?? 100) - 4; if (c.health <= 0 && !c.onFire) { c.onFire = true; c.fireAt = nowMs; } }
+                  if (c === carRef.current) { if (!carFireRef.current.explodedAt) { carFireRef.current.health -= 3; if (carFireRef.current.health <= 0 && !carFireRef.current.onFire) { carFireRef.current.onFire = true; carFireRef.current.fireAt = nowMs; markPlayerBlow612(c); } } }
+                  else if (!c.explodedAt) { c.health = (c.health ?? 100) - 4; if (c.health <= 0 && !c.onFire) { c.onFire = true; c.fireAt = nowMs; markPlayerBlow612(c); } }
                 }
                 // witnesses react like gunfire
                 for (const q of people) {
@@ -16503,7 +16632,7 @@ if (isWarehouse599) {
             for (const q of people) {
               // v485 police + military SHOOT at wanted level 2+
               // (not level 1), on sight, bullet dots + animation.
-              const lawShooter = wantedRef.current.level >= 2 && !q.chaseTarget && (q.act === 'copChase' || q.wantedRole); // v510 only the few designated chasers shoot -- ambient patrol/military don't all join
+              const lawShooter = wantedRef.current.level >= 5 ? (!q.chaseTarget && isLawPerson(q)) : wantedRef.current.level >= 2 && !q.chaseTarget && (q.act === 'copChase' || q.wantedRole); // v613 5 ICONS KILL ON SIGHT (his order): every cop/SWAT/military shoots, no jail // v510 below 5 only designated chasers shoot
               if (q.dead || (!q.gang && !lawShooter)) continue;
               const gun = lawShooter ? ((q.wantedRole === 'military' || q.wantedRole === 'swat' || (q.kind >= 134 && q.kind <= 149)) ? 2 : 1) : (q.gun || (q.kind % 2 === 0 ? 1 : 2)); q.gun = gun;
               let tx2: number | null = null, ty2 = 0, targetPerson: Person | null = null, targetHero = false;
@@ -16517,7 +16646,7 @@ if (isWarehouse599) {
               let blocked = false;
               for (let d = 4; d < td - 2; d += 3) { if (inAnyBuilding(q.x + tdx / td * d, q.y + tdy / td * d)) { blocked = true; break; } }
               if (blocked) continue;
-              const interval = gun === 2 ? 120 : 900;
+              const interval = wantedRef.current.level >= 5 && lawShooter ? (gun === 2 ? 90 : 600) : gun === 2 ? 120 : 900; // v613 kill on sight: faster fire
               if (nowMs - (q.lastShot || 0) < interval) continue;
               if (gun === 2) {
                 q.burst = (q.burst || 0) + 1;
@@ -16527,7 +16656,7 @@ if (isWarehouse599) {
               if (q.gang) q.violatedUntil = nowMs + 30000; // v341 shooting = violation, officers may chase THIS member
               const baseAim = Math.atan2(tdy, tdx);
               q.angle = baseAim;
-              const spread = (Math.random() - 0.5) * 2 * (gun === 2 ? 0.085 : 0.07) * (0.5 + td / RANGE);
+              const spread = (Math.random() - 0.5) * 2 * (gun === 2 ? 0.085 : 0.07) * (0.5 + td / RANGE) * (wantedRef.current.level >= 5 && lawShooter ? 0.45 : 1); // v613 kill on sight: tighter aim
               const aim = baseAim + spread;
               const dx = Math.cos(aim), dy = Math.sin(aim);
               const muzzleD = gun === 2 ? 2.3 : 1.5;
@@ -16542,7 +16671,7 @@ if (isWarehouse599) {
                 if (along < 1.5 || along > endD) continue;
                 if (Math.abs(vx * dy - vy * dx) < 1.7) { endD = along; hitPerson = o2; hitCar = null; hitHero = false; }
               }
-              if (!carRef.current.driving && playerRef.current.deadUntil <= nowMs) {
+              if ((!carRef.current.driving || wantedRef.current.level >= 5) && playerRef.current.deadUntil <= nowMs) { // v613 5 icons they shoot into his car too
                 const vx = hero.x - q.x, vy = hero.y - q.y;
                 const along = vx * dx + vy * dy;
                 if (along >= 1.5 && along <= endD && Math.abs(vx * dy - vy * dx) < 1.6) { endD = along; hitHero = true; hitPerson = null; hitCar = null; }
@@ -16622,7 +16751,7 @@ if (isWarehouse599) {
                     : ((fwd > 1.4 && fwd < 3.8 && Math.abs(lat) < 2.1) || (fwd < -1.6 && fwd > -3.4 && Math.abs(lat) > 0.7 && Math.abs(lat) < 2.1)); // front drum, or rear tires
                   hit = flat;
                 } else hit = Math.hypot(q.x - cv.x, q.y - cv.y) < 3.2;
-                if (hit) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; if (flat) { q.flattened = true; q.flatAngle = cv.angle; document.title = 'FLATTENED ' + cv.kind; } bumpStat('kills', 1, q); if (q.gang) gangsHit.add(q.gang); reportCrime('player', hero.x, hero.y, q.officer ? 'crash-police' : 'run-over'); }
+                if (hit) { q.health = 0; q.dead = true; q.act = 'dead'; q.deadAt = nowMs; if (flat) { q.flattened = true; q.flatAngle = cv.angle; document.title = 'FLATTENED ' + cv.kind; } bumpStat('kills', 1, q); if (q.gang) gangsHit.add(q.gang); reportCrime('player', hero.x, hero.y, killKind612(q)); } // v612 run-over kill jumps wanted to 3 (officer 4)
               }
               for (const g of gangsHit) aggroGang(g);
             }
@@ -16993,9 +17122,9 @@ if (isWarehouse599) {
                       // from dealer = 1 violation (wanted 1 cop icon),
                       // see-only cone/range via reportCrime. Buying
                       // only -- selling to dealer is NOT a bust.
-                      const wBefore520 = wantedRef.current.points + wantedRef.current.level * 100;
+                      const wBefore520 = wantedRef.current.lastCrimeAt;
                       reportCrime('player', hero.x, hero.y, 'drug-buy');
-                      if (wantedRef.current.points + wantedRef.current.level * 100 > wBefore520) {
+                      if (wantedRef.current.lastCrimeAt !== wBefore520) {
                         say520('BUSTED BUYING DRUGS! WANTED ' + wantedRef.current.level);
                         dt520.open = false; dt520.dealer = null;
                         q.act = 'flee'; q.fleeFromCop = true; q.actUntil = nowMs + 25000;
@@ -17085,7 +17214,7 @@ if (isWarehouse599) {
                     rt522.open = false; rt522.rich = null;
                     q.rich = false; q.officer = true; q.act = 'copChase'; q.actUntil = nowMs + 60000; q.chaseTarget = undefined;
                     const w522 = wantedRef.current;
-                    w522.points = Math.max(w522.points, 1); if (w522.level < 1) w522.level = 1;
+                    if (w522.level < 1) { w522.level = 1; w522.lastCountedAt = nowMs; w522.lastSeverity = 1; }
                     w522.lastCrimeAt = nowMs; w522.lastSeenAt = nowMs; w522.decayAt = 0; w522.outSince = 0;
                     w522.lastX = hero.x; w522.lastY = hero.y; w522.hotX = hero.x; w522.hotY = hero.y;
                     w522.hotMaxR = Math.max(w522.hotMaxR, 105); w522.hotR = w522.hotMaxR;
@@ -17391,13 +17520,24 @@ if (isWarehouse599) {
                 if (q.searchSeed === undefined) q.searchSeed = Math.random() * 6.28;
                 const wSeen2 = !!(q as any)._seesHero;
                 const toLast2 = Math.hypot(wantedRef.current.lastX - q.x, wantedRef.current.lastY - q.y);
-                const tx2 = tgt ? tgt.x : wSeen2 ? hero.x : toLast2 > 9 ? wantedRef.current.lastX : wantedRef.current.hotX + Math.cos(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
-                const ty2 = tgt ? tgt.y : wSeen2 ? hero.y : toLast2 > 9 ? wantedRef.current.lastY : wantedRef.current.hotY + Math.sin(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
+                // v613 1 ICON TICKET: player stopped in his car =
+                // officer walks to the DRIVER window (left side)
+                // and writes a $500 ticket, no punch, no jail.
+                const ticket613 = !tgt && wantedRef.current.level === 1 && carRef.current.driving && Math.abs(carRef.current.speed || 0) <= 1.2 && playerRef.current.deadUntil <= nowMs;
+                // walk AROUND the rear to the driver side, never through the car body
+                const win613 = ticket613 ? (() => { const c613 = carRef.current; const fx613 = Math.cos(c613.angle), fy613 = Math.sin(c613.angle); const lx613 = -fy613, ly613 = fx613; const side613 = (q.x - c613.x) * lx613 + (q.y - c613.y) * ly613; const rear613 = (q.x - c613.x) * fx613 + (q.y - c613.y) * fy613; return (side613 < 1.2 && rear613 > -5.2) ? [c613.x - fx613 * 5.4 + lx613 * 3.4, c613.y - fy613 * 5.4 + ly613 * 3.4] as [number, number] : doorPosFor(c613, -1); })() : null;
+                if (ticket613 && !(q as any)._ticketMsg613) { (q as any)._ticketMsg613 = true; weaponRef.current.msg = 'STOPPED · OFFICER TO YOUR WINDOW'; weaponRef.current.msgUntil = nowMs + 3000; }
+                const tx2 = tgt ? tgt.x : win613 ? win613[0] : wSeen2 ? hero.x : toLast2 > 9 ? wantedRef.current.lastX : wantedRef.current.hotX + Math.cos(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
+                const ty2 = tgt ? tgt.y : win613 ? win613[1] : wSeen2 ? hero.y : toLast2 > 9 ? wantedRef.current.lastY : wantedRef.current.hotY + Math.sin(nowMs / 8000 + q.searchSeed) * wantedRef.current.hotR * 0.5;
                 if (!tgt && wantedRef.current.level > 0) q.actUntil = Math.max(q.actUntil, nowMs + 20000); // keep searching while wanted (was inside a comment, never ran)
                 const dx = tx2 - q.x, dy = ty2 - q.y; const d = Math.hypot(dx, dy) || 1;
                 q.angle = Math.atan2(dy, dx);
                 const done = nowMs >= q.actUntil || (tgt && tgt.dead) || (!tgt && playerRef.current.deadUntil > nowMs) || d > 110 || !crime || crime.until <= nowMs || (tgt?.gang && (tgt.violatedUntil || 0) <= nowMs); // v341 peaceful gang: officer returns to car
                 if (done) { if (!q.copCar) { const ix = people.indexOf(q); if (ix >= 0) people.splice(ix, 1); } else { q.act = 'copReturn'; q.actUntil = nowMs + 30000; } }
+                else if (ticket613 && d > 1.2) { q.x += dx / d * 4.6 * dt; q.y += dy / d * 4.6 * dt; } // v613 walk to the window, don't run
+                else if (ticket613) { // at the driver window: $500 ticket, wanted clears, officer goes back
+                  if (!(q as any)._ticketDone613 && Date.now() - (jailRef613.current.ticketAt613 || 0) > 5000) { (q as any)._ticketDone613 = true; jailRef613.current.ticketAt613 = Date.now(); playerRef.current.money -= 500; weaponRef.current.msg = 'TICKET $500 · $' + fmtN(playerRef.current.money) + ' LEFT'; weaponRef.current.msgUntil = nowMs + 4000; clearWanted613(); q.actUntil = nowMs; }
+                }
                 else if (d > 3.1) { q.x += dx / d * 6.8 * dt; q.y += dy / d * 6.8 * dt; }
                 else if (!q.lastHit || nowMs - q.lastHit > 800) {
                   q.lastHit = nowMs;
@@ -17406,6 +17546,11 @@ if (isWarehouse599) {
                     q.act = 'fight'; q.fightWith = tgt; q.actUntil = nowMs + 30000;
                     tgt.act = 'fight'; tgt.fightWith = q; tgt.actUntil = nowMs + 30000;
                     if (crimeRef.current && crimeRef.current.violator === tgt) crimeRef.current = null;
+                  } else if (wantedRef.current.level >= 2 && wantedRef.current.level <= 4 && playerRef.current.hp > 0 && playerRef.current.deadUntil <= nowMs && (!carRef.current.driving || Math.abs(carRef.current.speed || 0) <= 3)) {
+                    // v613 CAUGHT ALIVE (didn't die): 2 icons 15
+                    // min, 3 icons 30 min, 4 icons 1 hr in the
+                    // nearest jail. 5 icons = kill on sight, no jail.
+                    sendToJail613(wantedRef.current.level);
                   } else {
                     // caught the player: punch, keep chasing while wanted
                     const pl2 = playerRef.current;
@@ -20584,6 +20729,7 @@ if (isWarehouse599) {
           {i === 4 && (<g><rect x="17" y="8.5" width="15" height="3.4" fill="#3d4a2a" stroke="#fff" strokeWidth="1" /><path d="M9 16 L12 10 L21 10 L24 16 Z" fill="#55663a" stroke="#fff" strokeWidth="1.3" /><rect x="2.5" y="16" width="27" height="7.5" rx="3.6" fill="#46552f" stroke="#fff" strokeWidth="1.3" /><circle cx="8" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="14" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="20" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><circle cx="26" cy="19.8" r="2.3" fill="#20242c" stroke="#c9d4ae" /><path d="M14.5 5.5 L15.6 8 L18.2 8 L16.1 9.6 L16.9 12.1 L14.5 10.6 L12.1 12.1 L12.9 9.6 L10.8 8 L13.4 8 Z" fill="#ffd94d" /></g>)}
         </svg>))}
       </div>
+      <div ref={jailHudRef613} className="shop-hide fixed left-1/2 -translate-x-1/2 bottom-[308px] landscape:bottom-[218px] bg-black/80 text-amber-300 text-[20px] font-black px-6 py-2 rounded-full border-4 border-amber-300 pointer-events-none whitespace-nowrap" style={{ display: 'none', zIndex: 40 }} aria-label="Jail time left"></div>
       <div ref={clockRef} className="shop-hide fixed right-3 top-[150px] bg-black/70 text-white font-bold px-3 py-1 rounded-full border-2 border-white/40 pointer-events-none" aria-label="Time of day clock">☀ 10:00</div>
       <button onClick={() => { const h = heroRef.current; viewRef.current.cx = h.x; viewRef.current.cy = h.y; viewRef.current.tilePx = Math.min(window.innerWidth, window.innerHeight) * 0.98; }} className="shop-hide fixed right-3 top-[190px] landscape:top-[130px] bg-black/70 text-white font-bold px-3 py-2 rounded-full">◎ BACK TO PLAYER</button>
       <button
@@ -20596,7 +20742,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.610
+        OpenStreetMap · BUILD v2026.12.26.614
       </div>
     </div>
   );
