@@ -704,6 +704,7 @@ export const StreetBoard: React.FC = () => {
     try { const raw613 = typeof window !== 'undefined' ? window.localStorage.getItem('slw-jail-v1') : null; if (raw613) { const sv613 = JSON.parse(raw613); if (sv613.until) return { ...base613, ...sv613, placed: false }; } } catch {} // v614 expired while closed: release penalty still applies on load
     return base613;
   })());
+  const vaultLootRef619 = useRef<any>((() => { try { const raw619 = typeof window !== 'undefined' ? window.localStorage.getItem('slw-bank-vault-v1') : null; if (raw619) return JSON.parse(raw619) || {}; } catch {} return {}; })()); // v619 each bank safe looted once, persisted by bank lat/lng
   const wantedUnitsRef = useRef<any[]>([]); // SWAT/heli/military/boats
   // v316 LAW: one active violator at a time. Player crimes always
   // dispatch the nearest cop car; NPC crimes (criminal mugging/
@@ -2176,6 +2177,10 @@ export const StreetBoard: React.FC = () => {
         const drawnVehicles = new Set<any>();
         // character movement: joystick / WASD / game controller
         const now = performance.now();
+        // v621: STILL LOADING bubble never indoors (it covered the
+        // bank vault in proof) -- world tiles keep loading behind
+        // the interior, bubble only shows outdoors with no roads yet
+        if (loadRef.current) { const want621 = !indoorRef.current.active && roadsRef.current.length === 0 ? 'block' : 'none'; if (loadRef.current.style.display !== want621) loadRef.current.style.display = want621; }
         const dt = Math.min(0.1, (now - ((draw as any)._last ?? now)) / 1000);
         (draw as any)._last = now;
         let ix = inputRef.current.x;
@@ -3274,6 +3279,21 @@ export const StreetBoard: React.FC = () => {
           viewRef.current.tilePx = Math.min(1100, Math.max(36, base * [1, 1.7, 0.5, 0.28][step]));
         }
         (draw as any)._r3Was = r3; if (!pads.some((pad) => pad?.buttons[11]?.pressed)) inputRef.current.r3Touch = false; // touch R3 = one tap
+        { // v622 SPEED CAMERA: driving fast pans the camera
+          // OUT (zoom out, see more road), slowing down zooms
+          // back IN to the player's own zoom. Smooth both ways.
+          // The player's R3/pinch/wheel zoom stays the base --
+          // speed only multiplies it, never replaces it.
+          const d622 = draw as any;
+          if (d622._zoomBase622 == null) { d622._zoomBase622 = viewRef.current.tilePx; d622._zoomFactor622 = 1; d622._zoomApplied622 = viewRef.current.tilePx; }
+          if (Math.abs(viewRef.current.tilePx - d622._zoomApplied622) > 0.5) d622._zoomBase622 = viewRef.current.tilePx / Math.max(0.2, d622._zoomFactor622); // player changed zoom (R3/pinch/wheel/resize): new base
+          const spd622 = carRef.current.driving && !indoorRef.current.active ? Math.abs(carRef.current.speed || 0) : 0;
+          const t622 = Math.max(0, Math.min(1, (spd622 - 12) / 26)); // starts ~12 m/s, full out by 38 m/s
+          const target622 = 1 - 0.45 * (t622 * t622 * (3 - 2 * t622)); // down to 0.55x at full speed
+          d622._zoomFactor622 += (target622 - d622._zoomFactor622) * Math.min(1, dt * (target622 < d622._zoomFactor622 ? 1.4 : 1.8));
+          viewRef.current.tilePx = Math.min(1100, Math.max(36, d622._zoomBase622 * d622._zoomFactor622));
+          d622._zoomApplied622 = viewRef.current.tilePx;
+        }
         { // v610 GAME DAYS + MONDAY RENT: day 1 = Monday, rent
           // 25% of each owned house cost due every Monday.
           // Auto-pays from cash on hand at Monday midnight;
@@ -3494,7 +3514,7 @@ export const StreetBoard: React.FC = () => {
           // customers in queue, manager, guard.
           const B566: Record<string, any> = {
             entrance: { label: 'BANK', w: 30, h: 17, doors: [
-              { side: 'N', at: 25.5, to: 'vault', sx: 10, sy: 11.1, label: '↑ VAULT' } ],
+              { side: 'N', at: 25.5, to: 'vault', sx: 10, sy: 11.1, label: '' } ],
               walls: [
                 [21.6, 2.05, 0.35, 4.6], [21.6, 8.6, 0.35, 4.2],
                 [21.95, 6.65, 3.1, 0.35], [27.0, 6.65, 2.45, 0.35] ],
@@ -3506,12 +3526,13 @@ export const StreetBoard: React.FC = () => {
                 [2.2, 13.6, 4.6, 0.7, 'pbench'], [23.2, 13.6, 4.6, 0.7, 'pbench'],
                 [1.35, 7.6, 0.95, 1.7, 'plocker'], [27.7, 7.6, 0.95, 1.7, 'plocker'] ] },
             vault: { label: 'VAULT', w: 20, h: 13, doors: [
-              { side: 'S', at: 10, to: 'entrance', sx: 25.5, sy: 3.9, label: '↓ LOBBY' } ],
+              { side: 'S', at: 10, to: 'entrance', sx: 25.5, sy: 3.9, label: '' } ],
               walls: [],
               furn: [
+                [8.2, 2.7, 3.6, 2.3, 'banksafe619'], // v619 THE SAFE ($100,000, car bomb only)
                 [1.4, 2.5, 5.2, 0.85, 'plocker'], [13.4, 2.5, 5.2, 0.85, 'plocker'],
                 [1.35, 4.6, 0.95, 4.6, 'plocker'], [17.7, 4.6, 0.95, 4.6, 'plocker'],
-                [6.8, 6.4, 6.4, 1.7, 'ptable'],
+                [6.8, 8.4, 6.4, 1.7, 'ptable'], // v619 cash table moved south so safe + money bag are reachable
                 [3.2, 10.2, 3.2, 0.8, 'pcabinet'], [13.6, 10.2, 3.2, 0.8, 'pcabinet'] ] },
           };
           // v570 CASINO FIX (his exact instruction): ONE HUGE
@@ -4270,7 +4291,7 @@ export const StreetBoard: React.FC = () => {
           const roomKey610 = room551 ? room551 : inGarage535 ? 'garage' : inBalcony548 ? 'balcony' : inHelipad549 ? 'helipad' : 'main';
           const placed610: any[] = placedAll610.filter((pp: any) => (pp.room || 'main') === roomKey610);
           const placedRect610 = (pp: any): [number, number, number, number] => { const f610 = furn610(pp.key); const pw610 = pp.rot ? f610.h : f610.w, ph610 = pp.rot ? f610.w : f610.h; return [pp.x - pw610 / 2, pp.y - ph610 / 2, pw610, ph610]; };
-          const solids: Array<[number, number, number, number]> = isHouse ? [...houseWalls533, ...houseFurn533.map(([fx, fy, fw, fh]) => [fx, fy, fw, fh] as [number, number, number, number]), ...placed610.filter((pp: any) => pp.key !== 'rug610').map((pp: any) => placedRect610(pp))] : isMall && !mallRoom529 ? [
+          const solids: Array<[number, number, number, number]> = isHouse ? [...houseWalls533, ...(isBank566 && room551 === 'entrance' && !(ind as any).bankUnlocked619 ? [[25.0, 6.4, 2.05, 0.85] as [number, number, number, number]] : []), ...houseFurn533.map(([fx, fy, fw, fh]) => [fx, fy, fw, fh] as [number, number, number, number]), ...placed610.filter((pp: any) => pp.key !== 'rug610').map((pp: any) => placedRect610(pp))] : isMall && !mallRoom529 ? [
             // v529 HALL ONLY: storefront walls solid, doors are
             // entered with Triangle, never walked through into
             // a shared room. Entrance lane center-south to exit.
@@ -4676,7 +4697,75 @@ export const StreetBoard: React.FC = () => {
             } else if (crossNow && !(ind as any).elevTriWas576) (ind as any).elevOpen576 = true;
             (ind as any).elevTriWas576 = crossNow;
           } else if ((ind as any).elevOpen576) { (ind as any).elevOpen576 = false; (ind as any).elevRects576 = []; }
-          if (!ind.shopOpen && isOwnable610 && owned610 && (ind as any).place610) { // v610 placing: ✕ rotate, ○ cancel, △ place (LIMIT hard)
+
+          // v619 BANK VAULT (his order): FULL WALL to the vault,
+          // LOCKED, bank MANAGER has the key. v624: 5 cops total:
+          // 3 in the bank lobby (1 by the vault), 2 IN the vault. Player
+          // needs a CAR BOMB to blow the SAFE and get the
+          // $100,000 out. Manager hands the key only with a gun
+          // out (robbery) -- alarm + wanted; bank cops shoot an
+          // armed robber in their room, and anybody after the
+          // safe blows. Holster (fist) and they hold fire.
+          const bank619: any = ind as any;
+          const bankStaff619: Array<[number, number]> = [[5, 4.35], [9.5, 4.35], [14, 4.35], [18.5, 4.35], [23.8, 8.6]]; // v619 4 tellers + office: ONE is the manager with the key, switches every entry, guess who
+          const nearStaff619 = isBank566 && room551 === 'entrance' ? bankStaff619.findIndex(([sx619, sy619]) => Math.hypot(ind.x - sx619, ind.y - (sy619 + 2.2)) < 2.3 || Math.hypot(ind.x - sx619, ind.y - sy619) < 2.3) : -1;
+          const nearManager619 = nearStaff619 >= 0;
+          const nearVaultDoor619 = isBank566 && room551 === 'entrance' && ind.x > 23.2 && ind.x < 27.8 && ind.y > 7.1 && ind.y < 9.6;
+          const nearSafe619 = isBank566 && room551 === 'vault' && Math.hypot(ind.x - 10, ind.y - 3.85) < 3.4;
+          const nearLoot619 = isBank566 && room551 === 'vault' && bank619.bankLoot619 && Math.hypot(ind.x - 10, ind.y - 5.9) < 1.6;
+          const raiseBank619 = (lv619: number) => { const w619 = wantedRef.current; w619.level = Math.min(5, Math.max(w619.level, lv619)); w619.lastCrimeAt = now; w619.lastSeenAt = now; w619.decayAt = 0; w619.lastX = ind.exitX; w619.lastY = ind.exitY; w619.hotX = ind.exitX; w619.hotY = ind.exitY; w619.outSince = 0; w619.hotMaxR = 80 + w619.level * 25; w619.hotR = w619.hotMaxR; crimeRef.current = { violator: 'player', x: ind.exitX, y: ind.exitY, kind: 'bank-robbery', at: now, until: now + 90000 }; };
+          const takeLoot619 = () => { bank619.bankLoot619 = false; plS.money += 100000; bumpStat('moneyEarned', 100000); if (bank619.bankKeyId619) { vaultLootRef619.current[bank619.bankKeyId619] = Date.now(); try { window.localStorage.setItem('slw-bank-vault-v1', JSON.stringify(vaultLootRef619.current)); } catch {} } shopSay('💰 +$100,000 FROM THE SAFE · $' + fmtN(plS.money) + ' · GET OUT'); };
+          if (nearLoot619 && Math.hypot(ind.x - 10, ind.y - 5.9) < 1.0 && !ind.shopOpen) takeLoot619(); // walk over the money bag
+          // bank cops shoot (same room only, alarm on)
+          if (isBank566 && bank619.bankAlarm619 && !ind.shopOpen && plS.hp > 0 && (wpS.slot >= 1 || bank619.bankBlown619) && now - (bank619.bankCopShotAt619 || 0) > 900) {
+            const cops619: Array<[number, number]> = room551 === 'entrance' ? [[26.1, 9.6], [4.0, 8.8], [20.6, 13.9]] : room551 === 'vault' && !bank619.bankVaultCopsDead619 ? [[4.2, 8.8], [15.8, 8.8]] : [];
+            if (cops619.length) {
+              bank619.bankCopShotAt619 = now; bank619.bankTracer619 = { x: cops619[0][0], y: cops619[0][1], at: now };
+              let dmg619 = 5 * cops619.length; const arm619 = Math.min(plS.armor, dmg619); plS.armor -= arm619; dmg619 -= arm619; plS.hp -= dmg619; plS.hitAt = now; if (dmg619 > 0) plS.bleedShotAt = now;
+              if (plS.hp <= 0) { plS.hp = 0; plS.bleedShotAt = 0; plS.deadUntil = now + 2600; ind.active = false; ind.shopOpen = false; weaponRef.current.msg = 'WASTED'; weaponRef.current.msgUntil = now + 2600; }
+            }
+          }
+          const bankTri619 = (): boolean => {
+            if (!isBank566) return false;
+            if (nearLoot619) { takeLoot619(); return true; }
+            if (bank619.bankBomb619) { // detonate the planted car bomb (vault or lobby -- get back first)
+              bank619.bankBomb619 = false; bank619.bankBlown619 = true; bank619.bankBlastAt619 = now; bank619.bankAlarm619 = true;
+              const copsDied619 = !bank619.bankVaultCopsDead619; bank619.bankVaultCopsDead619 = true; // blast kills the 2 cops in the vault
+              if (!bank619.bankLootTaken619 && !(bank619.bankKeyId619 && vaultLootRef619.current[bank619.bankKeyId619])) bank619.bankLoot619 = true;
+              raiseBank619(copsDied619 ? 4 : 3); // blow safe = SWAT level, officers killed = helicopter level
+              if (room551 === 'vault' && Math.hypot(ind.x - 10, ind.y - 3.85) < 4.5) { let bd619 = 70; const ba619 = Math.min(plS.armor, bd619); plS.armor -= ba619; bd619 -= ba619; plS.hp -= bd619; plS.hitAt = now; if (bd619 > 0) plS.bleedShotAt = now; if (plS.hp <= 0) { plS.hp = 0; plS.bleedShotAt = 0; plS.deadUntil = now + 2600; ind.active = false; ind.shopOpen = false; weaponRef.current.msg = 'WASTED'; weaponRef.current.msgUntil = now + 2600; return true; } }
+              shopSay('💥 SAFE BLOWN OPEN · $100,000 INSIDE · WANTED ' + wantedRef.current.level);
+              return true;
+            }
+            if (nearSafe619) {
+              if (bank619.bankBlown619) { shopSay(bank619.bankLoot619 ? '💰 $100,000 · WALK OVER THE MONEY BAG' : 'SAFE EMPTY · $100,000 ALREADY TAKEN'); return true; }
+              if (!wpS.hasCarBomb || wpS.carBombAmmo <= 0) { shopSay('NEED A CAR BOMB TO BLOW THE SAFE 🧨 · gas station $150'); return true; }
+              wpS.carBombAmmo -= 1; bank619.bankBomb619 = true;
+              shopSay('🧨 CAR BOMB ON THE SAFE · GET BACK · △ DETONATE');
+              return true;
+            }
+            if (nearVaultDoor619 && !bank619.bankUnlocked619) {
+              if (bank619.bankKey619) { bank619.bankUnlocked619 = true; shopSay('🔓 VAULT UNLOCKED WITH MANAGER KEY · 2 COPS INSIDE'); }
+              else shopSay('🔒 VAULT LOCKED · ONE OF THE STAFF IS THE MANAGER WITH THE KEY 🔑 · GUESS WHO');
+              return true;
+            }
+            if (nearManager619) {
+              if (bank619.bankKey619) shopSay('YOU GOT THE VAULT KEY 🔑 · UNLOCK THE VAULT DOOR');
+              else if (nearStaff619 === bank619.bankManager619) { // guessed right: this one is the manager this visit
+                if (wpS.slot >= 1) { bank619.bankKey619 = true; bank619.bankAlarm619 = true; raiseBank619(2); shopSay('🔑 THAT\'S THE MANAGER · GAVE UP THE VAULT KEY · 🚨 ALARM · WANTED 2'); }
+                else shopSay('I\'M THE MANAGER · I AIN\'T GIVING UP THE VAULT KEY UNARMED');
+              } else { // wrong guess
+                bank619.bankGuessed619 = bank619.bankGuessed619 || {}; bank619.bankGuessed619[nearStaff619] = true;
+                if (wpS.slot >= 1 && !bank619.bankAlarm619) { bank619.bankAlarm619 = true; raiseBank619(2); shopSay('NOT ME · I DON\'T HAVE THE KEY · 🚨 ALARM · WANTED 2 · GUESS AGAIN'); }
+                else shopSay('NOT ME · I DON\'T HAVE THE VAULT KEY · GUESS WHO DOES');
+              }
+              return true;
+            }
+            return false;
+          };
+          const bankPrompt619 = !isBank566 ? '' : bank619.bankBomb619 ? '△ DETONATE CAR BOMB 🧨 · GET BACK' : nearLoot619 ? '💰 $100,000 · WALK OVER IT' : nearSafe619 ? (bank619.bankBlown619 ? (bank619.bankLoot619 ? '💰 $100,000 INSIDE' : 'SAFE EMPTY') : (wpS.hasCarBomb && wpS.carBombAmmo > 0 ? '△ PLANT CAR BOMB ON SAFE 🧨' : 'NEED CAR BOMB FOR SAFE 🧨')) : nearVaultDoor619 && !bank619.bankUnlocked619 ? (bank619.bankKey619 ? '△ UNLOCK VAULT 🔑' : '🔒 VAULT LOCKED · MANAGER HAS KEY') : nearManager619 ? '△ ASK FOR VAULT KEY 🔑 · GUESS THE MANAGER' : '';
+          if (!ind.shopOpen && triEdge && bankTri619()) { /* v619 bank vault handled */ }
+          else if (!ind.shopOpen && isOwnable610 && owned610 && (ind as any).place610) { // v610 placing: ✕ rotate, ○ cancel, △ place (LIMIT hard)
             if (xEdge610) { (ind as any).place610.rot = (ind as any).place610.rot ? 0 : 1; }
             else if (circEdge) { shopSay('PLACING CANCELLED · ' + placedAll610.length + '/' + homeLimit610 + ' things'); (ind as any).place610 = null; }
             else if (triEdge) {
@@ -6475,6 +6564,7 @@ export const StreetBoard: React.FC = () => {
                 if (d.side === 'W') ctx.fillRect(X(0.58), Y(d.at - 0.85), 1.0 * T, 1.7 * T);
                 else if (d.side === 'E') ctx.fillRect(X(RW - 1.58), Y(d.at - 0.85), 1.0 * T, 1.7 * T);
                 else if (d.side === 'N') ctx.fillRect(X(d.at - 0.85), Y(2.05), 1.7 * T, 0.9 * T);
+                if (!d.label) continue; // v623 no sign when no label
                 if (houseKind533 === 'hotel' && (room551 === 'elevator' || (room551 && room551.startsWith('floor')))) continue;
                 const signW = Math.max(2.2, d.label.length * 0.24);
                 const sx551 = d.side === 'W' ? ((room551 === 'holding1' || room551 === 'holding2') ? 1.25 + signW / 2 : 0.72 + signW / 2) : d.side === 'E' ? RW - 0.72 - signW / 2 : d.at;
@@ -6525,7 +6615,7 @@ export const StreetBoard: React.FC = () => {
             }
             else if (houseKind533 === 'bank') { // v566 bank labels
               if (room551 === 'vault') { /* v567 VAULT plaque is on the wall frame */ }
-              else { ctx.fillText('TELLERS', X(5), Y(7.6)); ctx.fillText('LOBBY', X(15), Y(13.4)); ctx.fillText('MANAGER', X(25.5), Y(6.35)); }
+              else { /* v623 no labels */ }
             }
             else if (houseKind533 === 'hospital') { // v565 ER only labels
               ctx.fillText('EMERGENCY ROOM', X(14), Y(8.6)); ctx.fillText('TRIAGE · HEALTH · BANDAGES · ARMOR', X(14), Y(12.3));
@@ -6931,6 +7021,32 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = '#f4f1e6'; ctx.fillRect(X(23.2), Y(3.5), 0.8 * T, 0.55 * T);
               for (const px5 of [12.6, 17.4]) { ctx.fillStyle = '#8a4a2e'; ctx.beginPath(); ctx.ellipse(X(px5), Y(15.3), T * 0.34, T * 0.2, 0, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = '#2e7a4e'; for (let lf = 0; lf < 6; lf++) { const la = lf * Math.PI / 3; ctx.beginPath(); ctx.ellipse(X(px5) + Math.cos(la) * T * 0.3, Y(15.05) + Math.sin(la) * T * 0.16, T * 0.3, T * 0.13, la, 0, Math.PI * 2); ctx.fill(); } }
+
+              // v619 FULL WALL TO THE VAULT (his order): steel
+              // wall clear across the office top, locked vault
+              // door in it. No gap -- key or nothing.
+              { const b619: any = ind as any;
+                ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(X(21.6), Y(7.02), 7.25 * T, 0.22 * T);
+                ctx.fillStyle = grad530(X(21.6), Y(6.15), X(21.6), Y(7.05), '#6d7a80', '#3c464c'); ctx.fillRect(X(21.6), Y(6.15), 7.25 * T, 0.9 * T);
+                ctx.strokeStyle = '#20262a'; ctx.lineWidth = Math.max(2.5, T * 0.07); ctx.strokeRect(X(21.6), Y(6.15), 7.25 * T, 0.9 * T);
+                ctx.strokeStyle = 'rgba(220,232,238,0.35)'; ctx.lineWidth = 1.5;
+                for (let px619 = 22.5; px619 < 28.8; px619 += 0.9) { ctx.beginPath(); ctx.moveTo(X(px619), Y(6.18)); ctx.lineTo(X(px619), Y(7.02)); ctx.stroke(); }
+                ctx.fillStyle = '#c8d2d8';
+                for (let rx619 = 21.95; rx619 < 28.8; rx619 += 0.85) for (const ry619 of [6.32, 6.9]) { ctx.beginPath(); ctx.arc(X(rx619), Y(ry619), Math.max(1.8, T * 0.045), 0, Math.PI * 2); ctx.fill(); }
+                // locked vault door in the wall
+                ctx.fillStyle = grad530(X(24.95), Y(6.08), X(24.95), Y(7.12), b619.bankUnlocked619 ? '#5d6d63' : '#8a969c', '#39464e'); ctx.fillRect(X(24.95), Y(6.08), 2.1 * T, 1.04 * T);
+                ctx.strokeStyle = '#14181d'; ctx.lineWidth = Math.max(3, T * 0.08); ctx.strokeRect(X(24.95), Y(6.08), 2.1 * T, 1.04 * T);
+                ctx.beginPath(); ctx.ellipse(X(26.0), Y(6.6), T * 0.62, T * 0.34, 0, 0, Math.PI * 2); ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = Math.max(3, T * 0.08); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(X(25.38), Y(6.6)); ctx.lineTo(X(26.62), Y(6.6)); ctx.moveTo(X(26.0), Y(6.26)); ctx.lineTo(X(26.0), Y(6.94)); ctx.stroke();
+                ctx.fillStyle = '#14181d'; ctx.beginPath(); ctx.arc(X(26.0), Y(6.6), T * 0.11, 0, Math.PI * 2); ctx.fill();
+                // v619 manager SWITCHES every entry -- no key icon,
+                // no label, guess who. Wrong guesses get an X.
+                ctx.fillStyle = '#ff3b30'; ctx.font = `bold ${Math.max(12, T * 0.4)}px sans-serif`; ctx.textAlign = 'center';
+                for (const [gx619, gy619] of [[5, 4.35], [9.5, 4.35], [14, 4.35], [18.5, 4.35], [23.8, 8.6]] as Array<[number, number]>) { const gi619 = [[5, 4.35], [9.5, 4.35], [14, 4.35], [18.5, 4.35], [23.8, 8.6]].findIndex(([ax619, ay619]) => ax619 === gx619 && ay619 === gy619); if (b619.bankGuessed619 && b619.bankGuessed619[gi619]) ctx.fillText('✗', X(gx619), Y(gy619 - 0.85)); }
+                // cop tracer
+                const tr619 = b619.bankTracer619;
+                if (tr619 && now - tr619.at < 130) { ctx.strokeStyle = 'rgba(255,230,120,0.95)'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.beginPath(); ctx.moveTo(X(tr619.x), Y(tr619.y)); ctx.lineTo(X(ind.x), Y(ind.y)); ctx.stroke(); ctx.fillStyle = '#ffe678'; ctx.beginPath(); ctx.arc(X(tr619.x), Y(tr619.y), T * 0.16, 0, Math.PI * 2); ctx.fill(); }
+              }
             } else if (room551 === 'vault') {
               // v567 VAULT DOOR FLAT AGAINST NORTH WALL (his order):
               // upright in the wall band (y 0..2.05, same plane as
@@ -6966,10 +7082,6 @@ export const StreetBoard: React.FC = () => {
               ctx.fillStyle = '#b89234'; ctx.beginPath(); ctx.ellipse(X(vx), Y(vy), T * 0.20, T * 0.10, 0, 0, Math.PI * 2); ctx.fill();
               ctx.strokeStyle = '#7a5c14'; ctx.lineWidth = 2; ctx.stroke();
               // VAULT plaque on the frame, above the door
-              ctx.fillStyle = '#0d3d24'; ctx.beginPath(); ctx.roundRect(X(9.05), Y(0.14), 1.9 * T, 0.30 * T, 0.08 * T); ctx.fill();
-              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2; ctx.stroke();
-              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(10, T * 0.24)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.fillText('VAULT', X(vx), Y(0.30));
               // threshold strip at wall base + shadow on floor
               ctx.fillStyle = '#39464e'; ctx.fillRect(X(8.0), Y(1.96), 4.0 * T, 0.09 * T);
               ctx.fillStyle = 'rgba(10,16,20,0.30)'; ctx.fillRect(X(8.0), Y(2.05), 4.0 * T, 0.20 * T);
@@ -6988,14 +7100,53 @@ export const StreetBoard: React.FC = () => {
               boxes566(1.4, 2.5, 5.2, 0.85); boxes566(13.4, 2.5, 5.2, 0.85);
               boxes566(1.35, 4.6, 0.95, 4.6); boxes566(17.7, 4.6, 0.95, 4.6);
               // cash table: money stacks + gold bars
-              ctx.fillStyle = grad530(X(6.8), Y(6.4), X(6.8), Y(8.1), '#5d6d63', '#39463e'); ctx.fillRect(X(6.8), Y(6.4), 6.4 * T, 1.7 * T);
-              ctx.strokeStyle = 'rgba(10,30,18,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(X(6.8), Y(6.4), 6.4 * T, 1.7 * T);
-              money566(7.3, 6.75, 9); money566(11.3, 6.75, 9);
-              for (let gi = 0; gi < 6; gi++) { const gx = 9.35 + (gi % 3) * 0.62, gy = 6.72 + Math.floor(gi / 3) * 0.52;
+              ctx.fillStyle = grad530(X(6.8), Y(8.4), X(6.8), Y(10.1), '#5d6d63', '#39463e'); ctx.fillRect(X(6.8), Y(8.4), 6.4 * T, 1.7 * T);
+              ctx.strokeStyle = 'rgba(10,30,18,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(X(6.8), Y(8.4), 6.4 * T, 1.7 * T);
+              money566(7.3, 8.75, 9); money566(11.3, 8.75, 9);
+              for (let gi = 0; gi < 6; gi++) { const gx = 9.35 + (gi % 3) * 0.62, gy = 8.72 + Math.floor(gi / 3) * 0.52;
                 ctx.fillStyle = '#e8c96a'; ctx.beginPath(); ctx.moveTo(X(gx + 0.08), Y(gy + 0.42)); ctx.lineTo(X(gx + 0.2), Y(gy)); ctx.lineTo(X(gx + 0.42), Y(gy)); ctx.lineTo(X(gx + 0.54), Y(gy + 0.42)); ctx.closePath(); ctx.fill();
                 ctx.strokeStyle = '#8a6a10'; ctx.lineWidth = 1.8; ctx.stroke(); }
-              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(10, T * 0.32)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.fillText('SAFE DEPOSIT', X(4), Y(3.72)); ctx.fillText('SAFE DEPOSIT', X(16), Y(3.72));
+              // v619 THE SAFE: big steel safe, $100,000 inside,
+              // car bomb only. Planted bomb blinks; blown = door
+              // open black + money bag; looted = empty.
+              { const b619: any = ind as any;
+                ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.beginPath(); ctx.roundRect(X(8.32), Y(2.88), 3.6 * T, 2.3 * T, 0.18 * T); ctx.fill();
+                ctx.fillStyle = grad530(X(8.2), Y(2.7), X(8.2), Y(5.0), b619.bankBlown619 ? '#4a4238' : '#7d8a91', b619.bankBlown619 ? '#2c2620' : '#39464e');
+                ctx.beginPath(); ctx.roundRect(X(8.2), Y(2.7), 3.6 * T, 2.3 * T, 0.18 * T); ctx.fill();
+                ctx.strokeStyle = '#14181d'; ctx.lineWidth = Math.max(3.5, T * 0.09); ctx.stroke();
+                if (b619.bankBlown619) {
+                  ctx.fillStyle = '#0a0a0c'; ctx.beginPath(); ctx.roundRect(X(8.75), Y(3.05), 2.5 * T, 1.6 * T, 0.12 * T); ctx.fill();
+                  ctx.strokeStyle = '#8a6a3a'; ctx.lineWidth = 2; ctx.stroke();
+                  // door blown ajar to the east
+                  ctx.fillStyle = '#525e64'; ctx.beginPath(); ctx.moveTo(X(11.25), Y(3.0)); ctx.lineTo(X(12.15), Y(3.45)); ctx.lineTo(X(12.15), Y(4.95)); ctx.lineTo(X(11.25), Y(4.7)); ctx.closePath(); ctx.fill(); ctx.strokeStyle = '#14181d'; ctx.stroke();
+                } else {
+                  ctx.beginPath(); ctx.ellipse(X(10), Y(3.85), T * 1.05, T * 0.72, 0, 0, Math.PI * 2); ctx.fillStyle = grad530(X(8.95), Y(3.13), X(11.05), Y(4.57), '#aebac0', '#4c585f'); ctx.fill();
+                  ctx.strokeStyle = '#232a2e'; ctx.lineWidth = Math.max(4, T * 0.1); ctx.stroke();
+                  ctx.beginPath(); ctx.ellipse(X(10), Y(3.85), T * 0.62, T * 0.38, 0, 0, Math.PI * 2); ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = Math.max(3.5, T * 0.09); ctx.stroke();
+                  for (let sp619 = 0; sp619 < 4; sp619++) { const sa619 = sp619 * Math.PI / 2 + 0.4; ctx.beginPath(); ctx.moveTo(X(10), Y(3.85)); ctx.lineTo(X(10) + Math.cos(sa619) * T * 0.62, Y(3.85) + Math.sin(sa619) * T * 0.38); ctx.stroke(); }
+                  ctx.fillStyle = '#14181d'; ctx.beginPath(); ctx.arc(X(10), Y(3.85), T * 0.14, 0, Math.PI * 2); ctx.fill();
+                  for (let bi619 = 0; bi619 < 10; bi619++) { const ba619 = bi619 * Math.PI / 5; ctx.fillStyle = '#d6dee2'; ctx.beginPath(); ctx.ellipse(X(10) + Math.cos(ba619) * T * 0.92, Y(3.85) + Math.sin(ba619) * T * 0.6, T * 0.08, T * 0.05, 0, 0, Math.PI * 2); ctx.fill(); }
+                }
+                if (b619.bankBomb619) { // planted car bomb on the safe door, blinking
+                  for (let di619 = 0; di619 < 3; di619++) { ctx.fillStyle = '#c22e2e'; ctx.beginPath(); ctx.roundRect(X(9.35 + di619 * 0.34), Y(3.35), 0.28 * T, 0.95 * T, 0.08 * T); ctx.fill(); ctx.strokeStyle = '#5e1414'; ctx.lineWidth = 1.5; ctx.stroke(); }
+                  ctx.fillStyle = '#22262c'; ctx.fillRect(X(9.3), Y(3.72), 1.42 * T, 0.2 * T);
+                  ctx.fillStyle = Math.floor(now / 260) % 2 ? '#ff3b30' : '#5e1414'; ctx.beginPath(); ctx.arc(X(10), Y(3.22), T * 0.13, 0, Math.PI * 2); ctx.fill();
+                }
+                if (b619.bankLoot619) { // $100,000 money bag south of the safe
+                  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(X(10), Y(6.18), T * 0.62, T * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = grad530(X(9.45), Y(5.35), X(9.45), Y(6.15), '#3e8a4e', '#1e4d2a');
+                  ctx.beginPath(); ctx.moveTo(X(9.82), Y(5.32)); ctx.quadraticCurveTo(X(9.3), Y(5.75), X(9.42), Y(6.12)); ctx.quadraticCurveTo(X(10), Y(6.32), X(10.58), Y(6.12)); ctx.quadraticCurveTo(X(10.7), Y(5.75), X(10.18), Y(5.32)); ctx.closePath(); ctx.fill();
+                  ctx.strokeStyle = '#12331c'; ctx.lineWidth = 2; ctx.stroke();
+                  ctx.fillStyle = '#8a6a3a'; ctx.fillRect(X(9.8), Y(5.28), 0.4 * T, 0.14 * T);
+                  ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(13, T * 0.44)}px sans-serif`; ctx.textAlign = 'center'; ctx.fillText('$', X(10), Y(6.02));
+                }
+                if (b619.bankVaultCopsDead619) for (const cx619 of [4.2, 15.8]) { ctx.fillStyle = 'rgba(140,10,10,0.55)'; ctx.beginPath(); ctx.ellipse(X(cx619), Y(9.05), T * 0.85, T * 0.34, 0, 0, Math.PI * 2); ctx.fill(); }
+                const blast619 = now - (b619.bankBlastAt619 || 0);
+                if (b619.bankBlastAt619 && blast619 < 650) { const br619 = 0.6 + blast619 / 650 * 3.4; ctx.fillStyle = `rgba(255,${Math.max(90, 190 - blast619 / 4)},40,${0.75 - blast619 / 900})`; ctx.beginPath(); ctx.ellipse(X(10), Y(3.85), T * br619, T * br619 * 0.72, 0, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = 'rgba(255,240,180,0.85)'; ctx.beginPath(); ctx.ellipse(X(10), Y(3.85), T * br619 * 0.45, T * br619 * 0.32, 0, 0, Math.PI * 2); ctx.fill(); }
+                const tr619 = b619.bankTracer619;
+                if (tr619 && now - tr619.at < 130) { ctx.strokeStyle = 'rgba(255,230,120,0.95)'; ctx.lineWidth = Math.max(2, T * 0.05); ctx.beginPath(); ctx.moveTo(X(tr619.x), Y(tr619.y)); ctx.lineTo(X(ind.x), Y(ind.y)); ctx.stroke(); }
+              }
+
             }
           }
 
@@ -10293,11 +10444,13 @@ if (isWarehouse599) {
               { y: 7.6, draw: () => drawActor(images.get(custSheets[(ind.seed + 3) % custSheets.length]), 14, 7.6, Math.PI / 2, false) },
               { y: 8.4, draw: () => drawActor(images.get(custSheets[(ind.seed + 5) % custSheets.length]), 11.5, 8.4, Math.PI / 2, false) }, // queue
               { y: ind.custY, draw: () => drawActor(images.get(custSheets[(ind.seed + 2) % custSheets.length]), ind.custX, ind.custY, custAngle, custMoving) }, // walking customer
-              { y: 7.6, draw: () => drawActor(images.get('business2-sheet'), 25.5, 7.6, -Math.PI / 2, false) }, // manager
-              { y: 12.2, draw: () => drawActor(images.get('officer-sheet'), 26.5, 12.2, Math.PI, false) }, // guard
-            ] : isBank566 && room551 === 'vault' ? [
-              { y: 3.6, draw: () => drawActor(images.get('business1-sheet'), 10, 3.6, Math.PI / 2, false) }, // v567 manager in front of wall vault door
-              { y: 9.6, draw: () => drawActor(images.get('officer-sheet'), 15.8, 9.6, Math.PI, false) }, // vault guard
+              { y: 8.6, draw: () => drawActor(images.get('business2-sheet'), 23.8, 8.6, -Math.PI / 2, false) }, // v619 bank MANAGER (has the vault key)
+              { y: 9.6, draw: () => drawActor(images.get('officer-sheet'), 26.1, 9.6, -Math.PI * 0.75, false) }, // v624 lobby cop 1 of 3: BY THE VAULT door
+              { y: 8.8, draw: () => drawActor(images.get('officer-sheet'), 4.0, 8.8, 0, false) }, // v624 lobby cop 2 of 3: west lobby
+              { y: 13.9, draw: () => drawActor(images.get('officer-sheet'), 20.6, 13.9, Math.PI, false) }, // v624 lobby cop 3 of 3: south-east lobby
+            ] : isBank566 && room551 === 'vault' && !(ind as any).bankVaultCopsDead619 ? [
+              { y: 8.8, draw: () => drawActor(images.get('officer-sheet'), 4.2, 8.8, -Math.PI / 2, false) }, // v624 vault cop 1 of 2: IN the vault
+              { y: 8.8, draw: () => drawActor(images.get('officer-sheet'), 15.8, 8.8, -Math.PI / 2, false) }, // v624 vault cop 2 of 2: IN the vault
             ] : []),
             ...(isHospital564 ? [
               { y: 5.4, draw: () => drawActor(images.get('medic-sheet'), 10.2, 5.4, Math.PI / 2, false) }, // doctor at bay
@@ -10392,7 +10545,7 @@ if (isWarehouse599) {
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           if (isTrap556) { ctx.fillStyle = 'rgba(12,10,22,0.20)'; ctx.fillRect(0, 0, w, h); const lamp556 = ctx.createRadialGradient(X(6), Y(10.5), T * 0.3, X(6), Y(10.5), T * 5.2); lamp556.addColorStop(0, 'rgba(255,190,90,0.20)'); lamp556.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = lamp556; ctx.fillRect(0, 0, w, h); } // v556 dim trap lighting, one warm lamp
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : isHospital564 && nearCounter ? '△ HEALTH · BANDAGES · ARMOR' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : bankPrompt619 ? bankPrompt619 : isHospital564 && nearCounter ? '△ HEALTH · BANDAGES · ARMOR' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
@@ -10599,7 +10752,7 @@ if (isWarehouse599) {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.617', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.624', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -10621,6 +10774,7 @@ if (isWarehouse599) {
             const [hw533, hh533] = hd533[(ind as any).houseKind533] || [16, 12];
             ind.x = ind.type === 'house' ? ((ind as any).houseKind533 === 'mobile' ? 4.5 : (ind as any).houseKind533 === 'trap' ? 6 : hw533 / 2) : ind.type === 'mall' ? 52 : ind.type === 'grocery' ? 15 : ind.type === 'pharmacy' ? 12 : ind.type === 'dollar' ? 9 : 8; ind.y = ind.type === 'house' ? hh533 - 1.85 : ind.type === 'mall' ? 10.9 : ind.type === 'grocery' ? 14.35 : ind.type === 'pharmacy' ? 12.35 : ind.type === 'dollar' ? 10.15 : 10.15; ind.angle = Math.PI / 2; ind.moving = false;
             ind.exitX = hero.x; ind.exitY = hero.y;
+            { const b619: any = ind as any; const blat619 = originRef.current.lat + storeHit.g.y / 110540; const blng619 = originRef.current.lng + storeHit.g.x / (111320 * Math.cos((originRef.current.lat * Math.PI) / 180)); b619.bankKeyId619 = (ind as any).houseKind533 === 'bank' ? blat619.toFixed(4) + ',' + blng619.toFixed(4) : null; b619.bankKey619 = false; b619.bankUnlocked619 = false; b619.bankAlarm619 = false; b619.bankBomb619 = false; b619.bankLoot619 = false; b619.bankVaultCopsDead619 = false; b619.bankCopShotAt619 = 0; b619.bankTracer619 = null; b619.bankBlastAt619 = 0; b619.bankBlown619 = !!(b619.bankKeyId619 && vaultLootRef619.current[b619.bankKeyId619]); b619.bankGuessed619 = {}; if ((ind as any).houseKind533 === 'bank') { const prev619 = typeof b619.bankManager619 === 'number' ? b619.bankManager619 : -1; const opts619 = [0, 1, 2, 3, 4].filter((v619) => v619 !== prev619); b619.bankManager619 = opts619[Math.floor(Math.random() * opts619.length)]; } } // v619 manager switches every time player goes in/out (never same as last visit) -- guess who has the key // v619 fresh visit: vault locked again, manager has key, safe blown/empty only if this bank was already looted
             ind.fadeAt = performance.now(); ind.talk = -1; ind.talkAt = 0; ind.shopOpen = false; ind.shopRects = []; // v273: no speech box; v274 shop window closed on entry
             ind.crossWas = true;
             ind.custX = (ind as any).houseKind533 === 'warehouse' ? 40 : (ind as any).houseKind533 === 'zoo' ? 36 : (ind as any).houseKind533 === 'theater' ? 16 : (ind as any).houseKind533 === 'autoshop' ? 11.3 : (ind as any).houseKind533 === 'restaurant' ? 16 : (ind as any).houseKind533 === 'airport' ? 32 : (ind as any).houseKind533 === 'prison' ? 15 : (ind as any).houseKind533 === 'church' ? 15 : (ind as any).houseKind533 === 'library' ? 17 : ((ind as any).houseKind533 === 'school' || (ind as any).houseKind533 === 'college') ? 12 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 12 : (ind as any).houseKind533 === 'casino' ? 30 : (ind as any).houseKind533 === 'hotel' ? 11 : (ind as any).houseKind533 === 'barclub' ? 11 : (ind as any).houseKind533 === 'trap' ? 15.95 : ind.type === 'house' ? 6.5 : ind.type === 'mall' ? 8 : ind.type === 'grocery' ? 4.45 : ind.type === 'pharmacy' ? 3.45 : ind.type === 'dollar' ? 4.55 : 4; ind.custY = (ind as any).houseKind533 === 'warehouse' ? 48 : (ind as any).houseKind533 === 'zoo' ? 45 : (ind as any).houseKind533 === 'theater' ? 15.8 : (ind as any).houseKind533 === 'autoshop' ? 12.2 : (ind as any).houseKind533 === 'restaurant' ? 17.6 : (ind as any).houseKind533 === 'airport' ? 35.6 : (ind as any).houseKind533 === 'prison' ? 15.8 : (ind as any).houseKind533 === 'church' ? 20.2 : (ind as any).houseKind533 === 'library' ? 17.9 : ((ind as any).houseKind533 === 'school') ? 4.4 : (ind as any).houseKind533 === 'college' ? 17.8 : (ind as any).houseKind533 === 'police' || (ind as any).houseKind533 === 'hospital' || (ind as any).houseKind533 === 'bank' ? 13.5 : (ind as any).houseKind533 === 'casino' ? 42 : (ind as any).houseKind533 === 'hotel' ? 17.4 : (ind as any).houseKind533 === 'barclub' ? 16.2 : (ind as any).houseKind533 === 'trap' ? 10.5 : ind.type === 'mall' ? 7.6 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 6.95; ind.custWp = 1; ind.custWait = 0; ind.cust2X = (ind as any).houseKind533 === 'police' ? 5.3 : ind.type === 'house' ? 3.6 : ind.type === 'mall' ? 96 : ind.type === 'pharmacy' ? 21.2 : ind.type === 'dollar' ? 15.65 : 26.7; ind.cust2Y = (ind as any).houseKind533 === 'police' ? 9.6 : ind.type === 'house' ? hh533 - 2.85 : ind.type === 'mall' ? 10.4 : ind.type === 'pharmacy' ? 5.4 : ind.type === 'dollar' ? 4.7 : 9.0; ind.cust2Wp = 0; ind.cust2Wait = 0; ind.cust3X = (ind as any).houseKind533 === 'police' ? 11.8 : ind.type === 'house' ? 6.4 : ind.type === 'mall' ? 52 : ind.type === 'pharmacy' ? 9.7 : ind.type === 'dollar' ? 9.3 : 12.2; ind.cust3Y = (ind as any).houseKind533 === 'police' ? 5.6 : ind.type === 'house' ? 4.6 : ind.type === 'mall' ? 7.4 : ind.type === 'pharmacy' ? 9.6 : ind.type === 'dollar' ? 8.3 : 5.4; ind.cust3Wp = 0; ind.cust3Wait = 0;
@@ -13803,6 +13957,24 @@ if (isWarehouse599) {
               }
               return bk;
             };
+            // v620 JAM RESET: traffic stuck 3 minutes fades away
+            // (2.6s fade in the vehicle draw) and is removed with
+            // its driver/passenger; the spawn below refills fresh
+            // traffic, so the jam resets instead of sitting there.
+            // Indoor/long pauses do not count as stuck time.
+            if ((traffic as any)._lastTick620 && tNow - (traffic as any)._lastTick620 > 5000) {
+              const gap620 = tNow - (traffic as any)._lastTick620;
+              for (const v of traffic) { if (v.stuckSince620) v.stuckSince620 += gap620; if (v.jamFade620) v.jamFade620 += gap620; }
+            }
+            (traffic as any)._lastTick620 = tNow;
+            for (let i = traffic.length - 1; i >= 0; i--) {
+              const v = traffic[i];
+              if (v.jamFade620 && tNow - v.jamFade620 > 2600) {
+                const gone620 = [v.driver, v.passenger].filter(Boolean);
+                if (gone620.length) peopleRef.current = (peopleRef.current as any[]).filter((q: any) => !gone620.includes(q));
+                traffic.splice(i, 1);
+              }
+            }
             // recycle far traffic (never the player's, never on screen)
             for (let i = traffic.length - 1; i >= 0; i--) {
               const v = traffic[i];
@@ -13882,6 +14054,24 @@ if (isWarehouse599) {
             for (const v of traffic) {
               if (v === carRef.current || v.driving || v.stolen) continue; // player/criminal has it
               if (v.explodedAt || v.onFire) { v.speed = Math.max(0, (v.speed || 0) - 8 * dt); continue; }
+              // v620 stuck = has not moved 3m from its anchor.
+              // Red lights (22s cycle) and stop signs move the
+              // queue long before 3 minutes, so only a real jam
+              // (deadlock, blocked lane) ever reaches the fade.
+              if (v.jamFade620) { v.speed = 0; continue; } // fading out, removed above
+              if (v.stuckX620 === undefined || Math.hypot(v.x - v.stuckX620, v.y - v.stuckY620) > 3 || Math.abs(v.speed || 0) >= 1.2) {
+                v.stuckX620 = v.x; v.stuckY620 = v.y; v.stuckSince620 = tNow;
+              } else if (tNow - (v.stuckSince620 || tNow) >= 180000) {
+                // 3 minutes stuck: this car fades, and the rest of
+                // the jam around it (stuck 45s+, within 45m) fades
+                // with it so a deadlock clears in one reset.
+                v.jamFade620 = tNow; v.speed = 0;
+                for (const o of traffic) {
+                  if (o === v || o.jamFade620 || o === carRef.current || o.driving || o.stolen || o.explodedAt || o.onFire) continue;
+                  if (Math.hypot(o.x - v.x, o.y - v.y) < 45 && o.stuckSince620 && tNow - o.stuckSince620 >= 45000) { o.jamFade620 = tNow; o.speed = 0; }
+                }
+                continue;
+              }
               if (!v.tCur || !graph.nodes.get(v.tCur)) { // re-route (origin shift, abandoned)
                 const nk = nearestNodeKey(v.x, v.y);
                 if (!nk) { v.speed = 0; continue; }
@@ -14265,6 +14455,7 @@ if (isWarehouse599) {
             ctx.beginPath(); ctx.ellipse(carSx + clear * pxPerM * 0.38, carSy - (veh.surfaceAlt || 0) * pxPerM * 0.55 + clear * pxPerM * 0.20, carLen * (0.40 + clear * 0.010), carLen * (0.17 + clear * 0.005), -veh.angle, 0, Math.PI * 2); ctx.fill();
           }
           ctx.save();
+          if (veh.jamFade620) ctx.globalAlpha = Math.max(0, 1 - (nowCar - veh.jamFade620) / 2600); // v620 jam fade-away
           ctx.translate(carSx + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.sin(nowCar / 16) * 3.2 : 0), carSy + (veh.kind === 'tank' && veh.driving && nowCar - weaponRef.current.tankCannonAt < 300 ? Math.cos(nowCar / 19) * 2.4 : 0) + (veh.kind === 'lowrider' && veh.driving && Math.abs(veh.speed) > 1 && Math.abs(veh.speed) < 14 ? -Math.abs(Math.sin(nowCar / 190)) * 2.5 : 0) - heliAlt * pxPerM * 0.55); // v345 hydraulics bob; v447 heli body rises with altitude
           if (heliAlt > 0) { const hs = 1 + heliAlt * 0.010; ctx.scale(hs, hs); } // closer to camera when high
           ctx.rotate(-veh.angle + (wrecked ? 0.18 : 0));
@@ -16731,10 +16922,16 @@ if (isWarehouse599) {
                 let hx = hero.x, hy = hero.y, bestD = Infinity;
                 for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the nearest hospital
                 hero.x = hx; hero.y = hy; hero.alt = 0; hero.vs = 0; indoorRef.current.active = false; indoorRef.current.shopOpen = false;
+                // v618 his order: die + respawn at hospital = lose
+                // weapons and drugs. All guns/ammo/melee/car bomb
+                // gone, fist only; drug bag (meds) emptied. Money,
+                // food, clothes, health packs, bandages untouched.
+                wp.slot = 0; wp.hasPistol = false; wp.pistolAmmo = 0; wp.mag = 0; wp.hasMG = false; wp.mgAmmo = 0; wp.mgMag = 0; wp.hasFlame = false; wp.flameFuel = 0; wp.flameTank = 0; wp.hasRocket = false; wp.rocketAmmo = 0; wp.rocketMag = 0; wp.hasShotgun = false; wp.shotgunAmmo = 0; wp.shotgunMag = 0; wp.hasGrenade = false; wp.grenadeAmmo = 0; wp.grenadeMag = 0; wp.hasCarBomb = false; wp.carBombAmmo = 0; wp.carBombArmed = false; wp.carBombCar = null; wp.carBombPlayer = false; wp.reloading = false; wp.wheelOpen = false; clearMelee(wp);
+                (pl as any).meds = {};
                 carRef.current.driving = false; carRef.current.speed = 0; carRef.current.alt = 0; carRef.current.vs = 0;
                 for (const g of Object.keys(gangAggroRef.current)) delete gangAggroRef.current[g];
                 for (const q of people) if (q.gang && q.act === 'hostile') { q.act = 'walk'; q.gangAggroUntil = undefined; q.gangLastSeen = undefined; if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; } }
-                wp.msg = (bestD === Infinity ? 'LIFE ' : 'NEAREST HOSPITAL · LIFE ') + Math.round(pl.hp); wp.msgUntil = nowMs + 3000;
+                wp.msg = (bestD === Infinity ? 'WEAPONS + DRUGS GONE · LIFE ' : 'NEAREST HOSPITAL · WEAPONS + DRUGS GONE · LIFE ') + Math.round(pl.hp); wp.msgUntil = nowMs + 4000; // v618
               } else if (!pl.deadUntil && pl.hp > 0 && pl.hp < maxHp519(pl) && nowMs - pl.hitAt > 8000) {
                 pl.hp = Math.min(maxHp519(pl), pl.hp + 1.5 * dt);
               }
@@ -20226,7 +20423,7 @@ if (isWarehouse599) {
               ctx.beginPath(); ctx.arc(hx2, hy2, Math.max(2, 0.4 * pxPerM), 0, Math.PI * 2); ctx.fill();
             }
           };
-          for (const v of allVehicles()) if (!v.explodedAt && v.kind !== 'rowboat' && v.kind !== 'fishingboat' && v.kind !== 'speedboat' && v.kind !== 'pontoon' && v.kind !== 'yacht' && v.kind !== 'sailboat' && v.kind !== 'tugboat' && v.kind !== 'cargoship') headlight(v, v.x, v.y, v.angle, v.kind === 'musclewagon' ? 2.85 : v.kind === 'sleepersedan' ? 2.65 : v.kind === 'gasser' ? 2.75 : v.kind === 'prostreet' ? 2.85 : v.kind === 'streetmachine' ? 2.75 : v.kind === 'hemicoupe' ? 2.75 : v.kind === 'bigblockcoupe' ? 2.75 : v.kind === 'ponycar' ? 2.55 : v.kind === 'mudtruck' ? 4.25 : v.kind === 'bajatruck' ? 4.05 : v.kind === 'monstertruck' ? 4.1 : v.kind === 'rockcrawler' ? 2.65 : v.kind === 'offroadtruck' ? 3.85 : v.kind === 'dunebuggy' ? 2.2 : v.kind === 'sidebyside' ? 2.35 : v.kind === 'atv' ? 1.75 : v.kind === 'bicycle' ? 1.25 : v.kind === 'touringbicycle' ? 1.30 : v.kind === 'moped' ? 1.45 : v.kind === 'scooter' ? 1.35 : v.kind === 'dirtbike' ? 1.60 : v.kind === 'sportbike' ? 1.55 : v.kind === 'chopper' ? 1.95 : v.kind === 'trike' ? 1.85 : v.kind === 'cruisermotorcycle' ? 1.65 : v.kind === 'classicrallycar' ? 2.7 : v.kind === 'prewarroadster' ? 2.8 : v.kind === 'classicmuscleroadster' ? 2.8 : v.kind === 'vintageconvertible' ? 2.8 : v.kind === 'vintagecoupe' ? 2.8 : v.kind === 'classicracecar' ? 2.75 : v.kind === 'classicgt' ? 2.8 : v.kind === 'classicroadster' ? 2.65 : v.kind === 'turbocoupe' ? 2.8 : v.kind === 'widebodycar' ? 2.85 : v.kind === 'stancecar' ? 2.8 : v.kind === 'rallycar' ? 2.75 : v.kind === 'dragcar' ? 2.95 : v.kind === 'driftcar' ? 2.7 : v.kind === 'streetracer' ? 2.65 : v.kind === 'utecoupe' ? 2.85 : v.kind === 'twodoorsedan' ? 2.8 : v.kind === 'shootingbrake' ? 2.9 : v.kind === 'grandtourer' ? 2.85 : v.kind === 'liftbackcoupe' ? 2.7 : v.kind === 'ttopcoupe' ? 2.7 : v.kind === 'fastbackcoupe' ? 2.75 : v.kind === 'hardtopcoupe' ? 2.8 : v.kind === 'coronervan' ? 3.7 : v.kind === 'hazmattruck' ? 4.9 : v.kind === 'firechiefsuv' ? 3.35 : v.kind === 'policemotorcycle' ? 1.55 : v.kind === 'swattruck' ? 3.9 : v.kind === 'telehandler' ? 3.0 : v.kind === 'backhoe' ? 3.7 : v.kind === 'steamroller' ? 3.1 : v.kind === 'wheelloader' ? 2.6 : v.kind === 'excavator' ? 2.3 : v.kind === 'bulldozer' ? 3.55 : v.kind === 'cranetruck' ? 4.55 : v.kind === 'cementmixer' ? 4.15 : v.kind === 'militarymotorcycle' ? 1.5 : v.kind === 'missilelauncher' ? 4.2 : v.kind === 'militaryambulance' ? 3.9 : v.kind === 'tank' ? 4.4 : v.kind === 'apc' ? 3.8 : v.kind === 'militaryjeep' ? 2.0 : v.kind === 'humvee' ? 2.85 : v.kind === 'hotrod' ? 2.65 : v.kind === 'classiccar' ? 2.85 : v.kind === 'lowrider' ? 2.9 : v.kind === 'supercar' ? 2.95 : v.kind === 'sportscar' ? 2.6 : v.kind === 'musclecar' ? 2.75 : v.kind === 'coupe' ? 2.6 : v.kind === 'convertible' ? 2.65 : v.kind === 'wagon' ? 2.7 : v.kind === 'hatchback' ? 2.2 : v.kind === 'electricsedan' ? 2.7 : v.kind === 'sportsedan' ? 2.7 : v.kind === 'luxurysedan' ? 2.75 : v.kind === 'fullsizesedan' ? 2.85 : v.kind === 'compactsedan' ? 2.25 : v.kind === 'militarytruck' ? 4.35 : v.kind === 'foodtruck' ? 3.75 : v.kind === 'citybus' ? 5.9 : v.kind === 'schoolbus' ? 5.6 : v.kind === 'deliverytruck' ? 3.25 : v.kind === 'mailtruck' ? 2.8 : v.kind === 'taxi' ? 2.55 : v.kind === 'threerowsuv' ? 3.25 : v.kind === 'electricsuv' ? 2.8 : v.kind === 'crossover' ? 2.65 : v.kind === 'policesuv' ? 3.35 : v.kind === 'offroadsuv' ? 2.95 : v.kind === 'luxurysuv' ? 3.15 : v.kind === 'fullsizesuv' ? 3.35 : v.kind === 'midsizesuv' ? 3.0 : v.kind === 'compactsuv' ? 2.75 : v.kind === 'forklift' ? 1.55 : v.kind === 'golfcart' ? 2.3 : v.kind === 'limousine' ? 4.7 : v.kind === 'hearse' ? 4.15 : v.kind === 'armoredtruck' ? 4.3 : v.kind === 'buckettruck' ? 4.3 : v.kind === 'streetsweeper' ? 4.3 : v.kind === 'garbagetruck' ? 4.3 : v.kind === 'rv' ? 4.5 : v.kind === 'minivan' ? 3.1 : (v.kind === 'cargovan' || v.kind === 'passengervan' || v.kind === 'conversionvan' || v.kind === 'icecream' || v.kind === 'newsvan') ? 3.6 : v.kind === 'semi' ? 3.6 : v.kind === 'boxtruck' ? 4.3 : v.kind === 'dumptruck' ? 4.85 : v.kind === 'towtruck' ? 4.15 : v.kind === 'flatbed' ? 4.9 : v.kind === 'pickuplong' || v.kind === 'pickupdually' ? 4.45 : v.kind === 'pickup' ? 3.9 : 3.2);
+          for (const v of allVehicles()) if (!v.explodedAt && !v.jamFade620 && v.kind !== 'rowboat' && v.kind !== 'fishingboat' && v.kind !== 'speedboat' && v.kind !== 'pontoon' && v.kind !== 'yacht' && v.kind !== 'sailboat' && v.kind !== 'tugboat' && v.kind !== 'cargoship') headlight(v, v.x, v.y, v.angle, v.kind === 'musclewagon' ? 2.85 : v.kind === 'sleepersedan' ? 2.65 : v.kind === 'gasser' ? 2.75 : v.kind === 'prostreet' ? 2.85 : v.kind === 'streetmachine' ? 2.75 : v.kind === 'hemicoupe' ? 2.75 : v.kind === 'bigblockcoupe' ? 2.75 : v.kind === 'ponycar' ? 2.55 : v.kind === 'mudtruck' ? 4.25 : v.kind === 'bajatruck' ? 4.05 : v.kind === 'monstertruck' ? 4.1 : v.kind === 'rockcrawler' ? 2.65 : v.kind === 'offroadtruck' ? 3.85 : v.kind === 'dunebuggy' ? 2.2 : v.kind === 'sidebyside' ? 2.35 : v.kind === 'atv' ? 1.75 : v.kind === 'bicycle' ? 1.25 : v.kind === 'touringbicycle' ? 1.30 : v.kind === 'moped' ? 1.45 : v.kind === 'scooter' ? 1.35 : v.kind === 'dirtbike' ? 1.60 : v.kind === 'sportbike' ? 1.55 : v.kind === 'chopper' ? 1.95 : v.kind === 'trike' ? 1.85 : v.kind === 'cruisermotorcycle' ? 1.65 : v.kind === 'classicrallycar' ? 2.7 : v.kind === 'prewarroadster' ? 2.8 : v.kind === 'classicmuscleroadster' ? 2.8 : v.kind === 'vintageconvertible' ? 2.8 : v.kind === 'vintagecoupe' ? 2.8 : v.kind === 'classicracecar' ? 2.75 : v.kind === 'classicgt' ? 2.8 : v.kind === 'classicroadster' ? 2.65 : v.kind === 'turbocoupe' ? 2.8 : v.kind === 'widebodycar' ? 2.85 : v.kind === 'stancecar' ? 2.8 : v.kind === 'rallycar' ? 2.75 : v.kind === 'dragcar' ? 2.95 : v.kind === 'driftcar' ? 2.7 : v.kind === 'streetracer' ? 2.65 : v.kind === 'utecoupe' ? 2.85 : v.kind === 'twodoorsedan' ? 2.8 : v.kind === 'shootingbrake' ? 2.9 : v.kind === 'grandtourer' ? 2.85 : v.kind === 'liftbackcoupe' ? 2.7 : v.kind === 'ttopcoupe' ? 2.7 : v.kind === 'fastbackcoupe' ? 2.75 : v.kind === 'hardtopcoupe' ? 2.8 : v.kind === 'coronervan' ? 3.7 : v.kind === 'hazmattruck' ? 4.9 : v.kind === 'firechiefsuv' ? 3.35 : v.kind === 'policemotorcycle' ? 1.55 : v.kind === 'swattruck' ? 3.9 : v.kind === 'telehandler' ? 3.0 : v.kind === 'backhoe' ? 3.7 : v.kind === 'steamroller' ? 3.1 : v.kind === 'wheelloader' ? 2.6 : v.kind === 'excavator' ? 2.3 : v.kind === 'bulldozer' ? 3.55 : v.kind === 'cranetruck' ? 4.55 : v.kind === 'cementmixer' ? 4.15 : v.kind === 'militarymotorcycle' ? 1.5 : v.kind === 'missilelauncher' ? 4.2 : v.kind === 'militaryambulance' ? 3.9 : v.kind === 'tank' ? 4.4 : v.kind === 'apc' ? 3.8 : v.kind === 'militaryjeep' ? 2.0 : v.kind === 'humvee' ? 2.85 : v.kind === 'hotrod' ? 2.65 : v.kind === 'classiccar' ? 2.85 : v.kind === 'lowrider' ? 2.9 : v.kind === 'supercar' ? 2.95 : v.kind === 'sportscar' ? 2.6 : v.kind === 'musclecar' ? 2.75 : v.kind === 'coupe' ? 2.6 : v.kind === 'convertible' ? 2.65 : v.kind === 'wagon' ? 2.7 : v.kind === 'hatchback' ? 2.2 : v.kind === 'electricsedan' ? 2.7 : v.kind === 'sportsedan' ? 2.7 : v.kind === 'luxurysedan' ? 2.75 : v.kind === 'fullsizesedan' ? 2.85 : v.kind === 'compactsedan' ? 2.25 : v.kind === 'militarytruck' ? 4.35 : v.kind === 'foodtruck' ? 3.75 : v.kind === 'citybus' ? 5.9 : v.kind === 'schoolbus' ? 5.6 : v.kind === 'deliverytruck' ? 3.25 : v.kind === 'mailtruck' ? 2.8 : v.kind === 'taxi' ? 2.55 : v.kind === 'threerowsuv' ? 3.25 : v.kind === 'electricsuv' ? 2.8 : v.kind === 'crossover' ? 2.65 : v.kind === 'policesuv' ? 3.35 : v.kind === 'offroadsuv' ? 2.95 : v.kind === 'luxurysuv' ? 3.15 : v.kind === 'fullsizesuv' ? 3.35 : v.kind === 'midsizesuv' ? 3.0 : v.kind === 'compactsuv' ? 2.75 : v.kind === 'forklift' ? 1.55 : v.kind === 'golfcart' ? 2.3 : v.kind === 'limousine' ? 4.7 : v.kind === 'hearse' ? 4.15 : v.kind === 'armoredtruck' ? 4.3 : v.kind === 'buckettruck' ? 4.3 : v.kind === 'streetsweeper' ? 4.3 : v.kind === 'garbagetruck' ? 4.3 : v.kind === 'rv' ? 4.5 : v.kind === 'minivan' ? 3.1 : (v.kind === 'cargovan' || v.kind === 'passengervan' || v.kind === 'conversionvan' || v.kind === 'icecream' || v.kind === 'newsvan') ? 3.6 : v.kind === 'semi' ? 3.6 : v.kind === 'boxtruck' ? 4.3 : v.kind === 'dumptruck' ? 4.85 : v.kind === 'towtruck' ? 4.15 : v.kind === 'flatbed' ? 4.9 : v.kind === 'pickuplong' || v.kind === 'pickupdually' ? 4.45 : v.kind === 'pickup' ? 3.9 : 3.2);
           for (const c of copCarsRef.current as any[]) if (!c.explodedAt) headlight(c, c.x, c.y, c.angle, 4.2);
           if (fireTruckRef.current) headlight(fireTruckRef.current, fireTruckRef.current.x, fireTruckRef.current.y, fireTruckRef.current.angle, 6);
         }
@@ -20772,7 +20969,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.617
+        OpenStreetMap · BUILD v2026.12.26.624
       </div>
     </div>
   );
