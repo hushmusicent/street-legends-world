@@ -341,25 +341,120 @@ export const StreetBoard: React.FC = () => {
   const URBAN_KEYS528 = ['hoodie', 'jersey', 'cargo', 'sneakers', 'fitted', 'shades'];
   const RICH_KEYS528 = ['suit', 'jacket', 'dress', 'boots', 'chain', 'watch'];
   const BASIC_KEYS528 = ['tshirt', 'jeans', 'hat', 'socks', 'shorts', 'beanie'];
+  // v607 MALL STOCK (his order): appropriate food in each
+  // restaurant, guns in the gun shop, drugs in the pharmacy --
+  // menu boards / cases / shelves inside show the same items.
   const BURGER_MENU528 = [
-    { key: 'mallburger', name: 'BURGER', cat: 'BURGER JOINT', price: 18, heal: 22, icon: '🍔' },
-    { key: 'fries528', name: 'FRIES', cat: 'BURGER JOINT', price: 10, heal: 12, icon: '🍟' },
-    { key: 'shake528', name: 'MILKSHAKE', cat: 'BURGER JOINT', price: 12, heal: 14, icon: '🥤', speedSec: 5, speedMul: 1.3 },
-    { key: 'chickensand528', name: 'CHICKEN SANDWICH', cat: 'BURGER JOINT', price: 16, heal: 20, icon: '🍗' },
+    { key: 'mallburger', name: 'BURGER', cat: 'SMASH STACK', price: 18, heal: 22, icon: '🍔' },
+    { key: 'doubleburger607', name: 'DOUBLE BURGER', cat: 'SMASH STACK', price: 26, heal: 34, icon: '🍔' },
+    { key: 'fries528', name: 'FRIES', cat: 'SMASH STACK', price: 10, heal: 12, icon: '🍟' },
+    { key: 'onionrings607', name: 'ONION RINGS', cat: 'SMASH STACK', price: 11, heal: 13, icon: '🧅' },
+    { key: 'chickensand528', name: 'CHICKEN SANDWICH', cat: 'SMASH STACK', price: 16, heal: 20, icon: '🍗' },
+    { key: 'shake528', name: 'MILKSHAKE', cat: 'SMASH STACK', price: 12, heal: 14, icon: '🥤', speedSec: 5, speedMul: 1.3 },
+    { key: 'burgersoda607', name: 'SODA', cat: 'SMASH STACK', price: 8, heal: 8, icon: '🥤', speedSec: 7, speedMul: 1.35 },
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; speedSec?: number; speedMul?: number }>;
   const PIZZA_MENU528 = [
-    { key: 'mallpizza', name: 'PIZZA SLICE', cat: 'PIZZA', price: 14, heal: 18, icon: '🍕' },
-    { key: 'pasta528', name: 'PASTA', cat: 'PIZZA', price: 20, heal: 26, icon: '🍝' },
-    { key: 'garlicbread528', name: 'GARLIC BREAD', cat: 'PIZZA', price: 9, heal: 10, icon: '🍞' },
-    { key: 'salad528', name: 'SALAD', cat: 'PIZZA', price: 12, heal: 14, icon: '🥗', armor: 4 },
+    { key: 'mallpizza', name: 'PIZZA SLICE', cat: "NONNA'S SLICE", price: 14, heal: 18, icon: '🍕' },
+    { key: 'wholepizza607', name: 'WHOLE PIZZA', cat: "NONNA'S SLICE", price: 38, heal: 48, icon: '🍕' },
+    { key: 'pasta528', name: 'PASTA', cat: "NONNA'S SLICE", price: 20, heal: 26, icon: '🍝' },
+    { key: 'lasagna607', name: 'LASAGNA', cat: "NONNA'S SLICE", price: 24, heal: 32, icon: '🍝' },
+    { key: 'garlicbread528', name: 'GARLIC BREAD', cat: "NONNA'S SLICE", price: 9, heal: 10, icon: '🍞' },
+    { key: 'salad528', name: 'SALAD', cat: "NONNA'S SLICE", price: 12, heal: 14, icon: '🥗', armor: 4 },
+    { key: 'pizzasoda607', name: 'SODA', cat: "NONNA'S SLICE", price: 8, heal: 8, icon: '🥤', speedSec: 7, speedMul: 1.35 },
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; armor?: number; speedSec?: number; speedMul?: number }>;
   const SOUL_MENU528 = [
-    { key: 'friedchicken528', name: 'FRIED CHICKEN', cat: 'SOUL FOOD', price: 20, heal: 28, icon: '🍗' },
-    { key: 'greens528', name: 'GREENS', cat: 'SOUL FOOD', price: 12, heal: 15, icon: '🥬', armor: 5 },
-    { key: 'mac528', name: 'MAC AND CHEESE', cat: 'SOUL FOOD', price: 14, heal: 18, icon: '🧀' },
-    { key: 'cornbread528', name: 'CORNBREAD', cat: 'SOUL FOOD', price: 8, heal: 10, icon: '🌽' },
-    { key: 'sweettea528', name: 'SWEET TEA', cat: 'SOUL FOOD', price: 7, heal: 8, icon: '🧋', speedSec: 6, speedMul: 1.3 },
+    { key: 'friedchicken528', name: 'FRIED CHICKEN', cat: "MAMA'S TABLE", price: 20, heal: 28, icon: '🍗' },
+    { key: 'ribs607', name: 'RIBS', cat: "MAMA'S TABLE", price: 28, heal: 38, icon: '🍖' },
+    { key: 'greens528', name: 'GREENS', cat: "MAMA'S TABLE", price: 12, heal: 15, icon: '🥬', armor: 5 },
+    { key: 'mac528', name: 'MAC AND CHEESE', cat: "MAMA'S TABLE", price: 14, heal: 18, icon: '🧀' },
+    { key: 'yams607', name: 'CANDIED YAMS', cat: "MAMA'S TABLE", price: 13, heal: 17, icon: '🍠' },
+    { key: 'cornbread528', name: 'CORNBREAD', cat: "MAMA'S TABLE", price: 8, heal: 10, icon: '🌽' },
+    { key: 'cobbler607', name: 'PEACH COBBLER', cat: "MAMA'S TABLE", price: 12, heal: 15, icon: '🥧', speedSec: 6, speedMul: 1.3 },
+    { key: 'sweettea528', name: 'SWEET TEA', cat: "MAMA'S TABLE", price: 7, heal: 8, icon: '🧋', speedSec: 6, speedMul: 1.3 },
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; armor?: number; speedSec?: number; speedMul?: number }>;
+
+  // v608 WORLD RESTAURANTS (his order): every restaurant in
+  // the world sells ITS OWN appropriate food -- Whack Donalds
+  // burgers/nuggets, Burger Queen queen burgers/rings, Taco
+  // Hell tacos/burritos, Dizzy's square burgers/chili/frosty,
+  // Pizza Face pizza/wings, CFK fried chicken/sides, diners
+  // breakfast/club/meatloaf, Gas & Eat diner food at the gas
+  // counter. Menu boards + table trays inside match the shop.
+  const WORLD_MENUS608: Record<string, Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; speedSec?: number; speedMul?: number; armor?: number }>> = {
+    whack: [
+      { key: 'whackburger608', name: 'WHACK BURGER', cat: 'WHACK DONALDS', price: 16, heal: 20, icon: '🍔' },
+      { key: 'doublewhack608', name: 'DOUBLE WHACK', cat: 'WHACK DONALDS', price: 24, heal: 32, icon: '🍔' },
+      { key: 'nuggets608', name: 'CHICKEN NUGGETS', cat: 'WHACK DONALDS', price: 14, heal: 17, icon: '🍗' },
+      { key: 'whackfries608', name: 'FRIES', cat: 'WHACK DONALDS', price: 9, heal: 11, icon: '🍟' },
+      { key: 'whackchicken608', name: 'CHICKEN SANDWICH', cat: 'WHACK DONALDS', price: 15, heal: 19, icon: '🍗' },
+      { key: 'whackshake608', name: 'MILKSHAKE', cat: 'WHACK DONALDS', price: 11, heal: 13, icon: '🥤', speedSec: 5, speedMul: 1.3 },
+      { key: 'whacksoda608', name: 'SODA', cat: 'WHACK DONALDS', price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+    queen: [
+      { key: 'queenburger608', name: 'QUEEN BURGER', cat: 'BURGER QUEEN', price: 17, heal: 22, icon: '🍔' },
+      { key: 'doublequeen608', name: 'DOUBLE QUEEN', cat: 'BURGER QUEEN', price: 25, heal: 34, icon: '🍔' },
+      { key: 'queenchicken608', name: 'CHICKEN SANDWICH', cat: 'BURGER QUEEN', price: 16, heal: 20, icon: '🍗' },
+      { key: 'queenrings608', name: 'ONION RINGS', cat: 'BURGER QUEEN', price: 10, heal: 12, icon: '🧅' },
+      { key: 'queenfries608', name: 'FRIES', cat: 'BURGER QUEEN', price: 9, heal: 11, icon: '🍟' },
+      { key: 'queenshake608', name: 'MILKSHAKE', cat: 'BURGER QUEEN', price: 11, heal: 13, icon: '🥤', speedSec: 5, speedMul: 1.3 },
+      { key: 'queensoda608', name: 'SODA', cat: 'BURGER QUEEN', price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+    taco: [
+      { key: 'taco608', name: 'TACO', cat: 'TACO HELL', price: 12, heal: 15, icon: '🌮' },
+      { key: 'burrito608', name: 'BURRITO', cat: 'TACO HELL', price: 16, heal: 21, icon: '🌯' },
+      { key: 'quesadilla608', name: 'QUESADILLA', cat: 'TACO HELL', price: 15, heal: 19, icon: '🧀' },
+      { key: 'nachos608', name: 'NACHOS', cat: 'TACO HELL', price: 14, heal: 17, icon: '🧀' },
+      { key: 'tacosalad608', name: 'TACO SALAD', cat: 'TACO HELL', price: 13, heal: 15, icon: '🥗', armor: 4 },
+      { key: 'churros608', name: 'CHURROS', cat: 'TACO HELL', price: 9, heal: 11, icon: '🍩', speedSec: 5, speedMul: 1.3 },
+      { key: 'tacosoda608', name: 'SODA', cat: 'TACO HELL', price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+    dizzy: [
+      { key: 'squareburger608', name: 'SQUARE BURGER', cat: "DIZZY'S", price: 17, heal: 22, icon: '🍔' },
+      { key: 'doublesquare608', name: 'DOUBLE SQUARE', cat: "DIZZY'S", price: 25, heal: 34, icon: '🍔' },
+      { key: 'dizzychicken608', name: 'CHICKEN SANDWICH', cat: "DIZZY'S", price: 16, heal: 20, icon: '🍗' },
+      { key: 'chili608', name: 'CHILI', cat: "DIZZY'S", price: 13, heal: 16, icon: '🍲' },
+      { key: 'bakedpotato608', name: 'BAKED POTATO', cat: "DIZZY'S", price: 12, heal: 14, icon: '🥔', armor: 4 },
+      { key: 'dizzyfries608', name: 'FRIES', cat: "DIZZY'S", price: 9, heal: 11, icon: '🍟' },
+      { key: 'frosty608', name: 'CHOCOLATE FROSTY', cat: "DIZZY'S", price: 11, heal: 13, icon: '🍦', speedSec: 6, speedMul: 1.3 },
+      { key: 'dizzysoda608', name: 'SODA', cat: "DIZZY'S", price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+    pizzaface: [
+      { key: 'faceslice608', name: 'PIZZA SLICE', cat: 'PIZZA FACE', price: 14, heal: 18, icon: '🍕' },
+      { key: 'facewhole608', name: 'WHOLE PIZZA', cat: 'PIZZA FACE', price: 38, heal: 48, icon: '🍕' },
+      { key: 'facewings608', name: 'WINGS', cat: 'PIZZA FACE', price: 18, heal: 23, icon: '🍗' },
+      { key: 'breadsticks608', name: 'BREADSTICKS', cat: 'PIZZA FACE', price: 10, heal: 12, icon: '🍞' },
+      { key: 'facesalad608', name: 'SALAD', cat: 'PIZZA FACE', price: 12, heal: 14, icon: '🥗', armor: 4 },
+      { key: 'facesoda608', name: 'SODA', cat: 'PIZZA FACE', price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+    cfk: [
+      { key: 'cfkchicken608', name: 'FRIED CHICKEN', cat: 'CFK', price: 20, heal: 28, icon: '🍗' },
+      { key: 'cfkbucket608', name: 'CHICKEN BUCKET', cat: 'CFK', price: 36, heal: 46, icon: '🍗' },
+      { key: 'cfkmash608', name: 'MASHED POTATOES', cat: 'CFK', price: 11, heal: 14, icon: '🥔' },
+      { key: 'cfkslaw608', name: 'COLESLAW', cat: 'CFK', price: 9, heal: 11, icon: '🥗', armor: 4 },
+      { key: 'cfkbiscuit608', name: 'BISCUIT', cat: 'CFK', price: 7, heal: 9, icon: '🍞' },
+      { key: 'cfkcorn608', name: 'CORN', cat: 'CFK', price: 8, heal: 10, icon: '🌽' },
+      { key: 'cfktea608', name: 'SWEET TEA', cat: 'CFK', price: 7, heal: 8, icon: '🧋', speedSec: 6, speedMul: 1.3 },
+    ],
+    diner: [
+      { key: 'pancakes608', name: 'PANCAKES', cat: 'DINER', price: 14, heal: 18, icon: '🥞' },
+      { key: 'baconeggs608', name: 'BACON & EGGS', cat: 'DINER', price: 16, heal: 21, icon: '🍳' },
+      { key: 'omelette608', name: 'OMELETTE', cat: 'DINER', price: 15, heal: 19, icon: '🍳' },
+      { key: 'clubsand608', name: 'CLUB SANDWICH', cat: 'DINER', price: 16, heal: 20, icon: '🥪' },
+      { key: 'meatloaf608', name: 'MEATLOAF', cat: 'DINER', price: 20, heal: 27, icon: '🍖' },
+      { key: 'dinerpie608', name: 'PIE', cat: 'DINER', price: 11, heal: 13, icon: '🥧', speedSec: 6, speedMul: 1.3 },
+      { key: 'dinercoffee608', name: 'COFFEE', cat: 'DINER', price: 6, heal: 6, icon: '☕', speedSec: 8, speedMul: 1.35 },
+    ],
+    gaseat: [
+      { key: 'gehotdog608', name: 'HOT DOG', cat: 'GAS & EAT', price: 10, heal: 13, icon: '🌭' },
+      { key: 'geburger608', name: 'BURGER', cat: 'GAS & EAT', price: 16, heal: 20, icon: '🍔' },
+      { key: 'gefries608', name: 'FRIES', cat: 'GAS & EAT', price: 9, heal: 11, icon: '🍟' },
+      { key: 'gechicken608', name: 'CHICKEN SANDWICH', cat: 'GAS & EAT', price: 15, heal: 19, icon: '🍗' },
+      { key: 'gepie608', name: 'PIE', cat: 'GAS & EAT', price: 10, heal: 12, icon: '🥧', speedSec: 6, speedMul: 1.3 },
+      { key: 'gecoffee608', name: 'COFFEE', cat: 'GAS & EAT', price: 6, heal: 6, icon: '☕', speedSec: 8, speedMul: 1.35 },
+      { key: 'gesoda608', name: 'SODA', cat: 'GAS & EAT', price: 7, heal: 7, icon: '🥤', speedSec: 7, speedMul: 1.35 },
+    ],
+  };
+  const ALL_WORLD_FOODS608 = Object.values(WORLD_MENUS608).flat();
   const outfitHueObj524 = (o: any) => { const top = ALL_CLOTHES527.find((c) => c.key === o?.top); const bot = ALL_CLOTHES527.find((c) => c.key === o?.bottom); return (top?.hue || 0) + (bot ? Math.round(bot.hue / 3) : 0); };
   const outfitHue524 = (pl: any) => { const o = pl.outfit || {}; const top = ALL_CLOTHES527.find((c) => c.key === o.top); const bot = ALL_CLOTHES527.find((c) => c.key === o.bottom); return (top?.hue || 0) + (bot ? Math.round(bot.hue / 3) : 0); };
   const drawOutfit524 = (ctx: any, pl: any, cx: number, cy: number, size: number) => {
@@ -375,38 +470,85 @@ export const StreetBoard: React.FC = () => {
     if (o.accessory === 'watch') { ctx.fillStyle = '#ffd23c'; ctx.beginPath(); ctx.arc(cx + size * 0.30, cy + size * 0.16, size * 0.055, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = Math.max(1.5, size * 0.02); ctx.stroke(); }
     if (o.hat === 'cowboyhat') { ctx.fillStyle = '#c9a86a'; ctx.beginPath(); ctx.ellipse(cx, cy - size * 0.35, size * 0.34, size * 0.09, 0, 0, Math.PI * 2); ctx.fill(); }
   };
-  // v524 TRY-ON PREVIEW (reusable for mall later): player big,
-  // 8 directions rotating + walk cycle, wearing selected item
-  // over current outfit, BEFORE buying. Buy/equip after seeing.
+  // v606 MODULAR IN THE STORE (his order): dollar + mall clothing
+  // try-on composes the REAL modular parts -- base body + head +
+  // bottom / shoes / top / accessory / hat layer sheets (pre-tinted
+  // per item, streetSpriteData20) -- in all 8 directions with the
+  // walk cycle, BEFORE buying. No hue-rotate, no drawn overlay.
+  // Empty slots show his default look (black tee, blue pants, red
+  // cap, shoes); the picked item replaces its slot. Dress covers
+  // top+bottom; underwear = base body showing.
+  const MOD_ROW606: Record<string, number> = { down: 0, up: 1, left: 2, right: 3, downright: 4, downleft: 5, upright: 6, upleft: 7 };
+  const modLayers606 = (outfit: any) => {
+    const o = outfit || {};
+    const dress = o.top === 'dress';
+    const layers: string[] = ['mod-base'];
+    if (dress) layers.push('mod-dress');
+    else if (o.bottom && o.bottom !== 'underwear') layers.push('mod-' + o.bottom);
+    else if (!o.bottom) layers.push('mod-jeans');
+    layers.push(o.shoes ? 'mod-' + o.shoes : 'mod-defaultshoes');
+    if (!dress) layers.push(o.top ? 'mod-' + o.top : 'mod-defaulttop');
+    if (o.accessory === 'chain' || o.accessory === 'watch') layers.push('mod-' + o.accessory);
+    layers.push('mod-head');
+    if (o.accessory === 'shades') layers.push('mod-shades');
+    layers.push(o.hat ? 'mod-' + o.hat : 'mod-hat');
+    return layers;
+  };
+  const modSlotName606 = (outfit: any, slot: string) => {
+    const o = outfit || {};
+    if (slot === 'top' && o.top === 'dress') return 'DRESS';
+    const key = o[slot];
+    if (key) return ALL_CLOTHES527.find((c) => c.key === key)?.name || key.toUpperCase();
+    return slot === 'hat' ? 'RED CAP' : slot === 'top' ? 'BLACK TEE' : slot === 'bottom' ? 'BLUE PANTS' : slot === 'shoes' ? 'SHOES' : 'NONE';
+  };
   const drawTryOn524 = (ctx: any, images: Map<string, HTMLImageElement>, outfit: any, item: any, x: number, y: number, w: number, h: number, now: number, money: number) => {
     const grad = ctx.createLinearGradient(x, y, x, y + h); grad.addColorStop(0, '#2a1c52'); grad.addColorStop(1, '#0a1c52');
     ctx.fillStyle = grad; ctx.beginPath(); ctx.roundRect(x, y, w, h, 14); ctx.fill();
     ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 3; ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('TRY-ON', x + w / 2, y + 28);
-    ctx.fillStyle = '#fff'; ctx.font = 'bold 17px sans-serif'; ctx.fillText(item.icon + ' ' + item.name + '  $' + item.price, x + w / 2, y + 56);
-    // podium
-    ctx.fillStyle = 'rgba(255,210,60,0.25)'; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h - 92, w * 0.34, 22, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = '#ffd23c'; ctx.font = 'bold 20px sans-serif'; ctx.fillText('MODULAR TRY-ON', x + w / 2, y + 26);
+    ctx.fillStyle = '#fff'; ctx.font = 'bold 16px sans-serif'; ctx.fillText(item.icon + ' ' + item.name + '  $' + item.price, x + w / 2, y + 52);
     const dirs = ['down', 'downleft', 'left', 'upleft', 'up', 'upright', 'right', 'downright'];
     const dir = dirs[Math.floor(now / 650) % 8]; // rotate through all 8 directions
     const frame = Math.floor(now / 150) % 4; // walk cycle
-    const img = images.get('hero-' + dir + '-' + frame) ?? images.get('hero-hush');
-    const size = Math.min(w * 1.75, (h - 190) * 1.75); // sprite content is small in its cell: draw big
-    if (img && img.complete) {
-      const hue = outfitHueObj524(outfit);
-      if (hue) ctx.filter = 'hue-rotate(' + hue + 'deg) saturate(1.35)';
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(img, x + w / 2 - size / 2, y + 40, size, size);
-      ctx.imageSmoothingEnabled = true; ctx.filter = 'none';
-      drawOutfit524(ctx, { outfit }, x + w / 2, y + 40 + size / 2, size);
+    const wide606 = w > h; // phone: panel under the list, character left + slots right
+    const charCx = wide606 ? x + w * 0.22 : x + w / 2;
+    const size = wide606 ? Math.min(w * 0.66, (h - 46) * 2.1) : Math.min(w * 1.05, (h - 240) * 1.45);
+    const charCy = wide606 ? y + h / 2 + 4 : y + 66 + (h - 240) / 2 + size * 0.065;
+    // podium
+    ctx.fillStyle = 'rgba(255,210,60,0.25)'; ctx.beginPath(); ctx.ellipse(charCx, charCy + size * 0.30, size * 0.20, 16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
+    const layers = modLayers606(outfit);
+    let drew606 = false;
+    ctx.imageSmoothingEnabled = false;
+    for (const key of layers) {
+      const img = images.get(key);
+      if (img && img.complete && img.naturalWidth) { ctx.drawImage(img, frame * 128, MOD_ROW606[dir] * 128, 128, 128, charCx - size / 2, charCy - size / 2, size, size); drew606 = true; }
     }
-    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = 'bold 14px sans-serif';
-    ctx.fillText(dir.toUpperCase() + ' · turning + walking', x + w / 2, y + h - 62);
+    ctx.imageSmoothingEnabled = true;
+    if (!drew606) { ctx.fillStyle = '#fff'; ctx.font = 'bold 14px sans-serif'; ctx.fillText('LOADING PARTS…', charCx, charCy); }
+    // outfit slots, picked slot lit gold
+    const slots606: Array<[string, string]> = [['hat', 'HAT'], ['top', 'TOP'], ['bottom', 'BOTTOM'], ['shoes', 'SHOES'], ['accessory', 'EXTRA']];
+    const slotX = wide606 ? x + w * 0.47 : x + 18;
+    const slotW = wide606 ? w * 0.50 : w - 36;
+    const slotY0 = wide606 ? y + 72 : y + h - 168;
+    const slotH = wide606 ? Math.min(30, (h - 128) / 5) : 21;
+    slots606.forEach(([slot, label], i) => {
+      const ry = slotY0 + i * slotH, sel = item.slot524 === slot;
+      if (sel) { ctx.fillStyle = 'rgba(255,210,60,0.92)'; ctx.beginPath(); ctx.roundRect(slotX, ry, slotW, slotH - 3, 7); ctx.fill(); }
+      ctx.textAlign = 'left'; ctx.font = 'bold ' + (wide606 ? 13 : 12) + 'px sans-serif';
+      ctx.fillStyle = sel ? '#14141a' : 'rgba(255,255,255,0.65)';
+      ctx.fillText(label, slotX + 10, ry + slotH / 2 - 1);
+      ctx.textAlign = 'right'; ctx.fillStyle = sel ? '#14141a' : '#ffffff';
+      ctx.fillText(modSlotName606(outfit, slot), slotX + slotW - 10, ry + slotH / 2 - 1);
+    });
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = 'bold 13px sans-serif';
+    ctx.fillText(dir.toUpperCase() + ' · turning', wide606 ? x + w * 0.22 : x + w / 2, wide606 ? y + h - 58 : y + h - 58);
     ctx.fillStyle = money >= item.price ? '#9fe8c8' : '#ff8a80'; ctx.font = 'bold 15px sans-serif';
-    ctx.fillText(money >= item.price ? '△ BUY + WEAR IT' : 'NEED $' + item.price + ' · you have $' + money, x + w / 2, y + h - 36);
+    ctx.fillText(money >= item.price ? '△ BUY + WEAR IT' : 'NEED $' + item.price + ' · you have $' + money, wide606 ? x + w * 0.30 : x + w / 2, y + h - 36);
     ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.font = 'bold 12px sans-serif';
-    ctx.fillText('preview only — not bought yet', x + w / 2, y + h - 14);
+    ctx.fillText('preview only — not bought yet', wide606 ? x + w * 0.30 : x + w / 2, y + h - 15);
   };
   const foodFxText515 = (f: { armor?: number; invSec?: number; speedSec?: number; speedMul?: number; atkSec?: number; defSec?: number; luckSec?: number; desc518?: string }) =>
     f.desc518 ? f.desc518 : f.invSec ? '🛡 invincible ' + f.invSec + 's' : f.armor ? 'armor +' + f.armor + ' (max 50)' : f.speedSec ? '⚡ run +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's' : '';
@@ -2231,7 +2373,7 @@ export const StreetBoard: React.FC = () => {
               ...weaponRows.map((r) => ({ sec: 'GUNS', icon: '', slot: r.slot, name: r.name, right: (r.ammo ? r.ammo + '   ' : '') + (wp.slot === r.slot ? '● EQUIPPED' : '△ equip'), act: 'equip' })),
               { sec: 'FOOD', icon: '✚', slot: -1, name: 'HEALTH PACK', right: 'x' + fmtN(pl.healthPacks) + '  ·  △ use +50', act: 'health' },
               { sec: 'FOOD', icon: '🍔', slot: -1, name: 'FOOD', right: 'x' + fmtN(pl.food) + '  ·  △ eat +25', act: 'food' },
-              ...[...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528].filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
+              ...[...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608].filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
               ...ALL_CLOTHES527.filter((f) => ((pl as any).clothes?.[f.key] || 0) > 0).map((f) => ({ sec: 'CLOTHES', icon: f.icon, slot: -1, name: f.name, right: ((pl as any).outfit?.[f.slot524] === f.key ? 'WORN · ' : '') + '△ wear', act: 'cloth:' + f.key })),
               ...PHARMACY_ITEMS.filter((f) => ((pl as any).meds?.[f.key] || 0) > 0).map((f) => ({ sec: 'DRUGS', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN((pl as any).meds[f.key]) + '  ·  △ use · ' + foodFxText515(f), act: 'med:' + f.key })),
               { sec: 'MISC', icon: '💵', slot: -1, name: 'CASH', right: '$' + fmtN(pl.money), act: 'misc' },
@@ -2314,7 +2456,7 @@ export const StreetBoard: React.FC = () => {
                 return;
               }
               if (act && act.startsWith('gfood:')) { // v515 grocery food eats even at full life -- the effect is the point
-                const f = [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528].find((x) => x.key === act.slice(6));
+                const f = [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608].find((x) => x.key === act.slice(6));
                 if (f && (pl.foods[f.key] || 0) > 0) { pl.foods[f.key]--; const fx = eatGroceryFood515(f); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
                 else pz.msg = 'NO ' + (f ? f.name : 'FOOD');
                 return;
@@ -2976,9 +3118,9 @@ export const StreetBoard: React.FC = () => {
         // ---- v272 STORE INDOORS (Final Fantasy style) ----
         const findStore = () => {
           if (car.driving || undergroundRef.current) return null;
-          const lists: Array<{ list: GasStation[]; type: string; label: string; half: number; kind533?: string }> = [
+          const lists: Array<{ list: GasStation[]; type: string; label: string; half: number; kind533?: string; rest608?: string }> = [
             { list: gasRef.current, type: 'gas', label: 'GAS STATION', half: 16 },
-            { list: gasEatRef.current, type: 'gas', label: 'GAS STATION', half: 19 },
+            { list: gasEatRef.current, type: 'gas', label: 'GAS & EAT', half: 19, rest608: 'gaseat' }, // v608 Gas & Eat sells diner food too
             { list: groceryRef.current, type: 'grocery', label: 'GROCERY STORE', half: 40 },
             { list: pharmacyRef.current, type: 'pharmacy', label: 'PHARMACY', half: 18 },
             { list: dollarRef.current, type: 'dollar', label: 'DOLLAR STORE', half: 16 },
@@ -2996,26 +3138,26 @@ export const StreetBoard: React.FC = () => {
             { list: churchRef.current, type: 'house', label: 'CHURCH', half: 22, kind533: 'church' }, // v584 CHURCH FF-style ONE screen, entrance benches/pews/podium
             { list: prisonRef.current, type: 'house', label: 'PRISON', half: 30, kind533: 'prison' }, // v587 PRISON entrance own screen + big lockup/yard (fire station skipped, no inside)
             { list: airportRef.current, type: 'house', label: 'AIRPORT', half: 42, kind533: 'airport' }, // v591 AIRPORT actual airport ONE big screen, sections not separate
-            { list: whackRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' }, // v593 RESTAURANT/FAST FOOD basic ONE screen (his spec)
-            { list: burgerRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
-            { list: tacoRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
-            { list: dizzyRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
-            { list: pizzaRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
-            { list: cfkRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
-            { list: dinerRef.current, type: 'house', label: 'RESTAURANT', half: 17, kind533: 'restaurant' },
+            { list: whackRef.current, type: 'house', label: 'WHACK DONALDS', half: 17, kind533: 'restaurant', rest608: 'whack' }, // v593 RESTAURANT/FAST FOOD basic ONE screen (his spec)
+            { list: burgerRef.current, type: 'house', label: 'BURGER QUEEN', half: 17, kind533: 'restaurant', rest608: 'queen' },
+            { list: tacoRef.current, type: 'house', label: 'TACO HELL', half: 17, kind533: 'restaurant', rest608: 'taco' },
+            { list: dizzyRef.current, type: 'house', label: "DIZZY'S", half: 17, kind533: 'restaurant', rest608: 'dizzy' },
+            { list: pizzaRef.current, type: 'house', label: 'PIZZA FACE', half: 17, kind533: 'restaurant', rest608: 'pizzaface' },
+            { list: cfkRef.current, type: 'house', label: 'CFK', half: 17, kind533: 'restaurant', rest608: 'cfk' },
+            { list: dinerRef.current, type: 'house', label: 'DINER', half: 17, kind533: 'restaurant', rest608: 'diner' },
             { list: autoRef.current, type: 'house', label: 'AUTO SHOP', half: 22, kind533: 'autoshop' }, // v594 AUTO SHOP fix-it ONE screen
             { list: theaterRef.current, type: 'house', label: 'THEATER', half: 24, kind533: 'theater' }, // v596 THEATER 2 screens (his spec)
             { list: zooRef.current, type: 'house', label: 'ZOO', half: 34, kind533: 'zoo' }, // v597 ZOO 1 huge screen, animal sections (his spec)
             { list: wareRef.current, type: 'house', label: 'WAREHOUSE', half: 26, kind533: 'warehouse' }, // v599 WAREHOUSE huge 4-screens-in-one + office own screen (his spec)
           ];
-          let best: { g: any; type: string; label: string; score: number } | null = null;
+          let best: { g: any; type: string; label: string; score: number; rest608?: string } | null = null;
           for (const L of lists) for (const g of L.list) {
             const dx = hero.x - g.x, dy = hero.y - g.y;
             // front (south) door zone: south half of the building,
             // within reach of the front face
             if (dy > 6 || dy < -(L.half + 20) || Math.abs(dx) > L.half + 10) continue;
             const score = Math.hypot(dx, dy + L.half);
-            if (!best || score < best.score) best = { g: L.kind533 ? { ...g, kind533: L.kind533 } : g, type: L.type, label: L.label, score };
+            if (!best || score < best.score) best = { g: L.kind533 ? { ...g, kind533: L.kind533 } : g, type: L.type, label: L.label, score, rest608: L.rest608 }; // v608 brand travels inside
           }
           // v537 TRIPLEX: small SQUARE apartment building (3 efficiency units), NOT long -- his correction. v533/v536 HOUSES: 1-LEVEL REGULAR first, TRIPLEX
           // next (his order). Square/tall/apartment/mansion/
@@ -3057,6 +3199,9 @@ export const StreetBoard: React.FC = () => {
           const isPrison587 = isHouse && (ind as any).houseKind533 === 'prison'; // v587 PRISON entrance + lockup/yard separate screens (his spec)
           const isAirport591 = isHouse && (ind as any).houseKind533 === 'airport'; // v591 AIRPORT ONE big screen sections (he didn't say separate)
           const isRestaurant593 = isHouse && (ind as any).houseKind533 === 'restaurant'; // v593 RESTAURANT/FAST FOOD basic ONE screen (his spec)
+          const rest608: string | null = (ind as any).rest608 || null; // v608 which world restaurant brand
+          const restMenu608 = rest608 ? (WORLD_MENUS608[rest608] || WORLD_MENUS608.diner) : WORLD_MENUS608.diner;
+          const isGasEat608 = ind.type === 'gas' && rest608 === 'gaseat';
           const isAuto594 = isHouse && (ind as any).houseKind533 === 'autoshop'; // v594 AUTO SHOP fix-it ONE screen, look like auto shop
           const isTheater596 = isHouse && (ind as any).houseKind533 === 'theater'; // v596 THEATER entrance + theater separate screens (his spec)
           const isZoo597 = isHouse && (ind as any).houseKind533 === 'zoo'; // v597 ZOO 1 huge screen sections of different animals (his spec, our design)
@@ -3481,7 +3626,7 @@ export const StreetBoard: React.FC = () => {
             [1.9, 16.9, 2.6, 1.5, 'soda593'], // condiment / napkin station SW
             [12.2, 18.15, 1.5, 1.25, 'trash593'], [18.3, 18.15, 1.5, 1.25, 'trash593'], // tray-return trash by door
           );
-          const REST593: Record<string, any> = { entrance: { label: 'RESTAURANT', w: 32, h: 20, doors: [], walls: [], furn: restFurn593 } };
+          const REST593: Record<string, any> = { entrance: { label: ind.label || 'RESTAURANT', w: 32, h: 20, doors: [], walls: [], furn: restFurn593 } }; // v608 brand name inside
           // v595 AUTO SHOP smaller (his order): ONE screen
           // 24x16, 1 car only on the lift (hood open), tool
           // cabinets + parts shelves north, tire rack east,
@@ -4055,7 +4200,7 @@ export const StreetBoard: React.FC = () => {
             else shopSay('NO HEALTH OR FOOD');
           };
           const gunItem = (slot: number, name: string, desc: string, buy: number, refill: number, sell: number, has: () => boolean, ammo: () => string, grant: () => void, take: () => void, canBuyFn?: () => boolean) => ({
-            slot, name, cat: 'GUN', desc, buy: () => has() ? refill : buy, sell: () => sell,
+            slot, name, cat: slot === 0 ? 'MELEE' : 'GUN', desc, buy: () => has() ? refill : buy, sell: () => sell,
             owned: () => has() ? ammo() : '—',
             canBuy: () => canBuyFn ? canBuyFn() : true, // v279: no ammo cap -- refills always buyable with cash
             canSell: () => has() && !(slot === 7 && wpS.carBombArmed),
@@ -4144,14 +4289,14 @@ export const StreetBoard: React.FC = () => {
             doBuy: () => { plS.foods[f.key] = (plS.foods[f.key] || 0) + 1; }, doSell: () => { plS.foods[f.key]--; },
           }));
           const clothesItems: any[] = CLOTHES_ITEMS.map((f, i) => ({
-            slot: -60 - i, name: f.name, cat: f.key.startsWith('gang') ? 'GANG WEAR' : 'CLOTHES', desc: 'wear it (□) · auto-wears on buy', icon: f.icon, key: f.key, cloth524: f,
+            slot: -60 - i, name: f.name, cat: f.key.startsWith('gang') ? 'GANG WEAR' : 'CLOTHES', desc: 'modular · auto-wear', icon: f.icon, key: f.key, cloth524: f,
             buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
             owned: () => 'x' + fmtN((plS as any).clothes?.[f.key] || 0) + ((plS as any).outfit?.[f.slot524] === f.key ? ' WORN' : ''), canBuy: () => true, canSell: () => ((plS as any).clothes?.[f.key] || 0) > 0,
             doBuy: () => { (plS as any).clothes = (plS as any).clothes || {}; (plS as any).clothes[f.key] = ((plS as any).clothes[f.key] || 0) + 1; (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = f.key; },
             doSell: () => { (plS as any).clothes[f.key]--; if ((plS as any).clothes[f.key] <= 0 && (plS as any).outfit?.[f.slot524] === f.key) (plS as any).outfit[f.slot524] = ''; },
           }));
           const mallClothesItems: any[] = MALL_CLOTHES.map((f, i) => ({
-            slot: -80 - i, name: f.name, cat: 'CLOTHES · ' + f.slot524.toUpperCase(), desc: 'try-on preview · wear □', icon: f.icon, key: f.key, cloth524: f,
+            slot: -80 - i, name: f.name, cat: 'CLOTHES · ' + f.slot524.toUpperCase(), desc: 'modular · wear □', icon: f.icon, key: f.key, cloth524: f,
             buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
             owned: () => 'x' + fmtN((plS as any).clothes?.[f.key] || 0) + ((plS as any).outfit?.[f.slot524] === f.key ? ' WORN' : ''), canBuy: () => true, canSell: () => ((plS as any).clothes?.[f.key] || 0) > 0,
             doBuy: () => { (plS as any).clothes = (plS as any).clothes || {}; (plS as any).clothes[f.key] = ((plS as any).clothes[f.key] || 0) + 1; (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = f.key; },
@@ -4181,7 +4326,7 @@ export const StreetBoard: React.FC = () => {
             : mallStore528.key === 'soul' ? restItems528(SOUL_MENU528, -150)
             : mallStore528.key === 'gunshop' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD')
             : mallStore528.key === 'pharmacy' ? pharmacyItems : [];
-          const shopItems: any[] = ind.type === 'house' ? [] : ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'mall' ? mallShop528 : ind.type === 'gas' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD') : shopItemsAll; // v528 mall: each store its own buy/sell list
+          const shopItems: any[] = isRestaurant593 ? restItems528(restMenu608, -170) : ind.type === 'house' ? [] : ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'mall' ? mallShop528 : ind.type === 'gas' ? [...shopItemsAll.filter((it: any) => it.name !== 'FOOD'), ...(isGasEat608 ? restItems528(WORLD_MENUS608.gaseat, -230) : [])] : shopItemsAll; // v608 world restaurant sells its own food; plain gas still no food // v528 mall: each store its own buy/sell list
           // hide the DOM pills that would cover the window (stats
           // are in the window); joystick + PS diamond stay for touch
           if (ind.shopHudHidden !== ind.shopOpen) {
@@ -4201,7 +4346,7 @@ export const StreetBoard: React.FC = () => {
             if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(plS.armor) + '/100' + (plS.healthPacks || plS.food ? ' · ✚x' + fmtN(plS.healthPacks) + ' 🍔x' + fmtN(plS.food) : '');
           }
           if (fxHudRef.current) { const fxTxt = fxPills519(plS, performance.now()); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(plS, performance.now());
-          const nearCounter = isHouse ? false : isMall ? (!!mallRoom529 && Math.abs(ind.x - doorX) < 4.6 && ind.y < 5.0 && ind.y > 3.6) : isDollar ? (ind.y > 6.4 && ind.y < 9.05 && Math.abs(ind.x - doorX) > 1.8) : isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
+          const nearCounter = /* v608 order at the restaurant counter */ isRestaurant593 ? (ind.y > 5.7 && ind.y < 8.3 && Math.abs(ind.x - 16) < 8.5) : isHouse ? false : isMall ? (!!mallRoom529 && Math.abs(ind.x - doorX) < 4.6 && ind.y < 5.0 && ind.y > 3.6) : isDollar ? (ind.y > 6.4 && ind.y < 9.05 && Math.abs(ind.x - doorX) > 1.8) : isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
           const triEdge = crossNow && !ind.crossWas;
           // v529 DOORS: stand at a store door in the hall, Triangle enters that separate store
           const nearDoor529: any = isMall && !mallRoom529 ? mallStores528.find((ms: any) => Math.abs(ind.x - ms.cx) < 2.0 && (ms.side < 0 ? ind.y < 7.9 : ind.y > 10.1)) : null;
@@ -4246,13 +4391,13 @@ export const StreetBoard: React.FC = () => {
               const [dw529, dh529] = mallDims529(nearDoor529.key);
               ind.x = dw529 / 2; ind.y = dh529 - 1.95; ind.angle = Math.PI / 2; ind.moving = false;
               ind.fadeAt = now; ind.shopOpen = false; ind.shopRects = [];
-              ind.custX = 4.6; ind.custY = 8.2; ind.custWp = 1; ind.custWait = 0;
-              ind.cust2X = dw529 - 4.6; ind.cust2Y = 8.2; ind.cust2Wp = 0; ind.cust2Wait = 0;
-              ind.cust3X = dw529 / 2 - 3.4; ind.cust3Y = 6.2; ind.cust3Wp = 0; ind.cust3Wait = 0;
+              ind.custX = dw529 / 2 - 2; ind.custY = 11.2; ind.custWp = 1; ind.custWait = 0; // v609 spawn in center lane, not inside a rack/aisle
+              ind.cust2X = dw529 / 2 + 2; ind.cust2Y = 11.2; ind.cust2Wp = 0; ind.cust2Wait = 0;
+              ind.cust3X = dw529 / 2; ind.cust3Y = 6.2; ind.cust3Wp = 0; ind.cust3Wait = 0;
             }
           } else if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
-            shopSay(isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes · gang wear' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : '') : ind.type === 'gas' ? 'BUY / SELL — guns · health · armor' : 'BUY / SELL — guns · health · food · armor');
+            shopSay(isRestaurant593 ? 'BUY / SELL — ' + ind.label + ' menu' : isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes · gang wear' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : '') : ind.type === 'gas' ? (isGasEat608 ? 'BUY / SELL — guns · health · armor · GAS & EAT food' : 'BUY / SELL — guns · health · armor') : 'BUY / SELL — guns · health · food · armor');
           } else if (ind.shopOpen) {
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             if (up && !ind.shopUpWas) ind.shopSel = (ind.shopSel + shopItems.length - 1) % shopItems.length;
@@ -4262,7 +4407,7 @@ export const StreetBoard: React.FC = () => {
             ind.shopUpWas = up; ind.shopDownWas = down; ind.shopLeftWas = left; ind.shopRightWas = right;
             const it = shopItems[ind.shopSel];
             if (sqEdge && it.cloth524) { const f = it.cloth524; if (((plS as any).clothes?.[f.key] || 0) > 0) { (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = (plS as any).outfit[f.slot524] === f.key ? '' : f.key; shopSay(((plS as any).outfit[f.slot524] ? 'WEARING ' : 'TOOK OFF ') + f.name); } else shopSay('NO ' + f.name + ' — BUY IT FIRST'); }
-            else if (sqEdge && it.food515 && (isTrap556 || ind.type === 'grocery' || ind.type === 'pharmacy' || ind.type === 'dollar' || ind.type === 'mall')) { // v515/v518 eats/uses at full life too, effect applies
+            else if (sqEdge && it.food515 && (isTrap556 || isRestaurant593 || isGasEat608 || ind.type === 'grocery' || ind.type === 'pharmacy' || ind.type === 'dollar' || ind.type === 'mall')) { // v608 square eats picked restaurant food // v515/v518 eats/uses at full life too, effect applies
               const bag518 = (isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') ? ((plS as any).meds = (plS as any).meds || {}) : plS.foods;
               if ((bag518[it.key] || 0) > 0) { bag518[it.key]--; const fx = eatGroceryFood515(it.food515); shopSay(((isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') ? 'USED ' : 'ATE ') + it.name + ' +' + it.heal + ' · ' + fx + ' · LIFE ' + Math.round(plS.hp)); }
               else shopSay('NO ' + it.name + ' — BUY IT FIRST');
@@ -4369,8 +4514,25 @@ export const StreetBoard: React.FC = () => {
             raf = requestAnimationFrame(draw);
             return;
           }
+          // v609 PEOPLE SOLID (his order): walking people use
+          // the SAME blockedAt solids as the player -- aisles,
+          // counters, tables, racks, shelves, cages, habitats
+          // are solid, nobody walks over them. Axis slide along
+          // a counter/aisle; fully blocked = stop + browse
+          // (advance waypoint). Spawned inside a fixture =
+          // walk out toward the waypoint, never deeper in.
+          const movePerson609 = (x: number, y: number, tx: number, ty: number, speed: number): [number, number, boolean] => {
+            const dx = tx - x, dy = ty - y, dd = Math.hypot(dx, dy);
+            if (dd < 0.001) return [x, y, false];
+            const step = Math.min(dd, speed * dt);
+            const nx = x + (dx / dd) * step, ny = y + (dy / dd) * step;
+            if (!blockedAt(nx, ny) || blockedAt(x, y)) return [nx, ny, true];
+            if (!blockedAt(nx, y)) return [nx, y, true];
+            if (!blockedAt(x, ny)) return [x, ny, true];
+            return [x, y, false];
+          };
           // customer browsing the aisles (loop of waypoints)
-          const custWps: Array<[number, number]> = isWarehouse599 ? (room551 === 'office' ? [[14, 15.2], [14, 7], [14, 15.2], [7, 7]] : wareVar603 === 1 ? [[40, 48], [46, 42.5], [62, 42.5], [72, 42.5], [72, 37], [35, 37], [72, 37], [72, 42.5], [62, 42.5], [46, 42.5]] : wareVar603 === 2 ? [[40, 48], [21.5, 48], [21.5, 20], [21.5, 48], [40, 48]] : [[40, 48], [34, 42.5], [18, 42.5], [8, 42.5], [8, 37], [45, 37], [8, 37], [8, 42.5], [18, 42.5], [34, 42.5]]) : isZoo597 ? [[36, 45], [36, 31.5], [23.5, 31.5], [23.5, 16.5], [48.5, 16.5], [48.5, 31.5], [36, 31.5]] : isTheater596 ? (room551 === 'theater' ? [[18, 22.2], [18, 6.2], [18, 22.2], [18, 12.2]] : [[16, 15.8], [16, 5.2], [16, 15.8], [16, 11.8]]) : isAuto594 ? [[12, 14.6], [11.3, 9.8], [12, 14.6], [11.3, 12.2]] : isRestaurant593 ? [[16, 17.6], [16, 7.2], [16, 17.6], [13.5, 10.5]] : isAirport591 ? [[32, 35.6], [32, 24.2], [32, 35.6], [32, 30.5]] : isPrison587 ? (room551 === 'lockup' ? [[10, 10], [46, 10], [46, 30], [10, 30]] : [[15, 15.8], [15, 9.6], [15, 15.8], [15, 12.6]]) : isChurch584 ? [[15, 20.2], [15, 6.2], [15, 20.2], [15, 12.6]] : isLibrary582 ? [[17, 17.9], [17, 4.2], [17, 17.9], [17, 12.6]] : isSchoolKind579 ? [[8, 4.4], [56, 4.4], [56, 5.0], [8, 5.0]] : isCollege579 ? [[RW / 2 - 5, RH - 3.2], [RW / 2 + 5, RH - 3.2], [RW / 2 + 5, RH - 4.6], [RW / 2 - 5, RH - 4.6]] : isHotel575 ? [[11, 17.4], [27, 17.4], [27, 18.6], [11, 18.6]] : isBarClub573 ? [[11, 16.2], [23, 16.2], [23, 14.8], [11, 14.8]] : isCasino568 ? [[30, 42], [42, 42], [42, 39], [30, 39]] : (isPolice558 || isHospital564 || isBank566) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[4.6, 8.2], [4.6, 11.2], [7.6, 11.2], [7.6, 8.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 4.7], [4.55, 8.3], [6.75, 8.3], [6.75, 4.7]] : isGrocery ? [[4.45, 5.4], [4.45, 11.4], [7.45, 11.4], [7.45, 5.4]] : isPharmacy ? [[3.45, 5.4], [3.45, 9.4], [6.45, 9.4], [6.45, 5.4]] : [[4, 6.95], [12, 6.95], [12, 9.35], [4, 9.35]];
+          const custWps: Array<[number, number]> = isWarehouse599 ? (room551 === 'office' ? [[14, 15.2], [14, 7], [14, 15.2], [7, 7]] : wareVar603 === 1 ? [[40, 48], [46, 42.5], [62, 42.5], [72, 42.5], [72, 37], [35, 37], [72, 37], [72, 42.5], [62, 42.5], [46, 42.5]] : wareVar603 === 2 ? [[40, 48], [21.5, 48], [21.5, 20], [21.5, 48], [40, 48]] : [[40, 48], [34, 42.5], [18, 42.5], [8, 42.5], [8, 37], [45, 37], [8, 37], [8, 42.5], [18, 42.5], [34, 42.5]]) : isZoo597 ? [[36, 45], [36, 31.5], [23.5, 31.5], [23.5, 16.5], [48.5, 16.5], [48.5, 31.5], [36, 31.5]] : isTheater596 ? (room551 === 'theater' ? [[18, 22.2], [18, 6.2], [18, 22.2], [18, 12.2]] : [[16, 15.8], [16, 5.2], [16, 15.8], [16, 11.8]]) : isAuto594 ? [[12, 14.6], [11.3, 9.8], [12, 14.6], [11.3, 12.2]] : isRestaurant593 ? [[16, 17.6], [16, 7.2], [16, 17.6], [15, 10.5]] : isAirport591 ? [[32, 35.6], [32, 24.2], [32, 35.6], [32, 30.5]] : isPrison587 ? (room551 === 'lockup' ? [[10, 10], [46, 10], [46, 30], [10, 30]] : [[15, 15.8], [15, 9.6], [15, 15.8], [15, 12.6]]) : isChurch584 ? [[15, 20.2], [15, 6.2], [15, 20.2], [15, 12.6]] : isLibrary582 ? [[17, 17.9], [17, 4.2], [17, 17.9], [17, 12.6]] : isSchoolKind579 ? [[8, 4.4], [56, 4.4], [56, 5.0], [8, 5.0]] : isCollege579 ? [[RW / 2 - 5, RH - 3.2], [RW / 2 + 5, RH - 3.2], [RW / 2 + 5, RH - 4.6], [RW / 2 - 5, RH - 4.6]] : isHotel575 ? [[11, 17.4], [27, 17.4], [27, 18.6], [11, 18.6]] : isBarClub573 ? [[11, 16.2], [23, 16.2], [23, 14.8], [11, 14.8]] : isCasino568 ? [[30, 42], [42, 42], [42, 39], [30, 39]] : (isPolice558 || isHospital564 || isBank566) ? [[12, 13.5], [18, 13.5], [18, 11.4], [12, 11.4]] : isTrap556 ? [[15.95, 10.5], [15.95, 5.6], [21.0, 5.6], [15.95, 5.6]] : isHouse ? [[4.2, hhy533 + 0.85], [hvx533 - 1.0, hhy533 + 1.15], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 + 1.6, 5.0], [hvx533 + 1.6, hhy533 + 1.15], [hvx533 - 1.0, hhy533 + 1.15]] : isMall ? (mallRoom529 ? [[RW / 2 - 2, 11.2], [RW / 2 - 2, 6.2], [RW / 2 + 2, 6.2], [RW / 2 + 2, 11.2]] : [[8, 7.6], [96, 7.6], [96, 10.4], [8, 10.4]]) : isDollar ? [[4.55, 8.3], [4.55, 3.85], [6.75, 3.85], [6.75, 8.3], [6.75, 3.85], [4.55, 3.85]] : isGrocery ? [[4.45, 4.35], [4.45, 12.45], [7.45, 12.45], [7.45, 4.35]] : isPharmacy ? [[3.45, 9.4], [3.45, 4.35], [6.45, 4.35], [6.45, 9.4], [6.45, 4.35], [3.45, 4.35]] : [[4, 6.95], [12, 6.95], [12, 9.35], [8, 9.35], [8, 6.95]];
           let custAngle = -Math.PI / 2, custMoving = false;
           if (now > ind.custWait) {
             const [tx, ty] = custWps[ind.custWp % custWps.length];
@@ -4378,28 +4540,29 @@ export const StreetBoard: React.FC = () => {
             const dd = Math.hypot(dx, dy);
             if (dd < 0.12) { ind.custWp++; ind.custWait = now + 1400 + (ind.seed % 5) * 500; }
             else {
-              const step = Math.min(dd, 0.95 * dt);
-              ind.custX += (dx / dd) * step; ind.custY += (dy / dd) * step;
-              custAngle = Math.atan2(-dy, dx); custMoving = true;
+              const [nx609, ny609, moved609] = movePerson609(ind.custX, ind.custY, tx, ty, 0.95);
+              ind.custX = nx609; ind.custY = ny609;
+              custAngle = Math.atan2(-dy, dx); custMoving = moved609;
+              if (!moved609) { ind.custWp++; ind.custWait = now + 1400 + (ind.seed % 5) * 500; } // v609 blocked by aisle/counter: browse here
             }
           }
           // v514 second grocery customer at the dairy wall / checkout
           let cust2Angle = Math.PI, cust2Moving = false;
           if ((isLong || isDollar || isHouse) && now > ind.cust2Wait) {
-            const wps2: Array<[number, number]> = isPolice558 ? [[5.3, 9.6], [5.3, 14.55]] : isHouse ? [[3.6, RH - 2.85]] : isMall ? (mallRoom529 ? [[RW - 4.6, 8.2], [RW - 4.6, 11.2], [RW - 7.6, 11.2], [RW - 7.6, 8.2]] : [[96, 10.4], [8, 10.4], [8, 7.6], [96, 7.6]]) : isDollar ? [[15.65, 4.7], [15.65, 8.3], [13.35, 8.3], [13.35, 4.7]] : isPharmacy ? [[21.2, 5.4], [21.2, 9.6], [17.55, 9.6], [17.55, 5.4]] : [[26.7, 5.4], [26.7, 11.6], [22.55, 11.6], [22.55, 5.4]];
+            const wps2: Array<[number, number]> = isPolice558 ? [[5.3, 9.6], [5.3, 14.55]] : isHouse ? [[3.6, RH - 2.85]] : isMall ? (mallRoom529 ? [[RW / 2 + 2, 11.2], [RW / 2 + 2, 7.4], [RW / 2 - 2, 7.4], [RW / 2 - 2, 11.2]] : [[96, 10.4], [8, 10.4], [8, 7.6], [96, 7.6]]) : isDollar ? [[15.65, 4.7], [15.65, 8.3], [13.35, 8.3], [13.35, 4.7]] : isPharmacy ? [[21.2, 5.4], [21.2, 9.6], [17.55, 9.6], [17.55, 5.4]] : [[26.7, 4.35], [26.7, 12.45], [22.55, 12.45], [22.55, 4.35]];
             const [tx2, ty2] = wps2[ind.cust2Wp % wps2.length];
             const dx2 = tx2 - ind.cust2X, dy2 = ty2 - ind.cust2Y, dd2 = Math.hypot(dx2, dy2);
             if (dd2 < 0.12) { ind.cust2Wp++; ind.cust2Wait = now + 1700; }
-            else { const st2 = Math.min(dd2, 0.85 * dt); ind.cust2X += (dx2 / dd2) * st2; ind.cust2Y += (dy2 / dd2) * st2; cust2Angle = Math.atan2(-dy2, dx2); cust2Moving = true; }
+            else { const [nx609, ny609, moved609] = movePerson609(ind.cust2X, ind.cust2Y, tx2, ty2, 0.85); ind.cust2X = nx609; ind.cust2Y = ny609; cust2Angle = Math.atan2(-dy2, dx2); cust2Moving = moved609; if (!moved609) { ind.cust2Wp++; ind.cust2Wait = now + 1700; } }
           }
           // v514 third grocery shopper, center aisles, basket
           let cust3Angle = -Math.PI / 2, cust3Moving = false;
           if ((isLong || isDollar || isHouse) && now > ind.cust3Wait) {
-            const wps3: Array<[number, number]> = isPolice558 ? [[11.8, 5.6], [17.8, 5.6]] : isHouse ? [[7.5, 4.4], [7.5, 5.5], [9.5, 5.5], [9.5, 4.4]] : isMall ? (mallRoom529 ? [[RW / 2 - 3.4, 6.2], [RW / 2 + 3.4, 6.2], [RW / 2 + 3.4, 9.8], [RW / 2 - 3.4, 9.8]] : [[52, 7.4], [20, 7.4], [20, 10.6], [84, 10.6]]) : isDollar ? [[9.3, 8.3], [9.3, 4.7], [10.7, 4.7], [10.7, 8.3]] : isPharmacy ? [[9.7, 9.6], [14.05, 9.6], [14.05, 5.4], [9.7, 5.4]] : [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
+            const wps3: Array<[number, number]> = isPolice558 ? [[11.8, 5.6], [17.8, 5.6]] : isHouse ? [[7.5, 4.4], [7.5, 5.5], [9.5, 5.5], [9.5, 4.4]] : isMall ? (mallRoom529 ? [[RW / 2, 6.2], [RW / 2, 11.2], [RW / 2 + 1.2, 11.2], [RW / 2 + 1.2, 6.2]] : [[52, 7.4], [20, 7.4], [20, 10.6], [84, 10.6]]) : isDollar ? [[9.3, 8.3], [9.3, 4.7], [10.7, 4.7], [10.7, 8.3]] : isPharmacy ? [[9.7, 9.6], [14.05, 9.6], [14.05, 5.4], [9.7, 5.4]] : [[12.2, 11.4], [17.8, 11.4], [17.8, 5.4], [12.2, 5.4]];
             const [tx3, ty3] = wps3[ind.cust3Wp % wps3.length];
             const dx3 = tx3 - ind.cust3X, dy3 = ty3 - ind.cust3Y, dd3 = Math.hypot(dx3, dy3);
             if (dd3 < 0.12) { ind.cust3Wp++; ind.cust3Wait = now + 2100; } // stops at the shelf, picks things up
-            else { const st3 = Math.min(dd3, 0.9 * dt); ind.cust3X += (dx3 / dd3) * st3; ind.cust3Y += (dy3 / dd3) * st3; cust3Angle = Math.atan2(-dy3, dx3); cust3Moving = true; }
+            else { const [nx609, ny609, moved609] = movePerson609(ind.cust3X, ind.cust3Y, tx3, ty3, 0.9); ind.cust3X = nx609; ind.cust3Y = ny609; cust3Angle = Math.atan2(-dy3, dx3); cust3Moving = moved609; if (!moved609) { ind.cust3Wp++; ind.cust3Wait = now + 2100; } }
           }
           // v273: no speech box -- shopkeeper does not talk, no dialogue window
           ind.crossWas = crossNow;
@@ -5887,7 +6050,7 @@ export const StreetBoard: React.FC = () => {
             else if (houseKind533 === 'theater') { ctx.fillStyle = 'rgba(255,248,230,0.94)'; if (room551 === 'entrance') { ctx.fillText('TICKETS', X(6.9), Y(11.9)); ctx.fillText('POPCORN', X(25.1), Y(11.9)); ctx.fillText('ENTRANCE', X(16), Y(16.9)); } else { ctx.fillText('MOVIE SCREEN', X(18), Y(6.15)); ctx.fillText('SEATS', X(8.8), Y(12.15)); ctx.fillText('SEATS', X(27.2), Y(12.15)); } }
             else if (houseKind533 === 'warehouse') { ctx.fillStyle = 'rgba(255,248,230,0.94)'; if (room551 === 'office') { ctx.fillText('OFFICE', X(14), Y(7.2)); } else if (wareVar603 === 1) { ctx.fillText('BOX MAZE → OFFICE', X(40), Y(42.2)); ctx.fillText('LOADING DOCK', X(69), Y(44.7)); ctx.fillText('GATE ↑ STAIRS', X(6), Y(39.2)); } else if (wareVar603 === 2) { ctx.fillText('BOX MAZE → OFFICE', X(21.5), Y(47.2)); ctx.fillText('LOADING DOCK', X(11), Y(44.7)); ctx.fillText('GATE ↓ STAIRS', X(31.5), Y(7.2)); } else { ctx.fillText('BOX MAZE → OFFICE', X(40), Y(42.2)); ctx.fillText('LOADING DOCK', X(11), Y(44.7)); ctx.fillText('GATE ↑ STAIRS', X(74), Y(39.2)); } }
             else if (houseKind533 === 'autoshop') { ctx.fillStyle='rgba(255,248,230,0.94)'; ctx.fillText('BAY',X(7.7),Y(13.85)); ctx.fillText('SERVICE',X(18.1),Y(12.75)); ctx.fillText('WAITING',X(5.3),Y(15.65)); }
-            else if (houseKind533 === 'restaurant') { ctx.fillStyle = 'rgba(255,248,230,0.92)'; ctx.fillText('ORDER HERE', X(16), Y(7.05)); ctx.fillText('DINING', X(16), Y(14.85)); }
+            else if (houseKind533 === 'restaurant') { ctx.fillStyle = 'rgba(255,248,230,0.92)'; ctx.fillText(ind.label || 'ORDER HERE', X(16), Y(7.05)); ctx.fillText('DINING', X(16), Y(14.85)); } // v608 brand on the floor
             else if (houseKind533 === 'church') { ctx.fillStyle = 'rgba(255,248,230,0.88)'; ctx.fillText('PEWS', X(7.4), Y(12.95)); ctx.fillText('PEWS', X(22.6), Y(12.95)); }
             else if (houseKind533 === 'library') { ctx.fillStyle = 'rgba(255,248,230,0.88)'; ctx.fillText('BOOKS', X(8.6), Y(6.75)); ctx.fillText('BOOKS', X(25.4), Y(9.55)); ctx.fillText('READING TABLES', X(8.6), Y(16.15)); }
             else if (houseKind533 === 'college') { ctx.fillStyle = 'rgba(255,248,230,0.85)'; ctx.fillText('LECTURE HALL', X(10.5), Y(12.9)); ctx.fillText('LIBRARY', X(28), Y(8.9)); ctx.fillText('COFFEE', X(6.2), Y(14.1)); ctx.fillText('STUDENT LOUNGE', X(18), Y(18.3)); }
@@ -7425,10 +7588,34 @@ if (isWarehouse599) {
               const tray593 = (tx: number, ty: number, seed: number) => {
                 ctx.fillStyle = '#c23b2e'; ctx.beginPath(); ctx.roundRect(X(tx), Y(ty), 1.5 * T, 1.0 * T, 0.12 * T); ctx.fill();
                 ctx.strokeStyle = 'rgba(60,10,10,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
-                // burger top-down: bun + lettuce edge + sesame
-                ctx.fillStyle = '#7ab648'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.5), T * 0.34, T * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.5), T * 0.29, T * 0.25, 0, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = '#f8e8c0'; for (let si = 0; si < 5; si++) ctx.fillRect(X(tx + 0.28 + (si % 3) * 0.16), Y(ty + 0.38 + Math.floor(si / 3) * 0.2), 0.07 * T, 0.04 * T);
+                // v608 tray food matches the brand, birdseye:
+                // taco / pizza slice / fried chicken / pancakes /
+                // burger for the burger places
+                if (rest608 === 'taco') { // folded taco, lettuce + tomato on top
+                  ctx.fillStyle = '#e8c476'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.52), T * 0.36, T * 0.26, 0, Math.PI, 0); ctx.fill();
+                  ctx.strokeStyle = '#b98a3a'; ctx.lineWidth = 2; ctx.stroke();
+                  ctx.fillStyle = '#7ab648'; for (let si = 0; si < 5; si++) { ctx.beginPath(); ctx.arc(X(tx + 0.18 + si * 0.14), Y(ty + 0.42), T * 0.07, 0, Math.PI * 2); ctx.fill(); }
+                  ctx.fillStyle = '#d8322a'; for (let si = 0; si < 3; si++) { ctx.beginPath(); ctx.arc(X(tx + 0.28 + si * 0.18), Y(ty + 0.36), T * 0.055, 0, Math.PI * 2); ctx.fill(); }
+                } else if (rest608 === 'pizzaface') { // pizza slice, crust + pepperoni
+                  ctx.fillStyle = '#f2c14e'; ctx.beginPath(); ctx.moveTo(X(tx + 0.45), Y(ty + 0.88)); ctx.lineTo(X(tx + 0.12), Y(ty + 0.22)); ctx.lineTo(X(tx + 0.78), Y(ty + 0.22)); ctx.closePath(); ctx.fill();
+                  ctx.strokeStyle = '#c98a3a'; ctx.lineWidth = Math.max(3, T * 0.09); ctx.beginPath(); ctx.moveTo(X(tx + 0.12), Y(ty + 0.22)); ctx.lineTo(X(tx + 0.78), Y(ty + 0.22)); ctx.stroke();
+                  ctx.fillStyle = '#b03a30'; for (const [px608, py608] of [[0.38, 0.38], [0.56, 0.42], [0.45, 0.62]] as const) { ctx.beginPath(); ctx.arc(X(tx + px608), Y(ty + py608), T * 0.075, 0, Math.PI * 2); ctx.fill(); }
+                } else if (rest608 === 'cfk') { // fried chicken drumstick + biscuit
+                  ctx.fillStyle = '#a85a28'; ctx.beginPath(); ctx.ellipse(X(tx + 0.4), Y(ty + 0.45), T * 0.3, T * 0.24, -0.6, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#c97a38'; ctx.beginPath(); ctx.ellipse(X(tx + 0.32), Y(ty + 0.38), T * 0.18, T * 0.12, -0.6, 0, Math.PI * 2); ctx.fill();
+                  ctx.strokeStyle = '#f4ecd8'; ctx.lineWidth = Math.max(3, T * 0.08); ctx.beginPath(); ctx.moveTo(X(tx + 0.6), Y(ty + 0.62)); ctx.lineTo(X(tx + 0.8), Y(ty + 0.82)); ctx.stroke();
+                  ctx.fillStyle = '#f4ecd8'; ctx.beginPath(); ctx.arc(X(tx + 0.82), Y(ty + 0.84), T * 0.08, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#e8c476'; ctx.beginPath(); ctx.ellipse(X(tx + 0.72), Y(ty + 0.28), T * 0.14, T * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+                } else if (rest608 === 'diner') { // pancake stack + butter + syrup
+                  ctx.fillStyle = '#e8c476'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.55), T * 0.34, T * 0.28, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#f2d492'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.46), T * 0.32, T * 0.26, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#a85a28'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.44), T * 0.2, T * 0.15, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#fff2b0'; ctx.fillRect(X(tx + 0.38), Y(ty + 0.34), 0.14 * T, 0.12 * T);
+                } else { // burger top-down: bun + lettuce edge + sesame
+                  ctx.fillStyle = '#7ab648'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.5), T * 0.34, T * 0.3, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.ellipse(X(tx + 0.45), Y(ty + 0.5), T * 0.29, T * 0.25, 0, 0, Math.PI * 2); ctx.fill();
+                  ctx.fillStyle = '#f8e8c0'; for (let si = 0; si < 5; si++) ctx.fillRect(X(tx + 0.28 + (si % 3) * 0.16), Y(ty + 0.38 + Math.floor(si / 3) * 0.2), 0.07 * T, 0.04 * T);
+                }
                 // fries carton
                 ctx.fillStyle = '#d8322a'; ctx.beginPath(); ctx.moveTo(X(tx + 0.92), Y(ty + 0.78)); ctx.lineTo(X(tx + 1.34), Y(ty + 0.78)); ctx.lineTo(X(tx + 1.28), Y(ty + 0.42)); ctx.lineTo(X(tx + 0.98), Y(ty + 0.42)); ctx.closePath(); ctx.fill();
                 ctx.strokeStyle = '#f2c14e'; ctx.lineWidth = Math.max(2.5, T * 0.07);
@@ -7441,15 +7628,18 @@ if (isWarehouse599) {
                 void seed;
               };
               // MENU boards flat on north wall over kitchen
-              const menus593: Array<[string, string[]]> = [['BURGERS', ['BURGER $5', 'DBL BURGER $7', 'CHICKEN $6']], ['SIDES', ['FRIES $3', 'RINGS $4', 'SALAD $4']], ['DRINKS', ['SODA $2', 'SHAKE $4', 'COFFEE $2']]];
+              const menuLines608 = restMenu608.map((f608) => f608.icon + ' ' + f608.name + ' $' + f608.price);
+              const menus593: Array<[string, string[]]> = [[ind.label || 'RESTAURANT', menuLines608.slice(0, 3)], ['MENU', menuLines608.slice(3, 6)], ['MORE', menuLines608.slice(6, 9)]]; // v608 boards = the food this brand actually sells
               menus593.forEach(([title, items], mi) => {
                 const mx593 = 4.2 + mi * 8.2;
                 ctx.fillStyle = '#23262c'; ctx.fillRect(X(mx593), Y(0.32), 7.4 * T, 1.72 * T);
                 ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = Math.max(2.5, T * 0.06); ctx.strokeRect(X(mx593), Y(0.32), 7.4 * T, 1.72 * T);
-                ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(12, T * 0.44)}px sans-serif`; ctx.textAlign = 'center';
-                ctx.fillText(title, X(mx593 + 3.7), Y(0.82));
-                ctx.fillStyle = '#f4ecd8'; ctx.font = `bold ${Math.max(9, T * 0.32)}px sans-serif`;
-                items.forEach((it, ii) => ctx.fillText(it, X(mx593 + 3.7), Y(1.22 + ii * 0.4)));
+                ctx.textAlign = 'center';
+                let tfs608 = Math.max(12, T * 0.44); ctx.font = `bold ${tfs608}px sans-serif`;
+                while (ctx.measureText(title).width > 7.0 * T && tfs608 > 8) { tfs608 -= 1; ctx.font = `bold ${tfs608}px sans-serif`; }
+                ctx.fillStyle = '#ffd23c'; ctx.fillText(title, X(mx593 + 3.7), Y(0.82));
+                ctx.fillStyle = '#f4ecd8';
+                items.forEach((it, ii) => { let ifs608 = Math.max(9, T * 0.32); ctx.font = `bold ${ifs608}px sans-serif`; while (ctx.measureText(it).width > 7.0 * T && ifs608 > 7) { ifs608 -= 1; ctx.font = `bold ${ifs608}px sans-serif`; } ctx.fillText(it, X(mx593 + 3.7), Y(1.22 + ii * 0.4)); });
               });
               for (const [fx5, fy5, fw5, fh5, fk5] of houseFurn533) {
                 if (fk5 === 'kitchen593') { // grill / fryer / heat lamps / shelves
@@ -7531,7 +7721,7 @@ if (isWarehouse599) {
                     ctx.fillStyle = cols593[ni]; ctx.beginPath(); ctx.ellipse(X(nx593), Y(fy5 + 0.95), T * 0.2, T * 0.15, 0, 0, Math.PI * 2); ctx.fill();
                     ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = 1.5; ctx.stroke(); }
                   ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(9, T * 0.34)}px sans-serif`; ctx.textAlign = 'center';
-                  ctx.fillText(fx5 > 16 ? 'SODA' : 'KETCHUP · NAPKINS', X(fx5 + fw5 / 2), Y(fy5 + fh5 - 0.16));
+                  ctx.fillText(fx5 > 16 ? (rest608 === 'diner' ? 'COFFEE · SODA' : 'SODA') : 'KETCHUP · NAPKINS', X(fx5 + fw5 / 2), Y(fy5 + fh5 - 0.16));
                 } else if (fk5 === 'trash593') { // tray-return trash bin
                   ctx.fillStyle = grad530(X(fx5), Y(fy5), X(fx5), Y(fy5 + fh5), '#6a7278', '#454c52');
                   ctx.beginPath(); ctx.roundRect(X(fx5), Y(fy5), fw5 * T, fh5 * T, 0.16 * T); ctx.fill();
@@ -9208,16 +9398,64 @@ if (isWarehouse599) {
             };
             // back shelves + counter + clerk line
             fixture529(1.0, 1.95, 3.4, 0.95, 11); fixture529(RW - 4.4, 1.95, 3.4, 0.95, 23);
-            if (k === 'gunshop') { // wall cases with gun silhouettes
-              ctx.fillStyle = '#14181d'; ctx.fillRect(X(doorX - 4.6), Y(1.85), 9.2 * T, 0.85 * T);
-              ctx.strokeStyle = '#59626e'; ctx.lineWidth = 2; ctx.strokeRect(X(doorX - 4.6), Y(1.85), 9.2 * T, 0.85 * T);
-              for (let i = 0; i < 5; i++) { const gx = doorX - 4.1 + i * 1.8; ctx.fillStyle = '#9aa2ac'; ctx.fillRect(X(gx), Y(2.16), 1.25 * T, 0.13 * T); ctx.fillRect(X(gx + 0.25), Y(2.29), 0.22 * T, 0.24 * T); ctx.fillStyle = '#8a6238'; ctx.fillRect(X(gx + 1.05), Y(2.14), 0.4 * T, 0.2 * T); }
+            // v607 STOCK ON DISPLAY (his order): the actual items
+            // for sale, labeled, inside each store. South stores
+            // are flipped (v532) -- label607 counter-flips text so
+            // names/prices read right-side up.
+            const label607 = (txt: string, vx: number, vy: number, font: string, col: string, align: CanvasTextAlign = 'center') => {
+              // vx/vy = VISUAL room coords as seen; flipped south
+              // stores mirror the anchor so text lands on its
+              // fixture and reads right-side up, in order.
+              const lx = flip532 ? RW - vx : vx, ly = flip532 ? RH - vy : vy;
+              ctx.save(); ctx.font = font; ctx.fillStyle = col; ctx.textAlign = align; ctx.textBaseline = 'middle';
+              if (flip532) { ctx.translate(X(lx), Y(ly)); ctx.scale(-1, -1); ctx.fillText(txt, 0, 0); }
+              else ctx.fillText(txt, X(lx), Y(ly));
+              ctx.restore();
+            };
+            if (k === 'gunshop') { // v607 wall case: every gun, labeled + price
+              const guns607: Array<[string, string, string]> = [['PISTOL', '$200', '🔫'], ['MG', '$500', '🔫'], ['SHOTGUN', '$300', '🔫'], ['FLAME', '$600', '🔥'], ['ROCKET', '$1000', '🚀'], ['GRENADE', '$50', '💣'], ['BOMB', '$150', '🧨']];
+              ctx.fillStyle = '#14181d'; ctx.fillRect(X(doorX - 6.3), Y(1.62), 12.6 * T, 1.28 * T);
+              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.strokeRect(X(doorX - 6.3), Y(1.62), 12.6 * T, 1.28 * T);
+              guns607.forEach(([nm, pr, ic], i) => {
+                const gx = doorX - 5.67 + (i + (i >= 3 ? 1 : 0)) * 1.62; // v607 skip clerk center
+                ctx.fillStyle = '#23262c'; ctx.fillRect(X(gx - 0.76), Y(1.72), 1.52 * T, 1.08 * T);
+                ctx.strokeStyle = 'rgba(255,210,60,0.55)'; ctx.lineWidth = 1.5; ctx.strokeRect(X(gx - 0.76), Y(1.72), 1.52 * T, 1.08 * T);
+                // gun silhouette, longer for long guns
+                const gl = i === 0 ? 0.62 : i === 5 || i === 6 ? 0.34 : 1.28;
+                ctx.fillStyle = '#c8ced6'; ctx.fillRect(X(gx - gl / 2), Y(2.02), gl * T, 0.11 * T);
+                ctx.fillRect(X(gx - gl / 2 + 0.12), Y(2.13), 0.16 * T, 0.26 * T);
+                if (i === 1) ctx.fillRect(X(gx + 0.05), Y(2.13), 0.14 * T, 0.34 * T); // MG mag
+                if (i === 3) { ctx.fillStyle = '#c22e24'; ctx.beginPath(); ctx.arc(X(gx - 0.42), Y(2.2), 0.17 * T, 0, Math.PI * 2); ctx.fill(); } // fuel tank
+                if (i === 4) { ctx.fillStyle = '#59626e'; ctx.fillRect(X(gx - 0.64), Y(1.94), 1.28 * T, 0.26 * T); } // rocket tube
+                label607(ic, gx, 1.92, `${Math.max(11, T * 0.34)}px sans-serif`, '#fff');
+                label607(nm, gx, 2.52, `bold ${Math.max(6, T * 0.17)}px sans-serif`, '#ffd23c');
+                label607(pr, gx, 2.74, `bold ${Math.max(8, T * 0.22)}px sans-serif`, '#9fe8c8');
+              });
             }
-            if (k === 'pharmacy') { ctx.fillStyle = '#12b76a'; ctx.fillRect(X(doorX - 0.14), Y(1.55), 0.28 * T, 0.84 * T); ctx.fillRect(X(doorX - 0.42), Y(1.83), 0.84 * T, 0.28 * T); ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(X(doorX - 0.14), Y(1.55), 0.28 * T, 0.84 * T); }
-            if (['burger', 'pizza', 'soul'].includes(k)) { // menu board over counter
-              ctx.fillStyle = '#23262c'; ctx.fillRect(X(doorX - 3.4), Y(1.8), 6.8 * T, 0.85 * T);
-              ctx.fillStyle = '#ffd23c'; ctx.font = `bold ${Math.max(10, T * 0.34)}px sans-serif`; ctx.textAlign = 'center';
-              ctx.fillText('MENU  ★  ★  ★', X(doorX), Y(2.24));
+            if (k === 'pharmacy') { // v607 drug shelf: the 5 drugs, labeled + price
+              ctx.fillStyle = '#12b76a'; ctx.fillRect(X(doorX - 0.14), Y(1.42), 0.28 * T, 0.62 * T); ctx.fillRect(X(doorX - 0.42), Y(1.59), 0.84 * T, 0.28 * T);
+              const drugs607: Array<[string, string, string, string]> = [['GRASS', '$100', '🌿', '#2e7a3a'], ['PILLS', '$200', '💊', '#e8e3d5'], ['ROCK', '$300', '🍬', '#c94f7c'], ['FLAKE', '$400', '❄️', '#bfe8f2'], ['BROWN', '$500', '🟤', '#8a5c36']];
+              ctx.fillStyle = '#0d3a34'; ctx.fillRect(X(doorX - 5.6), Y(2.02), 11.2 * T, 0.92 * T);
+              ctx.strokeStyle = '#12b76a'; ctx.lineWidth = 2; ctx.strokeRect(X(doorX - 5.6), Y(2.02), 11.2 * T, 0.92 * T);
+              drugs607.forEach(([nm, pr, ic, col], i) => {
+                const vx607 = doorX - 4.48 + i * 2.24; // visual left->right GRASS..BROWN
+                const gx = RW - vx607;
+                ctx.fillStyle = col; ctx.beginPath(); ctx.roundRect(X(gx - 0.46), Y(2.1), 0.92 * T, 0.6 * T, 0.1 * T); ctx.fill(); // jar/bag
+                ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(X(gx - 0.46), Y(2.1), 0.92 * T, 0.1 * T); // lid
+                label607(ic, vx607, RH - 2.4, `${Math.max(11, T * 0.38)}px sans-serif`, '#fff');
+                label607(nm + ' ' + pr, vx607, RH - 2.12, `bold ${Math.max(8, T * 0.27)}px sans-serif`, '#ffffff');
+              });
+            }
+            if (['burger', 'pizza', 'soul'].includes(k)) { // v607 menu board: real menu + prices
+              const menu607 = k === 'burger' ? BURGER_MENU528 : k === 'pizza' ? PIZZA_MENU528 : SOUL_MENU528;
+              ctx.fillStyle = '#23262c'; ctx.fillRect(X(doorX - 5.4), Y(1.5), 10.8 * T, 1.42 * T);
+              ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.strokeRect(X(doorX - 5.4), Y(1.5), 10.8 * T, 1.42 * T);
+              const top607 = flip532 ? RH - 2.92 : 1.5; // board visual top
+              label607('★ MENU ★', doorX - 4.9, top607 + 0.24, `bold ${Math.max(10, T * 0.34)}px sans-serif`, '#ffd23c', 'left');
+              menu607.forEach((f: any, i: number) => {
+                const col607 = i % 4, row607 = Math.floor(i / 4);
+                label607(f.icon + ' $' + f.price, doorX - 4.35 + col607 * 2.55, top607 + 0.66 + row607 * 0.4, `bold ${Math.max(8, T * 0.3)}px sans-serif`, '#ffffff');
+              });
             }
             // counter
             const cWid = (k === 'foodstore' || k === 'pharmacy') ? 9.6 : 6.4;
@@ -9255,8 +9493,15 @@ if (isWarehouse599) {
                 ctx.beginPath(); ctx.arc(X(tx2 + 0.95), Y(ty2 + 0.85), 0.82 * T, 0, Math.PI * 2); ctx.fill();
                 ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.ellipse(X(tx2 + 0.68), Y(ty2 + 0.58), 0.34 * T, 0.16 * T, -0.6, 0, Math.PI * 2); ctx.fill();
                 ctx.strokeStyle = ms.col; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(X(tx2 + 0.95), Y(ty2 + 0.85), 0.82 * T, 0, Math.PI * 2); ctx.stroke();
-                ctx.fillStyle = goods[0]; ctx.beginPath(); ctx.arc(X(tx2 + 0.7), Y(ty2 + 0.65), T * 0.16, 0, Math.PI * 2); ctx.fill();
-                ctx.fillStyle = goods[1]; ctx.beginPath(); ctx.arc(X(tx2 + 1.22), Y(ty2 + 1.05), T * 0.16, 0, Math.PI * 2); ctx.fill();
+                // v607 appropriate food ON the tables, on plates
+                const plate607 = (px: number, py: number, ic: string) => {
+                  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X(px), Y(py), T * 0.3, 0, Math.PI * 2); ctx.fill();
+                  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1.5; ctx.stroke();
+                  label607(ic, flip532 ? RW - px : px, flip532 ? RH - py : py, `${Math.max(12, T * 0.42)}px sans-serif`, '#fff');
+                };
+                if (k === 'burger') { plate607(tx2 + 0.68, ty2 + 0.62, '🍔'); plate607(tx2 + 1.24, ty2 + 1.08, '🍟'); label607('🥤', flip532 ? RW - (tx2 + 1.3) : tx2 + 1.3, flip532 ? RH - (ty2 + 0.5) : ty2 + 0.5, `${Math.max(11, T * 0.38)}px sans-serif`, '#fff'); }
+                else if (k === 'pizza') { plate607(tx2 + 0.95, ty2 + 0.85, '🍕'); label607('🥤', flip532 ? RW - (tx2 + 1.42) : tx2 + 1.42, flip532 ? RH - (ty2 + 0.48) : ty2 + 0.48, `${Math.max(11, T * 0.38)}px sans-serif`, '#fff'); }
+                else { plate607(tx2 + 0.68, ty2 + 0.62, '🍗'); plate607(tx2 + 1.24, ty2 + 1.08, '🥬'); label607('🧋', flip532 ? RW - (tx2 + 1.32) : tx2 + 1.32, flip532 ? RH - (ty2 + 0.5) : ty2 + 0.5, `${Math.max(11, T * 0.38)}px sans-serif`, '#fff'); }
                 for (const chx of [tx2 - 0.3, tx2 + 1.75]) { ctx.fillStyle = ms.col; ctx.beginPath(); ctx.roundRect(X(chx), Y(ty2 + 0.55), 0.5 * T, 0.5 * T, 0.1 * T); ctx.fill(); }
               }
               fixture529(0.95, 4.8, 0.85, 6.4, 83); fixture529(RW - 1.8, 4.8, 0.85, 6.4, 97);
@@ -9652,7 +9897,7 @@ if (isWarehouse599) {
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           if (isTrap556) { ctx.fillStyle = 'rgba(12,10,22,0.20)'; ctx.fillRect(0, 0, w, h); const lamp556 = ctx.createRadialGradient(X(6), Y(10.5), T * 0.3, X(6), Y(10.5), T * 5.2); lamp556.addColorStop(0, 'rgba(255,190,90,0.20)'); lamp556.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = lamp556; ctx.fillRect(0, 0, w, h); } // v556 dim trap lighting, one warm lamp
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
@@ -9712,8 +9957,10 @@ if (isWarehouse599) {
           if (ind.shopOpen) {
             ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.fillRect(0, 0, w, h);
             const pw = Math.min(w - 20, 396);
-            const visRows527 = Math.min(shopItems.length, 12); // v527 mall list scrolls
-            const rowH = Math.max(38, Math.min(46, (h - 300) / visRows527));
+            const clothSel606 = !!shopItems[ind.shopSel]?.cloth524; // v606 modular panel needs room on phone
+            const narrow606 = w < 760;
+            const visRows527 = Math.min(shopItems.length, clothSel606 && narrow606 ? 6 : 12); // v527 mall list scrolls
+            const rowH = clothSel606 && narrow606 ? 38 : Math.max(38, Math.min(46, (h - 300) / visRows527));
             const ph = 104 + visRows527 * rowH + 54;
             const scroll527 = Math.max(0, Math.min(shopItems.length - visRows527, ind.shopSel - Math.floor(visRows527 / 2)));
             const px = (w - pw) / 2, py = Math.max(14, Math.min(30, (h - ph) / 2 - 90)); // high, clear of the touch diamond
@@ -9748,7 +9995,7 @@ if (isWarehouse599) {
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
             ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/' + maxHp519(plS) + '   ARMOR ' + Math.round(plS.armor) + '/100', w / 2 + ((isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') && ind.shopTab === 0 ? 62 : 0), py + 68);
             ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillText(isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'cheap snacks · bandages · clothes · gang wear — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : ' — □ eat picked') : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
+            ctx.fillText(isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'snacks · clothes · gang wear — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : ' — □ eat picked') : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
             // item rows with a picture of the item
             const drawShopIcon = (slotI: number, cxI: number, cyI: number, u: number) => {
               ctx.save(); ctx.translate(cxI, cyI); ctx.lineJoin = 'round';
@@ -9842,15 +10089,15 @@ if (isWarehouse599) {
             ctx.fillText(now < ind.shopMsgUntil ? ind.shopMsg : '', w / 2, fy);
             ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 12.5px sans-serif';
             const selIt524 = shopItems[ind.shopSel];
-            if (selIt524?.cloth524) { const previewOutfit524 = { ...((plS as any).outfit || {}), [selIt524.cloth524.slot524]: selIt524.cloth524.key }; const tw524 = Math.min(330, Math.max(240, w - pw - 60)); const tx524 = px + pw + 18 + tw524 <= w - 8 ? px + pw + 18 : Math.max(8, px - tw524 - 18); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, tx524, py, tw524, ph, now, plS.money); }
-            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + (ind.type === 'grocery' ? ' · □ eat picked · ○ close' : (isTrap556 || ind.type === 'pharmacy') ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'dollar' ? ' · □ eat/use picked · ○ close' : ind.type === 'mall' ? ' · □ eat/wear picked · ○ close' : ind.type === 'gas' ? ' · □ use health · ○ close' : ' · □ use health/food · ○ close'), w / 2, fy + 24);
+            if (selIt524?.cloth524) { const previewOutfit524 = { ...((plS as any).outfit || {}), [selIt524.cloth524.slot524]: selIt524.cloth524.key }; if (narrow606) { const mh606 = Math.min(252, h - (py + ph) - 96); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, px, py + ph + 8, pw, mh606, now, plS.money); } else { const tw524 = Math.min(330, Math.max(240, w - pw - 60)); const tx524 = px + pw + 18 + tw524 <= w - 8 ? px + pw + 18 : Math.max(8, px - tw524 - 18); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, tx524, py, tw524, ph, now, plS.money); } }
+            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + ((ind.type === 'grocery' || isRestaurant593) ? ' · □ eat picked · ○ close' : (isTrap556 || ind.type === 'pharmacy') ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'dollar' ? ' · □ eat/use picked · ○ close' : ind.type === 'mall' ? ' · □ eat/wear picked · ○ close' : ind.type === 'gas' ? (isGasEat608 ? ' · □ eat/use picked · ○ close' : ' · □ use health · ○ close') : ' · □ use health/food · ○ close'), w / 2, fy + 24);
           }
           // fade in from black on entry (FF room change)
           const fadeAge = now - ind.fadeAt;
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.605', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.609', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -9866,7 +10113,7 @@ if (isWarehouse599) {
             const ind = indoorRef.current;
             ind.active = true; ind.type = storeHit.type; ind.label = storeHit.label; bumpStat('storesVisited', 1);
             ind.name = ''; // v273: store has no name
-            (ind as any).mallRoom529 = null; (ind as any).garage535 = false; (ind as any).balcony548 = false; (ind as any).upstairs549 = false; (ind as any).helipad549 = false; (ind as any).mansionRoom551 = 'entrance'; (ind as any).houseKind533 = storeHit.type === 'house' ? (storeHit.g.kind533 || '1level') : null;
+            (ind as any).rest608 = storeHit.rest608 || null; (ind as any).mallRoom529 = null; (ind as any).garage535 = false; (ind as any).balcony548 = false; (ind as any).upstairs549 = false; (ind as any).helipad549 = false; (ind as any).mansionRoom551 = 'entrance'; (ind as any).houseKind533 = storeHit.type === 'house' ? (storeHit.g.kind533 || '1level') : null;
             if ((ind as any).houseKind533 === 'warehouse') { const prev604 = typeof (ind as any).wareVar603 === 'number' ? (ind as any).wareVar603 : -1; const opts604 = [0, 1, 2].filter((v604) => v604 !== prev604); (ind as any).wareVar603 = opts604[Math.floor(Math.random() * opts604.length)]; } // v604 warehouse maze random every time player goes in (never same as last visit); office return does not reroll
             const hd533: Record<string, [number, number]> = { '1level': [23, 12], square: [16, 16], triplex: [15, 15], tall: [27, 14], apartment: [32, 18], mansion: [16, 13], mobile: [22, 10], trap: [24, 14], police: [30, 17], hospital: [28, 16], bank: [30, 17], casino: [72, 46], barclub: [34, 20], hotel: [36, 20], school: [64, 8], college: [36, 21], library: [34, 20], church: [30, 22], prison: [30, 18], airport: [64, 38], restaurant: [32, 20], autoshop: [24, 16], theater: [32, 18], zoo: [72, 48], warehouse: [80, 52] }; // v587 prison entrance entry dims // v569 casino entrance entry dims // v565 hospital ER entry dims // v558 police entry dims // v556 trap entry dims
             const [hw533, hh533] = hd533[(ind as any).houseKind533] || [16, 12];
@@ -16121,7 +16368,7 @@ if (isWarehouse599) {
             const pl517 = playerRef.current;
             const cheapestFood517 = () => {
               let best: any = pl517.food > 0 ? { key: '', name: 'FOOD', price: 10, generic: true } : null;
-              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528]) if ((pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
+              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608]) if ((pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
               return best;
             };
             const bumWalkOff517 = (q: any, coolMs: number) => {
@@ -17220,7 +17467,7 @@ if (isWarehouse599) {
             if (bt.open && bt.bum && !bt.bum.dead) {
               const pl517 = playerRef.current;
               let cheap: any = pl517.food > 0 ? { name: 'FOOD', price: 10 } : null;
-              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528]) if ((pl517.foods[f.key] || 0) > 0 && (!cheap || f.price < cheap.price)) cheap = f;
+              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608]) if ((pl517.foods[f.key] || 0) > 0 && (!cheap || f.price < cheap.price)) cheap = f;
               const bw = Math.min(340, w - 24), bh = 132, bx = (w - bw) / 2, by = h - bh - 150;
               ctx.fillStyle = 'rgba(8,10,18,0.92)'; ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 14); ctx.fill();
               ctx.strokeStyle = '#ffd23c'; ctx.lineWidth = 2; ctx.stroke();
@@ -19976,7 +20223,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.605
+        OpenStreetMap · BUILD v2026.12.26.609
       </div>
     </div>
   );
