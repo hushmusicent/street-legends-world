@@ -281,7 +281,7 @@ export const StreetBoard: React.FC = () => {
     { key: 'noodles', name: 'INSTANT NOODLES', cat: 'FOOD', price: 10, heal: 14, icon: '🍜' },
     { key: 'soup', name: 'CANNED SOUP', cat: 'FOOD', price: 12, heal: 16, icon: '🥫', armor: 3 },
     { key: 'energydrink', name: 'ENERGY DRINK', cat: 'DRINKS', price: 15, heal: 8, icon: '⚡', speedSec: 6, speedMul: 1.4 },
-    { key: 'bandages', name: 'BANDAGES', cat: 'HEALTH', price: 15, heal: 25, icon: '🩹' },
+    { key: 'bandages', name: 'BANDAGES', cat: 'HEALTH', price: 15, heal: 0, icon: '🩹' } // v616 bandages stop bleeding, don't heal,
   ] as Array<{ key: string; name: string; cat: string; price: number; heal: number; icon: string; armor?: number; speedSec?: number; speedMul?: number }>;
   // v524 DOLLAR CLOTHES: buy at dollar store, auto-equip on buy,
   // re-equip in pause inventory CLOTHES / shop □. Outfit recolors
@@ -661,6 +661,12 @@ export const StreetBoard: React.FC = () => {
     else if (f.speedSec) { pl.speedUntil = Math.max(pl.speedUntil, nowE + f.speedSec * 1000); pl.speedMul = Math.max(nowE < pl.speedUntil - f.speedSec * 1000 ? pl.speedMul : 1, f.speedMul ?? 1.3); fx = '⚡ RUN +' + Math.round(((f.speedMul ?? 1) - 1) * 100) + '% ' + f.speedSec + 's'; }
     return fx;
   }; // v487 bleedShotAt: shot wound drips till healed full or dead
+  // v616 BANDAGES (his order): gas station + hospital sell
+  // them ($15, same as dollar). Use = stops bleeding, heals
+  // NOTHING. Stored in foods.bandages (dollar already did).
+  // v617: bleeding drains 5% of max health per MINUTE
+  // (was per second in v616) until health/bandages stop it.
+  const useBandage616 = () => { const pl = playerRef.current; if ((pl.foods.bandages || 0) <= 0) return false; pl.foods.bandages--; pl.bleedShotAt = 0; return true; };
   // v517 BUM TALK: give-food yes/no window state (bum = the Person)
   const bumTalkRef = useRef<any>({ open: false, bum: null, sel: 0, rects: [] as any[], tapChoice: -1, triWas: false, xWas: false, circWas: false, dirWas: false });
   const dealerTradeRef = useRef<any>({ open: false, dealer: null, sel: 0, tab: 0, rects: [] as any[], tap: null, msg: '', msgUntil: 0, triWas: false, xWas: false, circWas: false, upWas: false, downWas: false, leftWas: false, rightWas: false }); // v520 dealer drug trade
@@ -2133,7 +2139,7 @@ export const StreetBoard: React.FC = () => {
         if (k === 'enter') inputRef.current.triangle = true; // Enter = Triangle (enter store / talk to clerk)
         if (k === 'escape' || k === 'p') inputRef.current.pauseKey = true; // Esc/P = pause menu (v277)
         
-        if (k === 'h') { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } } // H = use health pack / food
+        if (k === 'h') { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); pl.bleedShotAt = 0; weaponRef.current.msg = 'HEALTH +50 · BLEEDING STOPPED'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.bleedShotAt && useBandage616()) { weaponRef.current.msg = '🩹 BANDAGE · BLEEDING STOPPED · LIFE ' + Math.round(pl.hp); weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } } // H = health pack (stops bleeding) / bandage if bleeding / food
       };
       const keyUp = (e: KeyboardEvent) => { const k = e.key.toLowerCase(); keys.delete(k); syncKeys(); if (k === ' ') inputRef.current.xTouch = false;
         if (k === 'control' || k === 'j') inputRef.current.fireKey = false;
@@ -2531,7 +2537,7 @@ export const StreetBoard: React.FC = () => {
               ...weaponRows.map((r) => ({ sec: 'GUNS', icon: '', slot: r.slot, name: r.name, right: (r.ammo ? r.ammo + '   ' : '') + (wp.slot === r.slot ? '● EQUIPPED' : '△ equip'), act: 'equip' })),
               { sec: 'FOOD', icon: '✚', slot: -1, name: 'HEALTH PACK', right: 'x' + fmtN(pl.healthPacks) + '  ·  △ use +50', act: 'health' },
               { sec: 'FOOD', icon: '🍔', slot: -1, name: 'FOOD', right: 'x' + fmtN(pl.food) + '  ·  △ eat +25', act: 'food' },
-              ...[...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608].filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f), act: 'gfood:' + f.key })),
+              ...[...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608].filter((f) => (pl.foods[f.key] || 0) > 0).map((f) => ({ sec: 'FOOD', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN(pl.foods[f.key]) + (f.key === 'bandages' ? '  ·  □ use · stops bleeding, no heal' : '  ·  △ eat +' + f.heal + ' ' + foodFxText515(f)), act: 'gfood:' + f.key })),
               ...ALL_CLOTHES527.filter((f) => ((pl as any).clothes?.[f.key] || 0) > 0).map((f) => ({ sec: 'CLOTHES', icon: f.icon, slot: -1, name: f.name, right: ((pl as any).outfit?.[f.slot524] === f.key ? 'WORN · ' : '') + '△ wear', act: 'cloth:' + f.key })),
               ...PHARMACY_ITEMS.filter((f) => ((pl as any).meds?.[f.key] || 0) > 0).map((f) => ({ sec: 'DRUGS', icon: f.icon, slot: -1, name: f.name, right: 'x' + fmtN((pl as any).meds[f.key]) + '  ·  △ use · ' + foodFxText515(f), act: 'med:' + f.key })),
               { sec: 'MISC', icon: '💵', slot: -1, name: 'CASH', right: '$' + fmtN(pl.money), act: 'misc' },
@@ -2602,7 +2608,7 @@ export const StreetBoard: React.FC = () => {
             }
             const useHealth = () => {
               if (pl.hp >= maxHp519(pl)) pz.msg = 'LIFE FULL';
-              else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); pz.msg = 'HEALTH +50 · LIFE ' + Math.round(pl.hp); }
+              else if (pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); pl.bleedShotAt = 0; pz.msg = 'HEALTH +50 · BLEEDING STOPPED · LIFE ' + Math.round(pl.hp); }
               else pz.msg = 'NO HEALTH PACKS';
             };
             const useFood = (act?: string) => {
@@ -2615,7 +2621,8 @@ export const StreetBoard: React.FC = () => {
               }
               if (act && act.startsWith('gfood:')) { // v515 grocery food eats even at full life -- the effect is the point
                 const f = [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608].find((x) => x.key === act.slice(6));
-                if (f && (pl.foods[f.key] || 0) > 0) { pl.foods[f.key]--; const fx = eatGroceryFood515(f); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
+                if (f && f.key === 'bandages' && (pl.foods[f.key] || 0) > 0) { useBandage616(); pz.msg = '🩹 BANDAGE · BLEEDING STOPPED · LIFE ' + Math.round(pl.hp) + ' (no heal)'; }
+                else if (f && (pl.foods[f.key] || 0) > 0) { pl.foods[f.key]--; const fx = eatGroceryFood515(f); pz.msg = f.name + ' +' + f.heal + ' · ' + fx + ' · LIFE ' + Math.round(pl.hp); }
                 else pz.msg = 'NO ' + (f ? f.name : 'FOOD');
                 return;
               }
@@ -3358,7 +3365,8 @@ export const StreetBoard: React.FC = () => {
         };
         if (indoorRef.current.active) {
           const ind = indoorRef.current;
-          updateJail613(); if (jailRef613.current.until > Date.now()) ind.shopOpen = false; if (sirenRef.current && wantedRef.current.level === 0) sirenRef.current.style.display = 'none'; // v613 icons off in jail (wanted cleared) // v613 no shop window in jail
+          updateJail613(); if (jailRef613.current.until > Date.now()) ind.shopOpen = false;
+          { const plB616 = playerRef.current; if (plB616.bleedShotAt && plB616.hp > 0 && !plB616.deadUntil) { plB616.hp -= maxHp519(plB616, now) * 0.05 * dt / 60; plB616.hitAt = now; if (plB616.hp <= 0) { plB616.hp = 0; plB616.bleedShotAt = 0; plB616.deadUntil = now + 2600; ind.active = false; ind.shopOpen = false; weaponRef.current.msg = 'WASTED'; weaponRef.current.msgUntil = now + 2600; } } } // v617 bleeding drains indoors too, 5%/min if (sirenRef.current && wantedRef.current.level === 0) sirenRef.current.style.display = 'none'; // v613 icons off in jail (wanted cleared) // v613 no shop window in jail
           weaponRef.current.wheelOpen = false; // no weapon wheel indoors
           inputRef.current.r2 = false; // no shooting indoors
           if (hubRef.current) hubRef.current.style.display = 'none';
@@ -4424,10 +4432,11 @@ export const StreetBoard: React.FC = () => {
           const plS = playerRef.current;
           const shopSay = (m: string) => { ind.shopMsg = m; ind.shopMsgUntil = now + 2600; };
           const useHealthFood = () => {
-            if (plS.hp >= maxHp519(plS)) { shopSay('LIFE FULL'); return; }
-            if (plS.healthPacks > 0) { plS.healthPacks--; plS.hp = Math.min(maxHp519(plS), plS.hp + 50); shopSay('HEALTH +50 · LIFE ' + Math.round(plS.hp)); }
+            if (plS.hp >= maxHp519(plS) && !plS.bleedShotAt) { shopSay('LIFE FULL'); return; }
+            if (plS.healthPacks > 0) { plS.healthPacks--; plS.hp = Math.min(maxHp519(plS), plS.hp + 50); plS.bleedShotAt = 0; shopSay('HEALTH +50 · BLEEDING STOPPED · LIFE ' + Math.round(plS.hp)); }
+            else if (plS.bleedShotAt && useBandage616()) shopSay('🩹 BANDAGE · BLEEDING STOPPED · LIFE ' + Math.round(plS.hp) + ' (no heal)');
             else if (plS.food > 0) { plS.food--; plS.hp = Math.min(maxHp519(plS), plS.hp + 25); shopSay('FOOD +25 · LIFE ' + Math.round(plS.hp)); }
-            else shopSay('NO HEALTH OR FOOD');
+            else shopSay('NO HEALTH, BANDAGES OR FOOD');
           };
           const gunItem = (slot: number, name: string, desc: string, buy: number, refill: number, sell: number, has: () => boolean, ammo: () => string, grant: () => void, take: () => void, canBuyFn?: () => boolean) => ({
             slot, name, cat: slot === 0 ? 'MELEE' : 'GUN', desc, buy: () => has() ? refill : buy, sell: () => sell,
@@ -4487,7 +4496,7 @@ export const StreetBoard: React.FC = () => {
               () => { equipMelee(wpS, 'chainsaw'); },
               () => { clearMelee(wpS); },
               () => (MELEE_POWER.chainsaw ?? 0) > (wpS.meleePower || 0)), // strongest melee, one melee only
-            { slot: -1, name: 'HEALTH PACK', cat: 'HEALTH', desc: 'use: +50 life (□ / H)', buy: () => 25, sell: () => 12,
+            { slot: -1, name: 'HEALTH PACK', cat: 'HEALTH', desc: '+50 life · stops bleeding (□ / H)', buy: () => 25, sell: () => 12,
               owned: () => 'x' + fmtN(plS.healthPacks), canBuy: () => true, canSell: () => plS.healthPacks > 0,
               doBuy: () => { plS.healthPacks++; }, doSell: () => { plS.healthPacks--; } },
             { slot: -2, name: 'FOOD', cat: 'FOOD', desc: 'eat: +25 life (□ / H)', buy: () => 10, sell: () => 5,
@@ -4497,6 +4506,14 @@ export const StreetBoard: React.FC = () => {
               owned: () => Math.round(plS.armor) + '/100', canBuy: () => plS.armor < 100, canSell: () => plS.armor > 0,
               doBuy: () => { plS.armor = 100; }, doSell: () => { plS.armor = 0; } },
           ];
+          // v616 BANDAGES item (gas + hospital, his order):
+          // $15 like dollar, sell half, □ use stops bleeding.
+          const bandageItem616 = { slot: -4, name: 'BANDAGES', icon: '🩹', cat: 'HEALTH', desc: 'stops bleeding · no heal (□)', buy: () => 15, sell: () => 7,
+            owned: () => 'x' + fmtN(plS.foods.bandages || 0), canBuy: () => true, canSell: () => (plS.foods.bandages || 0) > 0,
+            doBuy: () => { plS.foods.bandages = (plS.foods.bandages || 0) + 1; }, doSell: () => { plS.foods.bandages--; } };
+          // v615 HOSPITAL sells health + bandages + armor,
+          // same prices as everywhere: health pack $25, armor $200.
+          const hospitalItems615: any[] = [...shopItemsAll.filter((it: any) => it.name === 'HEALTH PACK').map((it: any) => ({ ...it, desc: '+50 · stops bleeding · □' })), bandageItem616, ...shopItemsAll.filter((it: any) => it.name === 'BODY ARMOR').map((it: any) => ({ ...it, desc: 'armor to 100' }))]; // v616 bandages between health and armor; short desc: price must not cover have-count
           // v286: gas station shop does NOT sell FOOD (no buy, no sell);
           // grocery/pharmacy/dollar/mall keep food as before
           const groceryItems: any[] = GROCERY_FOODS.map((f, i) => ({
@@ -4513,7 +4530,7 @@ export const StreetBoard: React.FC = () => {
           }));
           // v557 trap dealer REMOVED -- no people, dealer table empty, no shop
           const dollarItems: any[] = DOLLAR_ITEMS.map((f, i) => ({
-            slot: -50 - i, name: f.name, cat: f.cat, desc: 'eat/use: +' + f.heal + ' life' + (foodFxText515(f) ? ' · ' + foodFxText515(f) : '') + ' (□)', icon: f.icon, heal: f.heal, key: f.key, food515: f,
+            slot: -50 - i, name: f.name, cat: f.cat, desc: f.key === 'bandages' ? 'stops bleeding · no heal (□)' : 'eat/use: +' + f.heal + ' life' + (foodFxText515(f) ? ' · ' + foodFxText515(f) : '') + ' (□)', icon: f.icon, heal: f.heal, key: f.key, food515: f,
             buy: () => f.price, sell: () => Math.max(1, Math.floor(f.price / 2)),
             owned: () => 'x' + fmtN(plS.foods[f.key] || 0), canBuy: () => true, canSell: () => (plS.foods[f.key] || 0) > 0,
             doBuy: () => { plS.foods[f.key] = (plS.foods[f.key] || 0) + 1; }, doSell: () => { plS.foods[f.key]--; },
@@ -4598,7 +4615,7 @@ export const StreetBoard: React.FC = () => {
             : mallStore528.key === 'gunshop' ? shopItemsAll.filter((it: any) => it.name !== 'FOOD')
             : mallStore528.key === 'home' ? furnitureItems610
             : mallStore528.key === 'pharmacy' ? pharmacyItems : [];
-          const shopItems: any[] = isRestaurant593 ? restItems528(restMenu608, -170) : ind.type === 'house' ? houseItems610 : ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'mall' ? mallShop528 : ind.type === 'gas' ? [...shopItemsAll.filter((it: any) => it.name !== 'FOOD'), ...(isGasEat608 ? restItems528(WORLD_MENUS608.gaseat, -230) : [])] : shopItemsAll; // v608 world restaurant sells its own food; plain gas still no food // v528 mall: each store its own buy/sell list
+          const shopItems: any[] = isHospital564 ? hospitalItems615 : isRestaurant593 ? restItems528(restMenu608, -170) : ind.type === 'house' ? houseItems610 : ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'mall' ? mallShop528 : ind.type === 'gas' ? [...shopItemsAll.filter((it: any) => it.name !== 'FOOD'), bandageItem616, ...(isGasEat608 ? restItems528(WORLD_MENUS608.gaseat, -230) : [])] : shopItemsAll; // v616 gas sells bandages // v608 world restaurant sells its own food; plain gas still no food // v528 mall: each store its own buy/sell list
           // hide the DOM pills that would cover the window (stats
           // are in the window); joystick + PS diamond stay for touch
           if (ind.shopHudHidden !== ind.shopOpen) {
@@ -4615,10 +4632,10 @@ export const StreetBoard: React.FC = () => {
             if (stamBarRef.current) stamBarRef.current.style.width = Math.round((plS.stamina ?? 100) / maxStam519(plS) * 100) + '%';
             if (stamTextRef.current) stamTextRef.current.textContent = 'ENERGY ' + Math.round(plS.stamina ?? 100) + '/' + maxStam519(plS) + (plS.exhausted ? ' · EXHAUSTED' : '');
             if (armorBarRef.current) armorBarRef.current.style.width = Math.max(0, Math.round(plS.armor)) + '%';
-            if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(plS.armor) + '/100' + (plS.healthPacks || plS.food ? ' · ✚x' + fmtN(plS.healthPacks) + ' 🍔x' + fmtN(plS.food) : '');
+            if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(plS.armor) + '/100' + (plS.healthPacks || plS.food || plS.foods.bandages ? ' · ✚x' + fmtN(plS.healthPacks) + ' 🍔x' + fmtN(plS.food) + ' 🩹x' + fmtN(plS.foods.bandages || 0) : '') + (plS.bleedShotAt ? ' · 🩸 BLEEDING -5%/min' : '');
           }
           if (fxHudRef.current) { const fxTxt = fxPills519(plS, performance.now()); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(plS, performance.now());
-          const nearCounter = /* v608 order at the restaurant counter */ isRestaurant593 ? (ind.y > 5.7 && ind.y < 8.3 && Math.abs(ind.x - 16) < 8.5) : isHouse ? false : isMall ? (!!mallRoom529 && Math.abs(ind.x - doorX) < 4.6 && ind.y < 5.0 && ind.y > 3.6) : isDollar ? (ind.y > 6.4 && ind.y < 9.05 && Math.abs(ind.x - doorX) > 1.8) : isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
+          const nearCounter = /* v615 hospital triage desk sells health/armor */ isHospital564 ? (Math.abs(ind.x - 14) < 4.6 && ((ind.y > 11.25 && ind.y < 13.1) || (ind.y > 8.6 && ind.y < 10.05))) : /* v608 order at the restaurant counter */ isRestaurant593 ? (ind.y > 5.7 && ind.y < 8.3 && Math.abs(ind.x - 16) < 8.5) : isHouse ? false : isMall ? (!!mallRoom529 && Math.abs(ind.x - doorX) < 4.6 && ind.y < 5.0 && ind.y > 3.6) : isDollar ? (ind.y > 6.4 && ind.y < 9.05 && Math.abs(ind.x - doorX) > 1.8) : isGrocery ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 9.8 && ind.x < 20.2) || (ind.y > 11.85 && ind.y < 13.05 && Math.abs(ind.x - doorX) > 1.8)) : isPharmacy ? ((ind.y < 5.45 && ind.y > 3.9 && ind.x > 6.8 && ind.x < 17.2) || (ind.y > 10.35 && ind.y < 11.55 && Math.abs(ind.x - doorX) > 1.8)) : (ind.y < 5.45 && ind.y > 3.9 && ind.x > 4.2 && ind.x < 11.8); // grocery deli/checkout, pharmacy prescription/checkout
           const triEdge = crossNow && !ind.crossWas;
           // v529 DOORS: stand at a store door in the hall, Triangle enters that separate store
           const nearDoor529: any = isMall && !mallRoom529 ? mallStores528.find((ms: any) => Math.abs(ind.x - ms.cx) < 2.0 && (ms.side < 0 ? ind.y < 7.9 : ind.y > 10.1)) : null;
@@ -4696,7 +4713,7 @@ export const StreetBoard: React.FC = () => {
             }
           } else if (!ind.shopOpen && nearCounter && triEdge) {
             ind.shopOpen = true; ind.shopTab = 0; ind.shopSel = 0;
-            shopSay(isRestaurant593 ? 'BUY / SELL — ' + ind.label + ' menu' : isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes · gang wear' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : mallStore528?.key === 'home' ? ' · furniture · appliances · games' : '') : ind.type === 'gas' ? (isGasEat608 ? 'BUY / SELL — guns · health · armor · GAS & EAT food' : 'BUY / SELL — guns · health · armor') : 'BUY / SELL — guns · health · food · armor');
+            shopSay(isHospital564 ? 'HOSPITAL — health pack $25 · bandages $15 · body armor $200' : isRestaurant593 ? 'BUY / SELL — ' + ind.label + ' menu' : isTrap556 ? 'DEALER · 10% OFF — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'grocery' ? 'BUY / SELL FOOD — meats · produce · sweets' : ind.type === 'pharmacy' ? 'BUY / SELL — Grass · Pills · Rock Candy · Flake · Brown Sugar' : ind.type === 'dollar' ? 'BUY / SELL — cheap snacks · bandages · clothes · gang wear' : ind.type === 'mall' ? 'BUY / SELL — ' + (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' · try-on first' : mallStore528?.key === 'pharmacy' ? ' · regular price, buys 15% less' : mallStore528?.key === 'home' ? ' · furniture · appliances · games' : '') : ind.type === 'gas' ? (isGasEat608 ? 'BUY / SELL — guns · health · bandages · armor · GAS & EAT food' : 'BUY / SELL — guns · health · bandages · armor') : 'BUY / SELL — guns · health · food · armor');
           } else if (ind.shopOpen) {
             const up = iy < -0.5, down = iy > 0.5, left = ix < -0.5, right = ix > 0.5;
             if (up && !ind.shopUpWas) ind.shopSel = (ind.shopSel + shopItems.length - 1) % shopItems.length;
@@ -4705,7 +4722,8 @@ export const StreetBoard: React.FC = () => {
             if (right && !ind.shopRightWas) ind.shopTab = 1;
             ind.shopUpWas = up; ind.shopDownWas = down; ind.shopLeftWas = left; ind.shopRightWas = right;
             const it = shopItems[ind.shopSel];
-            if (sqEdge && it.place610) shopSay('△ PLACE ' + it.name + ' · ' + placedAll610.length + '/' + homeLimit610 + ' things');
+            if (sqEdge && it.name === 'BANDAGES') { if ((plS.foods.bandages || 0) <= 0) shopSay('NO BANDAGES — BUY FIRST'); else if (!plS.bleedShotAt) shopSay('NOT BLEEDING — BANDAGES KEPT'); else { useBandage616(); shopSay('🩹 BANDAGE · BLEEDING STOPPED · LIFE ' + Math.round(plS.hp) + ' (no heal)'); } }
+            else if (sqEdge && it.place610) shopSay('△ PLACE ' + it.name + ' · ' + placedAll610.length + '/' + homeLimit610 + ' things');
             else if (sqEdge && it.cloth524) { const f = it.cloth524; if (((plS as any).clothes?.[f.key] || 0) > 0) { (plS as any).outfit = (plS as any).outfit || {}; (plS as any).outfit[f.slot524] = (plS as any).outfit[f.slot524] === f.key ? '' : f.key; shopSay(((plS as any).outfit[f.slot524] ? 'WEARING ' : 'TOOK OFF ') + f.name); } else shopSay('NO ' + f.name + ' — BUY IT FIRST'); }
             else if (sqEdge && it.food515 && (isTrap556 || isRestaurant593 || isGasEat608 || ind.type === 'grocery' || ind.type === 'pharmacy' || ind.type === 'dollar' || ind.type === 'mall')) { // v608 square eats picked restaurant food // v515/v518 eats/uses at full life too, effect applies
               const bag518 = (isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') ? ((plS as any).meds = (plS as any).meds || {}) : plS.foods;
@@ -4795,7 +4813,7 @@ export const StreetBoard: React.FC = () => {
           // (same as a health item), respawns after 60 seconds.
           // Full life = it stays there, not wasted.
           if (isGrocery && ind.cornerHealth && now >= ind.healthRespawnAt && Math.hypot(ind.x - 2.1, ind.y - 3.7) < 0.95 && plS.hp < maxHp519(plS)) {
-            plS.hp = Math.min(maxHp519(plS), plS.hp + 50);
+            plS.hp = Math.min(maxHp519(plS), plS.hp + 50); plS.bleedShotAt = 0;
             ind.healthRespawnAt = now + 60000;
             shopSay('✚ HEALTH +50 · LIFE ' + Math.round(plS.hp));
           }
@@ -6510,7 +6528,7 @@ export const StreetBoard: React.FC = () => {
               else { ctx.fillText('TELLERS', X(5), Y(7.6)); ctx.fillText('LOBBY', X(15), Y(13.4)); ctx.fillText('MANAGER', X(25.5), Y(6.35)); }
             }
             else if (houseKind533 === 'hospital') { // v565 ER only labels
-              ctx.fillText('EMERGENCY ROOM', X(14), Y(8.6)); ctx.fillText('TRIAGE', X(14), Y(12.3));
+              ctx.fillText('EMERGENCY ROOM', X(14), Y(8.6)); ctx.fillText('TRIAGE · HEALTH · BANDAGES · ARMOR', X(14), Y(12.3));
             }
             else if (houseKind533 === 'police') { // v558 per-screen labels
               if (room551 === 'entrance') { ctx.fillText('CAPTAIN', X(2.7), Y(5.6)); ctx.fillText('DETECTIVES', X(7.7), Y(5.6)); ctx.fillText('HALLWAY', X(20), Y(6.4)); ctx.fillText('SQUAD ROOM', X(5), Y(12.35)); ctx.fillText('LOBBY', X(15), Y(13.9)); ctx.fillText('INTERROGATION', X(25), Y(12.15)); ctx.fillText('EVIDENCE', X(25), Y(14.75)); }
@@ -10374,7 +10392,7 @@ if (isWarehouse599) {
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           if (isTrap556) { ctx.fillStyle = 'rgba(12,10,22,0.20)'; ctx.fillRect(0, 0, w, h); const lamp556 = ctx.createRadialGradient(X(6), Y(10.5), T * 0.3, X(6), Y(10.5), T * 5.2); lamp556.addColorStop(0, 'rgba(255,190,90,0.20)'); lamp556.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = lamp556; ctx.fillRect(0, 0, w, h); } // v556 dim trap lighting, one warm lamp
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen || (ind as any).elevOpen576 ? '' : isHospital564 && nearCounter ? '△ HEALTH · BANDAGES · ARMOR' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
@@ -10479,7 +10497,7 @@ if (isWarehouse599) {
             ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px sans-serif';
             ctx.fillText('$' + fmtN(plS.money) + '   LIFE ' + Math.round(plS.hp) + '/' + maxHp519(plS) + '   ARMOR ' + Math.round(plS.armor) + '/100', w / 2 + ((isTrap556 || ind.type === 'pharmacy' || mallStore528?.key === 'pharmacy') && ind.shopTab === 0 ? 62 : 0), py + 68);
             ctx.font = 'bold 13px sans-serif'; ctx.fillStyle = 'rgba(255,255,255,0.85)';
-            ctx.fillText(isOwnable610 ? (owned610 ? 'YOUR ' + ind.label + ' · ' + placedAll610.length + '/' + homeLimit610 + ' things · ' + ((homesRef610.current.rentDue610 || 0) > 0 ? 'RENT DUE $' + fmtN(homesRef610.current.rentDue610) : 'rent $' + fmtN(rent610(houseKind533)) + ' every Monday') : 'FOR SALE · limit ' + homeLimit610 + ' things · rent $' + fmtN(rent610(houseKind533)) + ' every Monday') : isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'snacks · clothes · gang wear — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : mallStore528?.key === 'home' ? ' — furniture · appliances · games → bag' : ' — □ eat picked') : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
+            ctx.fillText(isOwnable610 ? (owned610 ? 'YOUR ' + ind.label + ' · ' + placedAll610.length + '/' + homeLimit610 + ' things · ' + ((homesRef610.current.rentDue610 || 0) > 0 ? 'RENT DUE $' + fmtN(homesRef610.current.rentDue610) : 'rent $' + fmtN(rent610(houseKind533)) + ' every Monday') : 'FOR SALE · limit ' + homeLimit610 + ' things · rent $' + fmtN(rent610(houseKind533)) + ' every Monday') : isTrap556 ? 'dealer 10% off · buys at 90% · □ use · ✕ buy 10' : ind.type === 'grocery' ? 'meats · produce · sweets — □ eats the picked food' : ind.type === 'pharmacy' ? 'regular price · pharmacy buys 15% less · □ use · ✕ buy 10' : ind.type === 'dollar' ? 'snacks · clothes · gang wear — □ eat/use/wear' : ind.type === 'mall' ? (mallStore528?.label || 'MALL') + (['urban','rich','basic'].includes(mallStore528?.key) ? ' — try-on first · □ wear' : mallStore528?.key === 'pharmacy' ? ' — buys 15% less · □ use' : mallStore528?.key === 'gunshop' ? ' — guns · health · armor · □ use health' : mallStore528?.key === 'home' ? ' — furniture · appliances · games → bag' : ' — □ eat picked') : isHospital564 ? 'health · armor — □ use health' : ind.type === 'gas' ? 'health packs x' + fmtN(plS.healthPacks) : 'health packs x' + fmtN(plS.healthPacks) + '   food x' + fmtN(plS.food), w / 2, py + 88);
             // item rows with a picture of the item
             const drawShopIcon = (slotI: number, cxI: number, cyI: number, u: number) => {
               ctx.save(); ctx.translate(cxI, cyI); ctx.lineJoin = 'round';
@@ -10574,14 +10592,14 @@ if (isWarehouse599) {
             ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.font = 'bold 12.5px sans-serif';
             const selIt524 = shopItems[ind.shopSel];
             if (selIt524?.cloth524) { const previewOutfit524 = { ...((plS as any).outfit || {}), [selIt524.cloth524.slot524]: selIt524.cloth524.key }; if (narrow606) { const mh606 = Math.min(252, h - (py + ph) - 96); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, px, py + ph + 8, pw, mh606, now, plS.money); } else { const tw524 = Math.min(330, Math.max(240, w - pw - 60)); const tx524 = px + pw + 18 + tw524 <= w - 8 ? px + pw + 18 : Math.max(8, px - tw524 - 18); drawTryOn524(ctx, images, previewOutfit524, selIt524.cloth524, tx524, py, tw524, ph, now, plS.money); } }
-            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + ((ind.type === 'grocery' || isRestaurant593) ? ' · □ eat picked · ○ close' : (isTrap556 || ind.type === 'pharmacy') ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'dollar' ? ' · □ eat/use picked · ○ close' : ind.type === 'house' ? ' · ○ close' : ind.type === 'mall' ? (mallStore528?.key === 'home' ? ' · ○ close' : ' · □ eat/wear picked · ○ close') : ind.type === 'gas' ? (isGasEat608 ? ' · □ eat/use picked · ○ close' : ' · □ use health · ○ close') : ' · □ use health/food · ○ close'), w / 2, fy + 24);
+            ctx.fillText('↑↓ pick · ←→ BUY/SELL · △ ' + (ind.shopTab === 0 ? 'buy' : 'sell') + ((ind.type === 'grocery' || isRestaurant593) ? ' · □ eat picked · ○ close' : (isTrap556 || ind.type === 'pharmacy') ? ' · ✕ buy 10 oz · □ use · ○ close' : ind.type === 'dollar' ? ' · □ eat/use picked · ○ close' : isHospital564 ? ' · □ use health · ○ close' : ind.type === 'house' ? ' · ○ close' : ind.type === 'mall' ? (mallStore528?.key === 'home' ? ' · ○ close' : ' · □ eat/wear picked · ○ close') : ind.type === 'gas' ? (isGasEat608 ? ' · □ eat/use picked · ○ close' : ' · □ use health · ○ close') : ' · □ use health/food · ○ close'), w / 2, fy + 24);
           }
           // fade in from black on entry (FF room change)
           const fadeAge = now - ind.fadeAt;
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.614', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.617', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -16308,6 +16326,14 @@ if (isWarehouse599) {
             // health pack / food is the heal; full life or dead stops it
             {
               const pl3 = playerRef.current;
+              // v617 BLEEDING: lose 5% of max health per MINUTE
+              // until health pack or bandages stop it.
+              // Armor does not block it; it can kill (WASTED ->
+              // nearest hospital). Regen held off while bleeding.
+              if (pl3.bleedShotAt && pl3.hp > 0 && !pl3.deadUntil) {
+                pl3.hp -= maxHp519(pl3, nowMs) * 0.05 * dt / 60; pl3.hitAt = nowMs;
+                if (pl3.hp <= 0) { pl3.hp = 0; pl3.bleedShotAt = 0; pl3.deadUntil = nowMs + 2600; wp.msg = 'WASTED'; wp.msgUntil = nowMs + 2600; }
+              }
               if (pl3.bleedShotAt && (pl3.hp >= maxHp519(pl3) || pl3.hp <= 0 || pl3.deadUntil > nowMs)) pl3.bleedShotAt = 0;
               else if (pl3.bleedShotAt && nowMs >= (pl3.nextDripAt || 0) && !carRef.current.driving) {
                 pl3.nextDripAt = nowMs + 380 + Math.random() * 340; // v489 drip down, same as everybody
@@ -16698,13 +16724,17 @@ if (isWarehouse599) {
             {
               const pl = playerRef.current;
               if (pl.deadUntil && nowMs >= pl.deadUntil) {
-                pl.deadUntil = 0; pl.hp = baseHp519(pl); pl.armor = 0; pl.healthUntil = 0; pl.energyUntil = 0; pl.fogUntil = 0; pl.psychUntil = 0; pl.shakeUntil = 0; pl.blueUntil = 0; pl.bwUntil = 0; pl.stamina = baseHp519(pl); pl.exhausted = false; pl.hitAt = nowMs; pl.bleedShotAt = 0; // WASTED: armor gone pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero);
-                let hx = 0, hy = 30, bestD = Infinity;
-                for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the hospital
-                hero.x = hx; hero.y = hy; carRef.current.driving = false; carRef.current.alt = 0; carRef.current.vs = 0;
+                pl.deadUntil = 0; pl.hp = baseHp519(pl); pl.armor = 0; pl.healthUntil = 0; pl.energyUntil = 0; pl.fogUntil = 0; pl.psychUntil = 0; pl.shakeUntil = 0; pl.blueUntil = 0; pl.bwUntil = 0; pl.stamina = baseHp519(pl); pl.exhausted = false; pl.hitAt = nowMs; pl.bleedShotAt = 0; pl.protectUntil = nowMs + 3000; wp.bullets = wp.bullets.filter((b) => !b.hitHero); // v615 WASTED: armor gone, 3s protection (was commented out)
+                // v615 his order: dies -> spawn at the NEAREST
+                // hospital, out front (south). No hospital loaded
+                // in this area = stay where he died, never origin.
+                let hx = hero.x, hy = hero.y, bestD = Infinity;
+                for (const h of hospitalRef.current) { const d = Math.hypot(h.x - hero.x, h.y - hero.y); if (d < bestD) { bestD = d; hx = h.x; hy = h.y - 32; } } // front (south) of the nearest hospital
+                hero.x = hx; hero.y = hy; hero.alt = 0; hero.vs = 0; indoorRef.current.active = false; indoorRef.current.shopOpen = false;
+                carRef.current.driving = false; carRef.current.speed = 0; carRef.current.alt = 0; carRef.current.vs = 0;
                 for (const g of Object.keys(gangAggroRef.current)) delete gangAggroRef.current[g];
                 for (const q of people) if (q.gang && q.act === 'hostile') { q.act = 'walk'; q.gangAggroUntil = undefined; q.gangLastSeen = undefined; if (q.homeX !== undefined) { q.tx = q.homeX; q.ty = q.homeY ?? q.y; } }
-                wp.msg = 'HOSPITAL · LIFE ' + Math.round(pl.hp); wp.msgUntil = nowMs + 3000;
+                wp.msg = (bestD === Infinity ? 'LIFE ' : 'NEAREST HOSPITAL · LIFE ') + Math.round(pl.hp); wp.msgUntil = nowMs + 3000;
               } else if (!pl.deadUntil && pl.hp > 0 && pl.hp < maxHp519(pl) && nowMs - pl.hitAt > 8000) {
                 pl.hp = Math.min(maxHp519(pl), pl.hp + 1.5 * dt);
               }
@@ -16717,7 +16747,7 @@ if (isWarehouse599) {
                 if (stamBarRef.current) stamBarRef.current.style.width = Math.round((pl.stamina ?? 100) / maxStam519(pl, nowMs) * 100) + '%';
                 if (stamTextRef.current) stamTextRef.current.textContent = 'ENERGY ' + Math.round(pl.stamina ?? 100) + '/' + maxStam519(pl, nowMs) + (pl.exhausted ? ' · EXHAUSTED' : '');
                 if (armorBarRef.current) armorBarRef.current.style.width = Math.max(0, Math.round(pl.armor)) + '%';
-                if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(pl.armor) + '/100' + (pl.healthPacks || pl.food ? ' · ✚x' + fmtN(pl.healthPacks) + ' 🍔x' + fmtN(pl.food) : '');
+                if (armorTextRef.current) armorTextRef.current.textContent = 'ARMOR ' + Math.round(pl.armor) + '/100' + (pl.healthPacks || pl.food || pl.foods.bandages ? ' · ✚x' + fmtN(pl.healthPacks) + ' 🍔x' + fmtN(pl.food) + ' 🩹x' + fmtN(pl.foods.bandages || 0) : '') + (pl.bleedShotAt ? ' · 🩸 BLEEDING -5%/min' : '');
               }
               if (fxHudRef.current) { const fxTxt = fxPills519(pl, nowMs); fxHudRef.current.style.display = fxTxt ? 'block' : 'none'; if (fxTxt && fxHudRef.current.textContent !== fxTxt) fxHudRef.current.textContent = fxTxt; } applyDrugFx519(pl, nowMs);
 
@@ -16870,7 +16900,7 @@ if (isWarehouse599) {
             const pl517 = playerRef.current;
             const cheapestFood517 = () => {
               let best: any = pl517.food > 0 ? { key: '', name: 'FOOD', price: 10, generic: true } : null;
-              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608]) if ((pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
+              for (const f of [...GROCERY_FOODS, ...DOLLAR_ITEMS, ...BURGER_MENU528, ...PIZZA_MENU528, ...SOUL_MENU528, ...ALL_WORLD_FOODS608]) if (f.key !== 'bandages' && (pl517.foods[f.key] || 0) > 0 && (!best || f.price < best.price)) best = { key: f.key, name: f.name, price: f.price, generic: false };
               return best;
             };
             const bumWalkOff517 = (q: any, coolMs: number) => {
@@ -20701,7 +20731,7 @@ if (isWarehouse599) {
         aria-label="Weapon: tap to switch between fist or melee, pistol, machine gun, flamethrower, rocket launcher, shotgun, grenade and car bomb"
       >FIST</button>
       <button
-        onClick={() => { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); weaponRef.current.msg = 'HEALTH +50'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } }}
+        onClick={() => { const pl = playerRef.current; if (pl.hp < maxHp519(pl) && pl.healthPacks > 0) { pl.healthPacks--; pl.hp = Math.min(maxHp519(pl), pl.hp + 50); pl.bleedShotAt = 0; weaponRef.current.msg = 'HEALTH +50 · BLEEDING STOPPED'; weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.bleedShotAt && useBandage616()) { weaponRef.current.msg = '🩹 BANDAGE · BLEEDING STOPPED · LIFE ' + Math.round(pl.hp); weaponRef.current.msgUntil = performance.now() + 2000; } else if (pl.hp < maxHp519(pl) && pl.food > 0) { pl.food--; pl.hp = Math.min(maxHp519(pl), pl.hp + 25); weaponRef.current.msg = 'FOOD +25'; weaponRef.current.msgUntil = performance.now() + 2000; } }}
         className="shop-hide fixed left-3 top-[62px] w-[232px] bg-black/70 border-2 border-white/40 rounded-2xl px-2.5 py-1.5 text-left"
         aria-label="Life and armor bars, tap to use health pack or food"
       >
@@ -20742,7 +20772,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.614
+        OpenStreetMap · BUILD v2026.12.26.617
       </div>
     </div>
   );
