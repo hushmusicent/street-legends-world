@@ -4828,7 +4828,7 @@ export const StreetBoard: React.FC = () => {
           const shopItems: any[] = (isHotel575 && room551 === 'entrance') ? hotelItems646 : (isBarClub573 && room551 === 'entrance') ? restItems528(BAR_MENU644, -270) : (isCasino568 && room551 === 'buffet') ? restItems528(BUFFET_MENU637, -250) : isHospital564 ? hospitalItems615 : isRestaurant593 ? restItems528(restMenu608, -170) : ind.type === 'house' ? houseItems610 : ind.type === 'grocery' ? groceryItems : ind.type === 'pharmacy' ? pharmacyItems : ind.type === 'dollar' ? [...dollarItems, ...clothesItems] : ind.type === 'mall' ? mallShop528 : ind.type === 'gas' ? [...shopItemsAll.filter((it: any) => it.name !== 'FOOD'), bandageItem616, ...(isGasEat608 ? restItems528(WORLD_MENUS608.gaseat, -230) : [])] : shopItemsAll; // v616 gas sells bandages // v608 world restaurant sells its own food; plain gas still no food // v528 mall: each store its own buy/sell list
           // hide the DOM pills that would cover the window (stats
           // are in the window); joystick + PS diamond stay for touch
-          const hudHide626 = ind.shopOpen || !!(ind as any).gymOpen650 || !!(ind as any).schoolOpen647 || !!(ind as any).bjOpen626 || !!(ind as any).slOpen633 || !!(ind as any).pkOpen635 || !!(ind as any).roOpen636; // v636 roulette covers HUD pills too // v633 slots covers HUD pills too // v626 blackjack table covers HUD pills too
+          const hudHide626 = ind.shopOpen || !!(ind as any).gymOpen650 || !!(ind as any).libOpen658 || !!(ind as any).schoolOpen647 || !!(ind as any).bjOpen626 || !!(ind as any).slOpen633 || !!(ind as any).pkOpen635 || !!(ind as any).roOpen636; // v636 roulette covers HUD pills too // v633 slots covers HUD pills too // v626 blackjack table covers HUD pills too
           if (ind.shopHudHidden !== hudHide626) {
             ind.shopHudHidden = hudHide626;
             document.querySelectorAll('.shop-hide').forEach((el) => { (el as HTMLElement).style.display = hudHide626 ? 'none' : ''; });
@@ -4946,6 +4946,55 @@ export const StreetBoard: React.FC = () => {
             sc647.msg = 'PICK A LEVEL · PASS 8 OF 10 TO UNLOCK THE NEXT';
             (ind as any).schoolOpen647 = true;
           }
+
+          // v658 LIBRARY INSTRUCTIONS (his order): library
+          // holds ALL game instructions. Stand at / tap the
+          // BOOK CHECKOUT counter -> menu, every system in
+          // categories. Tap or arrows + Triangle, Circle back.
+          const LIB658: Array<{ icon: string; name: string; lines: string[] }> = [
+            { icon: '🎮', name: 'CONTROLS', lines: ['△ enter / exit / talk / buy', '✕ jump · handbrake in a car', '□ reload · use picked item', '○ look back in a car', 'R2 shoot / punch / gas / air up', 'L2 aim / brake / reverse / air down', 'L1 weapon wheel · shoot from car', 'L3 run on foot · horn in a car', 'R3 zoom · pause = map + tabs'] },
+            { icon: '🗺️', name: 'MAP + GPS', lines: ['Pause opens the full map', 'Press a legend place = GPS to', 'the closest one of that kind', 'Blue line + pin show the way', 'R2 / L2 zoom the pause map', 'Right stick moves the map', 'Walk into houses and stores', '△ at the door to go inside', 'Walk out the south door to leave'] },
+            { icon: '🚗', name: 'CARS + RIDES', lines: ['△ by a car = get in / get out', 'Car name shows 10 seconds', 'Only 4 cars outrun police:', 'muscle, sports, supercar, hypercar', 'Boats: lakes, rivers, ocean', 'Planes + helicopters fly', 'Air rides land ON things', 'Crash hard = fire + explosion', 'Fast driving zooms camera out'] },
+            { icon: '🔫', name: 'WEAPONS', lines: ['Guns: pistol, machine gun,', 'shotgun, flamethrower, rocket,', 'grenade, car bomb', 'Buy guns at gas station / gun shop', 'Only DROPPED weapons on ground', 'Melee: bat, knife, machete,', 'crowbar, nightstick, club, saw', 'Punch / melee must TOUCH', 'Sell back for half price'] },
+            { icon: '🚓', name: 'POLICE + JAIL', lines: ['Police must SEE the crime', 'Keep violating = icons go up', '1 icon: stop = $500 ticket', '2 icons caught = 15 min jail', '3 icons = 30 min · 4 = 1 hour', '5 icons = kill on sight, no jail', 'Break sight + hide 2 minutes', 'to clear your wanted icons', 'Jail out: no items, $5,000 taken'] },
+            { icon: '❤️', name: 'HEALTH + DRUGS', lines: ['Health pack +50 · armor to 100', 'Shot = bleeding, -5% a minute', 'Bandages stop bleeding, no heal', 'Die = nearest hospital,', 'weapons + drugs gone', 'Pharmacy: Grass, Pills, Rock', 'Candy, Flake, Brown Sugar', 'Each boosts you 60 seconds', 'Screen effect lasts 20 seconds'] },
+            { icon: '💰', name: 'MONEY + SHOPS', lines: ['Start with $500 cash', 'Every store sells its own items', 'Grocery = food · gas = guns', 'Dollar = snacks, clothes, gang wear', 'Mall stores are separate rooms', 'Restaurants sell their own food', 'Sell items back for half', 'Dealers 10% off · rich pay +10%', 'Undercover bust = drugs taken'] },
+            { icon: '🏠', name: 'HOUSES + RENT', lines: ['Houses + apartments FOR SALE', '△ inside = buy the house', 'Rent = 25% of price,', 'due every Monday', 'Buy furniture at HOME STORE', 'in the mall, place it Sims-style', 'Each house has a thing limit', '□ picks a placed thing back up', 'Hotel room $200 · penthouse $2,000'] },
+            { icon: '🎰', name: 'CASINO', lines: ['Blackjack pays 3 to 2', 'Slots + 5-line slots', 'Poker + Texas Holdem', 'Roulette: red/black + green 0', 'Buffet food you can buy + eat', 'Cabaret comedian, 100 jokes', 'with subtitles + drum rimshot', 'Bank safe: manager has the key,', 'car bomb blows $100,000 out'] },
+            { icon: '🎓', name: 'SCHOOL + GYM', lines: ['Math, Science, Art, Music:', '12 levels, 10 questions each', 'English: 12 levels of anagrams', 'Pass 8 of 10 = next level', 'Levels get harder every time', 'Gym: △ by the ball, say YES', 'Hold △, release in the green', 'Make 12 free throws, 12 threes,', '12 sideline 3s, 12 layups'] },
+            { icon: '🍺', name: 'BAR + HOTEL', lines: ['Bar sells beers + alcohol', 'Drink = beer goggles 30 seconds', 'Dance floor changes colors', 'Dancing loop behind the DJ', 'Hotel: rent at the front desk', 'Any room $200 · penthouse $2,000', 'Lay in bed = health fills up', 'and 24 hours pass', 'Pay again after you sleep'] },
+            { icon: '👥', name: 'PEOPLE + PLACES', lines: ['Gangs hold their own areas', 'Hit one, his gang fights back', 'Bums ask for food, may rob $100', 'Rich buyers hide in the crowd', 'Guess wrong = undercover bust', 'People walk around tables,', 'signs, aisles and counters', 'Casino, mall, zoo, theater,', 'airport, prison, warehouse + more'] },
+          ];
+          const nearLib658 = isLibrary582 && ind.x > 20.6 && ind.x < 33.4 && ((ind.y > 14.55 && ind.y < 16.25) || (ind.y > 17.75 && ind.y < 19.35));
+          const lb658: any = (ind as any).lib658 || ((ind as any).lib658 = { cat: -1, sel: 0, scroll: 0, rects: [], upWas: false, downWas: false, leftWas: false, rightWas: false });
+          let libConsumed658 = false;
+          if ((ind as any).libOpen658) {
+            libConsumed658 = true;
+            const tap658 = (ind as any).libTap658; (ind as any).libTap658 = null;
+            const up658 = iy < -0.5, down658 = iy > 0.5, left658 = ix < -0.5, right658 = ix > 0.5;
+            if (lb658.cat < 0) {
+              if (left658 && !lb658.leftWas) lb658.sel = (lb658.sel + 11) % 12;
+              if (right658 && !lb658.rightWas) lb658.sel = (lb658.sel + 1) % 12;
+              if (up658 && !lb658.upWas) lb658.sel = (lb658.sel + 9) % 12;
+              if (down658 && !lb658.downWas) lb658.sel = (lb658.sel + 3) % 12;
+            } else {
+              if (up658 && !lb658.upWas) lb658.scroll = Math.max(0, lb658.scroll - 1);
+              if (down658 && !lb658.downWas) lb658.scroll = Math.min(4, lb658.scroll + 1);
+              if (left658 && !lb658.leftWas) { lb658.cat = (lb658.cat + 11) % 12; lb658.sel = lb658.cat; lb658.scroll = 0; }
+              if (right658 && !lb658.rightWas) { lb658.cat = (lb658.cat + 1) % 12; lb658.sel = lb658.cat; lb658.scroll = 0; }
+            }
+            lb658.upWas = up658; lb658.downWas = down658; lb658.leftWas = left658; lb658.rightWas = right658;
+            if (tap658 === 'close') { (ind as any).libOpen658 = false; lb658.rects = []; }
+            else if (tap658 === 'back') { lb658.cat = -1; lb658.scroll = 0; }
+            else if (tap658 && tap658.startsWith('cat')) { lb658.cat = Number(tap658.slice(3)); lb658.sel = lb658.cat; lb658.scroll = 0; }
+            else if (circEdge) { if (lb658.cat >= 0) { lb658.cat = -1; lb658.scroll = 0; } else { (ind as any).libOpen658 = false; lb658.rects = []; } }
+            else if (triEdge && lb658.cat < 0) { lb658.cat = lb658.sel; lb658.scroll = 0; }
+          } else if (!ind.shopOpen && nearLib658 && (triEdge || (ind as any).libTap658 === 'open')) {
+            libConsumed658 = true; (ind as any).libTap658 = null;
+            lb658.cat = -1; lb658.sel = 0; lb658.scroll = 0;
+            (ind as any).libOpen658 = true;
+          } else if ((ind as any).libTap658) (ind as any).libTap658 = null;
+
 
           // v650 GYM CHALLENGE (his order): shot meter, make
           // 12 free throws, 12 three point shots, 12 sideline
@@ -5749,7 +5798,7 @@ export const StreetBoard: React.FC = () => {
             cab641.jokeNo = cab641.idx + 1;
             cab641.subtitle = cab641.phase === 'setup' ? JOKES641[cab641.idx][0] : JOKES641[cab641.idx][1];
           }
-          if (gymConsumed650 || schoolConsumed647 || bjConsumed626 || slConsumed633 || pkConsumed635 || roConsumed636) { /* v626 blackjack / v633 slots / v635 poker / v636 roulette handled */ }
+          if (libConsumed658 || gymConsumed650 || schoolConsumed647 || bjConsumed626 || slConsumed633 || pkConsumed635 || roConsumed636) { /* v626 blackjack / v633 slots / v635 poker / v636 roulette handled */ }
           else if (!ind.shopOpen && nearHotelBed646 && triEdge) { // v646 lay in bed: health fills, 24 hours pass
             if (!hotelBedPaid646) shopSay(room551 === 'penthouse' ? 'PENTHOUSE $2,000 · RENT AT THE FRONT DESK' : 'ROOM $200 · RENT AT THE FRONT DESK');
             else {
@@ -5842,7 +5891,7 @@ export const StreetBoard: React.FC = () => {
               }
             }
           }
-          const magI = now < ((ind as any).sleepUntil646 || 0) || ind.shopOpen || (ind as any).gymOpen650 || (ind as any).gymAsk657 || (ind as any).schoolOpen647 || (ind as any).elevOpen576 || (ind as any).bjOpen626 || (ind as any).slOpen633 || (ind as any).pkOpen635 || (ind as any).roOpen636 ? 0 : Math.hypot(ix, iy); // window open: he stands at the counter
+          const magI = now < ((ind as any).sleepUntil646 || 0) || ind.shopOpen || (ind as any).gymOpen650 || (ind as any).gymAsk657 || (ind as any).libOpen658 || (ind as any).schoolOpen647 || (ind as any).elevOpen576 || (ind as any).bjOpen626 || (ind as any).slOpen633 || (ind as any).pkOpen635 || (ind as any).roOpen636 ? 0 : Math.hypot(ix, iy); // window open: he stands at the counter
           ind.moving = magI > 0.12;
           if (ind.moving) {
             const spd = run ? 5.4 : 3.3; // tiles per second
@@ -9205,6 +9254,7 @@ if (isWarehouse599) {
                     ctx.fillStyle = lg582; ctx.fillRect(X(lx582 - 1.7), Y(fy5 - 0.85), 3.4 * T, 3.4 * T);
                     ctx.fillStyle = '#2e6b4a'; ctx.beginPath(); ctx.ellipse(X(lx582), Y(fy5 + 0.85), T * 0.34, T * 0.18, 0, 0, Math.PI * 2); ctx.fill(); }
                 } else if (fk5 === 'libcounter582') { // BOOK CHECKOUT counter
+                  (ind as any).libCounterRect658 = { x: X(fx5), y: Y(fy5 - 0.55), w: fw5 * T, h: 1.95 * T }; // v658 tap the counter = instructions menu
                   ctx.fillStyle = '#8a6238'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, 0.34 * T); // top slab
                   ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(X(fx5), Y(fy5), fw5 * T, 0.07 * T);
                   ctx.strokeStyle = 'rgba(40,24,10,0.65)'; ctx.lineWidth = 2;
@@ -11912,7 +11962,7 @@ if (isWarehouse599) {
           ctx.fillStyle = vg; ctx.fillRect(0, 0, w, h);
           if (isTrap556) { ctx.fillStyle = 'rgba(12,10,22,0.20)'; ctx.fillRect(0, 0, w, h); const lamp556 = ctx.createRadialGradient(X(6), Y(10.5), T * 0.3, X(6), Y(10.5), T * 5.2); lamp556.addColorStop(0, 'rgba(255,190,90,0.20)'); lamp556.addColorStop(1, 'rgba(255,190,90,0)'); ctx.fillStyle = lamp556; ctx.fillRect(0, 0, w, h); } // v556 dim trap lighting, one warm lamp
           // prompt pill (canvas, so it shows in video too)
-          const prompt = ind.shopOpen || (ind as any).gymOpen650 || (ind as any).gymAsk657 || (ind as any).schoolOpen647 || (ind as any).elevOpen576 || (ind as any).bjOpen626 || (ind as any).slOpen633 || (ind as any).pkOpen635 || (ind as any).roOpen636 ? '' : nearGym650 ? '△ PLAY GYM GAME' : nearTeacher647 ? '△ ' + schoolSubject647.toUpperCase() + ' TEST · 12 LEVELS' : nearBj626 ? '△ PLAY BLACKJACK' : nearPk635 ? '△ PLAY POKER' : nearRo636 ? '△ PLAY ROULETTE' : nearSlot633 ? '△ PLAY 5 LINE SLOTS' : bankPrompt619 ? bankPrompt619 : nearBuffet637 ? '△ BUY BUFFET FOOD' : nearBar644 ? '△ BUY BEER · ALCOHOL' : nearHotelDesk646 ? '△ RENT ROOM $200 · PENTHOUSE $2,000' : nearHotelBed646 ? (hotelBedPaid646 ? '△ LAY IN BED · SLEEP 24H' : room551 === 'penthouse' ? 'PENTHOUSE $2,000 · FRONT DESK' : 'ROOM $200 · FRONT DESK') : isHospital564 && nearCounter ? '△ HEALTH · BANDAGES · ARMOR' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
+          const prompt = ind.shopOpen || (ind as any).gymOpen650 || (ind as any).gymAsk657 || (ind as any).libOpen658 || (ind as any).schoolOpen647 || (ind as any).elevOpen576 || (ind as any).bjOpen626 || (ind as any).slOpen633 || (ind as any).pkOpen635 || (ind as any).roOpen636 ? '' : nearLib658 ? '△ BOOK CHECKOUT · GAME INSTRUCTIONS' : nearGym650 ? '△ PLAY GYM GAME' : nearTeacher647 ? '△ ' + schoolSubject647.toUpperCase() + ' TEST · 12 LEVELS' : nearBj626 ? '△ PLAY BLACKJACK' : nearPk635 ? '△ PLAY POKER' : nearRo636 ? '△ PLAY ROULETTE' : nearSlot633 ? '△ PLAY 5 LINE SLOTS' : bankPrompt619 ? bankPrompt619 : nearBuffet637 ? '△ BUY BUFFET FOOD' : nearBar644 ? '△ BUY BEER · ALCOHOL' : nearHotelDesk646 ? '△ RENT ROOM $200 · PENTHOUSE $2,000' : nearHotelBed646 ? (hotelBedPaid646 ? '△ LAY IN BED · SLEEP 24H' : room551 === 'penthouse' ? 'PENTHOUSE $2,000 · FRONT DESK' : 'ROOM $200 · FRONT DESK') : isHospital564 && nearCounter ? '△ HEALTH · BANDAGES · ARMOR' : isHotel575 && room551 === 'elevator' ? '△ BUTTON PANEL' : isRestaurant593 && nearCounter ? '△ ORDER FOOD · ' + ind.label : isOwnable610 && owned610 && (ind as any).place610 ? '△ PLACE ' + furn610((ind as any).place610.key).name + ' · ✕ ROTATE · ○ CANCEL · ' + placedAll610.length + '/' + homeLimit610 : isOwnable610 && !cur551 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : cur551 ? (() => { const d = cur551.doors.find((dd: any) => (dd.side === 'W' && ind.x < 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'E' && ind.x > RW - 3.4 && Math.abs(ind.y - dd.at) < 1.6) || (dd.side === 'N' && ind.y < 4.4 && Math.abs(ind.x - dd.at) < 1.6) || (dd.side === 'S' && ind.y > RH - 3.2 && Math.abs(ind.x - dd.at) < 1.6)); return d ? d.label : (room551 === 'entrance' && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? '↓ WALK OUT' : isOwnable610 ? (owned610 ? '△ FURNITURE ' + placedAll610.length + '/' + homeLimit610 + ' · □ PICK UP' : '△ BUY ' + ind.label + ' $' + fmtN(homePrice610 || 0) + ' · LIMIT ' + homeLimit610) : ''); })() : inBalcony548 && ind.x > RW - 3.6 && ind.y > 3.6 && ind.y < 6.4 ? 'LIVING →' : isHouse && houseKind533 === 'apartment' && ind.y > 11.6 && ind.y < 14.6 && !inGarage535 && !inBalcony548 && ind.x < 3.6 ? '← BALCONY' : inGarage535 && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && ind.x > RW - 3.4 && ind.y > 3.6 && ind.y < 6.4 ? 'HOUSE →' : inGarage535 && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && ind.x < 3.4 && ind.y > 3.6 && ind.y < 6.4 ? '← HOUSE' : isHouse && (houseKind533 === 'triplex' || houseKind533 === 'square' || houseKind533 === 'mobile') && !inGarage535 && ind.x < 3.6 && ind.y > (houseKind533 === 'square' ? 9.6 : 3.6) && ind.y < (houseKind533 === 'square' ? 12.5 : 6.4) ? '← GARAGE' : isHouse && houseKind533 !== 'triplex' && houseKind533 !== 'square' && houseKind533 !== 'mobile' && houseKind533 !== 'trap' && houseKind533 !== 'police' && houseKind533 !== 'hospital' && houseKind533 !== 'bank' && houseKind533 !== 'casino' && houseKind533 !== 'barclub' && houseKind533 !== 'hotel' && houseKind533 !== 'school' && houseKind533 !== 'college' && houseKind533 !== 'library' && houseKind533 !== 'church' && !inGarage535 && !inBalcony548 && !inHelipad549 && !mansionUp549 && ind.x > RW - 3.6 && ind.y > (houseKind533 === 'mansion' ? 14.6 : 3.6) && ind.y < (houseKind533 === 'mansion' ? 17.4 : 6.4) ? 'GARAGE →' : (isMall && !mallRoom529 && now < ((ind as any).mallMsgUntil529 || 0)) ? (ind as any).mallMsg529 : nearDoor529 ? (nearDoor529.key === 'closed' ? '△ CLOSED · COMING SOON' : '△ ENTER ' + nearDoor529.label) : nearCounter ? (isPharmacy ? '△ TALK TO PHARMACIST' : isMall ? '△ ' + (mallStore528?.label || 'SHOP') : '△ TALK TO CLERK') : !mansionUp549 && ind.y > RH - 2.4 && Math.abs(ind.x - doorX) < 1.6 ? (isMall && mallRoom529 ? (flip532 ? '↑ EXIT TO MALL HALL' : '↓ EXIT TO MALL HALL') : '↓ WALK OUT') : ''; // v274: talk to clerk = buy/sell window
           if (prompt) {
             ctx.font = `bold ${Math.max(13, T * 0.52)}px sans-serif`;
             const pw = ctx.measureText(prompt).width + 30;
@@ -12087,6 +12137,75 @@ if (isWarehouse599) {
             ctx.fillText(scD.msg || '', w / 2, py647 + ph647 - 44);
             ctx.fillStyle = 'rgba(255,248,220,0.60)'; ctx.font = 'bold 11px sans-serif';
             ctx.fillText('tap · arrows + △ pick · ○ ' + (scD.phase === 'levels' ? 'close' : 'levels'), w / 2, py647 + ph647 - 25);
+          }
+
+
+          // ---- v658 LIBRARY INSTRUCTIONS BOOK: categories
+          // grid, pick one = its instruction page ----
+          if ((ind as any).libOpen658) {
+            const lbD: any = (ind as any).lib658;
+            ctx.fillStyle = 'rgba(10,6,2,0.82)'; ctx.fillRect(0, 0, w, h);
+            const pw658 = Math.min(w - 16, 780), ph658 = Math.min(h - 150, w < 760 ? 600 : 620);
+            const px658 = (w - pw658) / 2, py658 = w < 760 ? 44 : Math.max(40, (h - ph658) / 2 - 36);
+            ctx.fillStyle = 'rgba(0,0,0,0.55)'; ctx.beginPath(); ctx.roundRect(px658 + 6, py658 + 12, pw658, ph658, 18); ctx.fill();
+            const cover658 = ctx.createLinearGradient(px658, py658, px658, py658 + ph658);
+            cover658.addColorStop(0, '#7a3b2e'); cover658.addColorStop(0.5, '#5e2a1e'); cover658.addColorStop(1, '#3d1a10');
+            ctx.fillStyle = cover658; ctx.beginPath(); ctx.roundRect(px658, py658, pw658, ph658, 18); ctx.fill();
+            ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2.5; ctx.stroke();
+            const bx658 = px658 + 16, by658 = py658 + 16, bw658 = pw658 - 32, bh658 = ph658 - 32;
+            const page658 = ctx.createRadialGradient(w / 2, py658 + ph658 * 0.4, 40, w / 2, py658 + ph658 * 0.5, pw658 * 0.75);
+            page658.addColorStop(0, '#fff6dd'); page658.addColorStop(0.6, '#f7e8c4'); page658.addColorStop(1, '#ecd9a8');
+            ctx.fillStyle = page658; ctx.beginPath(); ctx.roundRect(bx658, by658, bw658, bh658, 12); ctx.fill();
+            ctx.strokeStyle = 'rgba(122,84,32,0.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+            ctx.save(); ctx.beginPath(); ctx.roundRect(bx658, by658, bw658, bh658, 12); ctx.clip();
+            ctx.strokeStyle = 'rgba(180,140,80,0.20)'; ctx.lineWidth = 1;
+            for (let ly658 = by658 + 96; ly658 < by658 + bh658 - 40; ly658 += 30) { ctx.beginPath(); ctx.moveTo(bx658 + 22, ly658); ctx.lineTo(bx658 + bw658 - 22, ly658); ctx.stroke(); }
+            ctx.restore();
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            const cat658 = lbD.cat >= 0 ? LIB658[lbD.cat] : null;
+            ctx.fillStyle = '#4a2c10'; ctx.font = '900 ' + Math.max(23, Math.min(36, pw658 * 0.058)) + 'px Georgia, serif';
+            ctx.fillText(cat658 ? cat658.icon + ' ' + cat658.name : '📚 GAME INSTRUCTIONS', w / 2, py658 + 50);
+            ctx.font = 'bold ' + Math.max(12, Math.min(15, pw658 * 0.025)) + 'px sans-serif'; ctx.fillStyle = 'rgba(90,58,24,0.9)';
+            ctx.fillText(cat658 ? '← → OTHER CATEGORY · ↑↓ READ · ○ BACK' : 'PICK A CATEGORY · ALL THE GAME INSTRUCTIONS', w / 2, py658 + 80);
+            lbD.rects = [];
+            if (!cat658) {
+              const cols658 = w < 560 ? 2 : 3, rows658 = 12 / cols658;
+              const gw658 = (bw658 - 36 - (cols658 - 1) * 10) / cols658;
+              const gh658 = Math.min(96, (bh658 - 150 - (rows658 - 1) * 10) / rows658);
+              LIB658.forEach((c658, i658) => {
+                const x658 = bx658 + 18 + (i658 % cols658) * (gw658 + 10);
+                const y658 = py658 + 102 + Math.floor(i658 / cols658) * (gh658 + 10);
+                const sel658 = lbD.sel === i658;
+                ctx.fillStyle = sel658 ? '#ffd23c' : 'rgba(255,255,255,0.55)';
+                ctx.beginPath(); ctx.roundRect(x658, y658, gw658, gh658, 12); ctx.fill();
+                ctx.strokeStyle = sel658 ? '#7a4a10' : 'rgba(122,84,32,0.6)'; ctx.lineWidth = sel658 ? 3 : 1.6; ctx.stroke();
+                ctx.font = Math.max(20, Math.min(28, gh658 * 0.34)) + 'px sans-serif';
+                ctx.fillText(c658.icon, x658 + gw658 / 2, y658 + gh658 * 0.32);
+                ctx.fillStyle = '#3d2410'; ctx.font = '900 ' + Math.max(12, Math.min(17, gw658 * 0.085)) + 'px sans-serif';
+                const nm658 = c658.name.split(' '); const nl658: string[] = []; let nc658 = '';
+                for (const wd658 of nm658) { const t658 = nc658 ? nc658 + ' ' + wd658 : wd658; if (ctx.measureText(t658).width > gw658 - 14 && nc658) { nl658.push(nc658); nc658 = wd658; } else nc658 = t658; }
+                if (nc658) nl658.push(nc658);
+                nl658.slice(0, 2).forEach((l658, li658) => ctx.fillText(l658, x658 + gw658 / 2, y658 + gh658 * 0.66 + li658 * 18));
+                lbD.rects.push({ x: x658, y: y658, w: gw658, h: gh658, act: 'cat' + i658 });
+              });
+            } else {
+              ctx.textAlign = 'left';
+              const lh658 = Math.max(30, Math.min(40, (bh658 - 170) / 9));
+              ctx.font = 'bold ' + Math.max(16, Math.min(22, pw658 * 0.034)) + 'px sans-serif'; ctx.fillStyle = '#33200e';
+              cat658.lines.slice(lbD.scroll, lbD.scroll + 9).forEach((l658, li658) => {
+                ctx.fillStyle = '#b8862e'; ctx.fillText('•', bx658 + 34, py658 + 128 + li658 * lh658);
+                ctx.fillStyle = '#33200e'; ctx.fillText(l658, bx658 + 58, py658 + 128 + li658 * lh658);
+              });
+              ctx.textAlign = 'center';
+              const bwBtn658 = Math.min(220, bw658 * 0.4), bxBtn658 = w / 2 - bwBtn658 / 2, byBtn658 = py658 + ph658 - 92;
+              ctx.fillStyle = '#5e2a1e'; ctx.beginPath(); ctx.roundRect(bxBtn658, byBtn658, bwBtn658, 44, 12); ctx.fill();
+              ctx.strokeStyle = '#e8c96a'; ctx.lineWidth = 2; ctx.stroke();
+              ctx.fillStyle = '#fff3d6'; ctx.font = '900 17px sans-serif';
+              ctx.fillText('○ BACK TO CATEGORIES', w / 2, byBtn658 + 23);
+              lbD.rects.push({ x: bxBtn658, y: byBtn658, w: bwBtn658, h: 44, act: 'back' });
+            }
+            ctx.font = 'bold 12px sans-serif'; ctx.fillStyle = 'rgba(90,58,24,0.75)';
+            ctx.fillText(cat658 ? 'tap back · ○ categories' : 'tap a category · arrows + △ pick · ○ close', w / 2, py658 + ph658 - 26);
           }
 
 
@@ -13767,7 +13886,7 @@ if (isWarehouse599) {
           if (fadeAge < 380) { ctx.fillStyle = `rgba(0,0,0,${(1 - fadeAge / 380).toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
           ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(8, h - 26, 196, 18);
           ctx.fillStyle = 'rgba(255,255,255,0.9)'; ctx.font = '10px sans-serif'; ctx.textAlign = 'left';
-          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.657', 12, h - 14);
+          ctx.fillText('OpenStreetMap · BUILD v2026.12.26.658', 12, h - 14);
           ctx.textAlign = 'center';
           (draw as any)._crossWas = crossNow;
           raf = requestAnimationFrame(draw);
@@ -23725,6 +23844,16 @@ if (isWarehouse599) {
         }
         return;
       }
+      if (indT.active && (indT as any).libOpen658) { // v658 tap instruction categories
+        for (const r of (((indT as any).lib658?.rects) || [])) {
+          if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { (indT as any).libTap658 = r.act; return; }
+        }
+        return;
+      }
+      if (indT.active && (indT as any).libCounterRect658) { // v658 tap BOOK CHECKOUT counter
+        const r658 = (indT as any).libCounterRect658;
+        if (e.clientX >= r658.x && e.clientX <= r658.x + r658.w && e.clientY >= r658.y && e.clientY <= r658.y + r658.h) { (indT as any).libTap658 = 'open'; return; }
+      }
       if (indT.active && (indT as any).gymAsk657) { // v657 tap YES / NO
         for (const r of (((indT as any).gymAskRects657) || [])) {
           if (e.clientX >= r.x && e.clientX <= r.x + r.w && e.clientY >= r.y && e.clientY <= r.y + r.h) { (indT as any).gymAskTap657 = r.act; return; }
@@ -24044,7 +24173,7 @@ if (isWarehouse599) {
       <div ref={promptRef} className="fixed left-1/2 bottom-[210px] landscape:bottom-[150px] -translate-x-1/2 bg-black/70 text-white font-bold text-[13px] whitespace-nowrap px-4 py-2 rounded-full pointer-events-none" style={{ display: 'none' }}>△ = ENTER CAR</div>
       <div ref={loadRef} className="fixed left-1/2 top-[18%] -translate-x-1/2 bg-black/75 text-white font-bold px-5 py-2.5 rounded-full pointer-events-none whitespace-nowrap">LOADING WORLD...</div>
       <div className="shop-hide fixed bottom-2 left-2 bg-black/60 text-white/90 text-[10px] px-2 py-0.5 pointer-events-none">
-        OpenStreetMap · BUILD v2026.12.26.657
+        OpenStreetMap · BUILD v2026.12.26.658
       </div>
     </div>
   );
